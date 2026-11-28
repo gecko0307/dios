@@ -1,7 +1,6 @@
 [build]
-default_target = "all"              # "all" | "kernel" | "ulib" | "user" | "rootfs" | "usb"
+default_target = "all"              # "all" | "kernel" | "ulib" | "user" | "rootfs"
 pack_iso = true
-pack_usb = true                     # also assemble the usbstick/ folder
 debug = false
 ulib_out = "rootfs/lib/libulib.a"
 user_out = "rootfs/bin"

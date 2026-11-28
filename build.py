@@ -23,14 +23,11 @@ OBJ_KERNEL = OBJ / "kernel"
 OBJ_ULIB = OBJ / "ulib"
 OBJ_USER = OBJ / "user"
 CDROOT = ROOT / "cdroot"
-USBSTICK = ROOT / "usbstick"   # the live USB stick as a folder (target "usb"): put its contents on a FAT32 image
+USBSTICK = ROOT / "usbstick"
 KERNEL_LINKER_SCRIPT = SRC_KERNEL / "linker.ld"
 
 # Root file system image (ramfs)
 ROOTFS = ROOT / "rootfs"
-# Rescue ramdisk of the USB stick / installed system: a few files the kernel needs when it runs
-# without a readable root volume. Optional; an empty archive is made when the folder is missing.
-RAMDISK = ROOT / "ramdisk"
 ROOTFS_MAX_NODES = 768  # kernel limit for the archive (ramfs.d: RAMFS_MAX_NODES - RAMFS_TAR_RESERVE),
                         # the root, /mnt and /home included; the rest is room for files made in /home
 ROOTFS_NAME_MAX = 63    # kernel limit per path component (RAMFS_NAME_MAX - 1)
@@ -44,9 +41,8 @@ XORRISO = shutil.which("xorriso")
 
 DEFAULT_CONFIG = {
     "build": {
-        "default_target": "all",  # "all" | "kernel" | "ulib" | "user" | "rootfs" | "usb"
+        "default_target": "all",  # "all" | "kernel" | "ulib" | "user" | "rootfs"
         "pack_iso": True,
-        "pack_usb": False,
         "debug": False,
         "ulib_out": "rootfs/lib/libulib.a",
         "user_out": "rootfs/bin",
@@ -205,7 +201,7 @@ def load_config(config_path: Path) -> dict:
                 raise RuntimeError(f"Config error: [flags].{key} must be a list of strings")
             cfg["flags"][key] = [str(x) for x in val]
 
-    valid_targets = {"all", "kernel", "ulib", "user", "rootfs", "usb"}
+    valid_targets = {"all", "kernel", "ulib", "user", "rootfs"}
     if cfg["build"]["default_target"] not in valid_targets:
         raise RuntimeError(
             f"Invalid default_target '{cfg['build']['default_target']}' in {config_path}. "
@@ -390,25 +386,27 @@ def compile_kernel(kernel_out: Path, flag_sets: dict):
     ])
 
 
-def pack_tar(src: Path, out: Path):
-    """Pack the folder `src` (may be missing: then the archive is empty) into `out`, a plain ustar
-    archive as read by src/kernel/dios/core/ramfs.d."""
+def build_rootfs():
+    """Pack the folder rootfs/ into cdroot/rootfs.tar (plain ustar, read by src/kernel/dios/core/ramfs.d)."""
+    if not ROOTFS.is_dir():
+        raise RuntimeError(f"rootfs folder not found: {ROOTFS}")
+    out = CDROOT / "boot" / "rootfs.tar"
     out.parent.mkdir(parents=True, exist_ok=True)
     entries = []
-    for path in (sorted(src.rglob("*")) if src.is_dir() else []):
+    for path in sorted(ROOTFS.rglob("*")):
         if path.name in ROOTFS_IGNORE:
             continue
-        rel = path.relative_to(src).as_posix()
+        rel = path.relative_to(ROOTFS).as_posix()
         if path.is_symlink():
-            raise RuntimeError(f"{src.name}: symbolic links are not supported: {rel}")
+            raise RuntimeError(f"rootfs: symbolic links are not supported: {rel}")
         if not (path.is_dir() or path.is_file()):
             continue
         if len(rel) > 100 or any(len(part) > ROOTFS_NAME_MAX for part in rel.split("/")):
-            raise RuntimeError(f"{src.name}: path too long (max 100 characters, {ROOTFS_NAME_MAX} per name): {rel}")
+            raise RuntimeError(f"rootfs: path too long (max 100 characters, {ROOTFS_NAME_MAX} per name): {rel}")
         entries.append((rel, path))
 
     if len(entries) + 2 > ROOTFS_MAX_NODES:
-        raise RuntimeError(f"{src.name}: {len(entries)} entries, the kernel takes at most {ROOTFS_MAX_NODES - 2}")
+        raise RuntimeError(f"rootfs: {len(entries)} entries, the kernel takes at most {ROOTFS_MAX_NODES - 2}")
 
     with tarfile.open(out, "w", format=tarfile.USTAR_FORMAT) as tar:
         for rel, path in entries:
@@ -423,63 +421,8 @@ def pack_tar(src: Path, out: Path):
                 info.mode = 0o755 if rel.startswith("bin/") else 0o644
                 with open(path, "rb") as f:
                     tar.addfile(info, f)
-    print(f"{src.name}: {out.relative_to(ROOT)} from {src.relative_to(ROOT)}/ "
+    print(f"rootfs: {out.relative_to(ROOT)} from {ROOTFS.relative_to(ROOT)}/ "
           f"({len(entries)} entries, {out.stat().st_size} bytes)")
-
-
-def remove_stale_kernel_copy(kernel_out: Path):
-    """An older build copied the kernel to rootfs/boot/; the stick and the installer take it from
-    cdroot/boot/ now, so remove that copy."""
-    stale = ROOTFS / "boot" / kernel_out.name
-    if stale.is_file():
-        stale.unlink()
-        print(f"rootfs: removed {stale.relative_to(ROOT)} (the kernel is no longer copied here)")
-        if not any((ROOTFS / "boot").iterdir()):
-            (ROOTFS / "boot").rmdir()
-
-
-def build_rootfs(kernel_out: Path):
-    """Pack the folder rootfs/ into cdroot/boot/rootfs.tar, the RAM file system of the ISO.
-
-    A CD cannot be read by the kernel (no ISO9660 driver), so on the ISO this archive is the whole
-    system. (On the USB stick the stick itself is the root: see build_usb().)
-    """
-    if not ROOTFS.is_dir():
-        raise RuntimeError(f"rootfs folder not found: {ROOTFS}")
-    remove_stale_kernel_copy(kernel_out)
-    pack_tar(ROOTFS, CDROOT / "boot" / "rootfs.tar")
-
-
-def build_usb(kernel_out: Path):
-    """Assemble the live USB stick as the folder usbstick/: everything of cdroot/ (kernel, Limine,
-    limine.conf) plus everything of rootfs/ (the system, as plain files), and a boot/rootfs.tar
-    made from ramdisk/ (the small rescue ramdisk) instead of the ISO's full one. Put the folder's
-    contents on a FAT32 volume (e.g. with fstool). The kernel then roots itself on the stick."""
-    if not kernel_out.is_file():
-        raise RuntimeError(f"{kernel_out.relative_to(ROOT)} does not exist yet: build the kernel first")
-    if not ROOTFS.is_dir():
-        raise RuntimeError(f"rootfs folder not found: {ROOTFS}")
-    remove_stale_kernel_copy(kernel_out)
-    if USBSTICK.exists():
-        shutil.rmtree(USBSTICK)
-
-    def skip_cd(directory, names):
-        skipped = {n for n in names if n in ROOTFS_IGNORE}
-        if Path(directory) == CDROOT / "boot":
-            skipped |= {n for n in names if n == "rootfs.tar"}     # the ISO's, replaced below
-        return skipped
-
-    shutil.copytree(CDROOT, USBSTICK, ignore=skip_cd)
-    conflicts = [
-        p.relative_to(ROOTFS).as_posix() for p in sorted(ROOTFS.rglob("*"))
-        if p.is_file() and p.name not in ROOTFS_IGNORE and (USBSTICK / p.relative_to(ROOTFS)).exists()
-    ]
-    if conflicts:
-        raise RuntimeError("usb: files exist in both cdroot/ and rootfs/: " + ", ".join(conflicts))
-    shutil.copytree(ROOTFS, USBSTICK, dirs_exist_ok=True, ignore=shutil.ignore_patterns(*ROOTFS_IGNORE))
-    pack_tar(RAMDISK, USBSTICK / "boot" / "rootfs.tar")
-    files = sum(1 for p in USBSTICK.rglob("*") if p.is_file())
-    print(f"usb: {USBSTICK.relative_to(ROOT)}/ ({files} files)")
 
 
 def build_iso(iso_out: Path):
@@ -511,10 +454,10 @@ def main():
     parser.add_argument(
         "target",
         nargs="?",
-        choices=["all", "kernel", "ulib", "user", "rootfs", "usb"],
+        choices=["all", "kernel", "ulib", "user", "rootfs"],
         default=None,
         help="What to build (overrides build.toml): 'all', 'kernel', 'ulib', 'user' (src/user programs), "
-             "'rootfs' (only repack rootfs.tar and the ISO), or 'usb' (assemble the usbstick/ folder).",
+             "or 'rootfs' (only repack rootfs.tar and the ISO).",
     )
     parser.add_argument(
         "-c", "--config",
@@ -542,11 +485,6 @@ def main():
         "--no-iso",
         action="store_true",
         help="Skip packing rootfs.tar and building ISO.",
-    )
-    parser.add_argument(
-        "--usb",
-        action="store_true",
-        help="Also assemble the usbstick/ folder (like pack_usb = true in the config).",
     )
     parser.add_argument(
         "--iso",
@@ -579,13 +517,10 @@ def main():
     else:
         should_pack_iso = bool(build_cfg["pack_iso"])
     
-    should_pack_usb = args.usb or bool(build_cfg["pack_usb"])
-
     build_ulib = target in ("all", "ulib")
     build_user = target in ("all", "user")
     build_kern = target in ("all", "kernel")
     pack_image = (target in ("all", "kernel", "user", "rootfs")) and should_pack_iso
-    pack_stick = target == "usb" or ((target in ("all", "kernel", "user", "rootfs")) and should_pack_usb)
     
     if build_ulib:
         compile_ulib(ulib_out, flag_sets)
@@ -599,11 +534,8 @@ def main():
     if pack_image:
         if not kernel_out.is_file():
             raise RuntimeError(f"{kernel_out.relative_to(ROOT)} does not exist yet: build the kernel first")
-        build_rootfs(kernel_out)
+        build_rootfs()
         build_iso(iso_out)
-
-    if pack_stick:
-        build_usb(kernel_out)
 
 if __name__ == "__main__":
     main()
