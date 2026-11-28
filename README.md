@@ -2,7 +2,7 @@
 
 DIOS stands for *Desktop-oriented Independent Operating System*. It is a minimalistic multi-tasking x86_64 OS written in [D language](https://dlang.org) with some small parts in NASM assembly. It is tested on a real hardware and emulators like VirtualBox and QEMU.
 
-DIOS does not replicate either Unix or Windows. While some parts of the system are modeled after Unix and others are inspired by Windows, this is only to keep a degree of familiarity with existing systems for better user experience. The goal is not to create a complete clone of any existing architecture. The purpose of DIOS is experimenting with system APIs and desktop environment design.
+DIOS does not replicate either Unix or Windows. While some parts of the system are modeled after Unix and others are inspired by Windows, this is only to keep a degree of familiarity with existing systems for better user experience. The goal is not to create a complete clone of any OS. The purpose of DIOS is experimenting with system APIs and desktop environment design.
 
 You can use DIOS as a basis for creating your own operating system! PRs implementing new features are welcome. The code is a bit messy but readable.
 
@@ -39,6 +39,7 @@ You can use DIOS as a basis for creating your own operating system! PRs implemen
 - Spawning processes from other processes
 - Virtual filesystem; multiple mount points; any detected volume can be mounted as the filesystem root
 - RAM filesystem image loaded from a TAR archive (`rootfs.tar`) provided by the bootloader
+- SATA disk partitioning and FAT32 formatting
 - Standard output channels
 - Userspace graphics server (GFXD), windowed applications
 - Work-in-progress desktop manager
