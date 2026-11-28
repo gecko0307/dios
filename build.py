@@ -386,10 +386,18 @@ def compile_kernel(kernel_out: Path, flag_sets: dict):
     ])
 
 
-def build_rootfs():
-    """Pack the folder rootfs/ into cdroot/rootfs.tar (plain ustar, read by src/kernel/dios/core/ramfs.d)."""
+def build_rootfs(kernel_out: Path):
+    """Pack the folder rootfs/ into cdroot/boot/rootfs.tar (plain ustar, read by src/kernel/dios/core/ramfs.d).
+
+    The kernel is copied to rootfs/boot/ first: the installer ('ramcopy') takes the installed
+    system's kernel from the RAM file system, while the ISO needs its own copy in cdroot/boot/.
+    """
     if not ROOTFS.is_dir():
         raise RuntimeError(f"rootfs folder not found: {ROOTFS}")
+    kernel_copy = ROOTFS / "boot" / kernel_out.name
+    kernel_copy.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(kernel_out, kernel_copy)
+    print(f"rootfs: {kernel_copy.relative_to(ROOT)} <- {kernel_out.relative_to(ROOT)}")
     out = CDROOT / "boot" / "rootfs.tar"
     out.parent.mkdir(parents=True, exist_ok=True)
     entries = []
@@ -534,7 +542,7 @@ def main():
     if pack_image:
         if not kernel_out.is_file():
             raise RuntimeError(f"{kernel_out.relative_to(ROOT)} does not exist yet: build the kernel first")
-        build_rootfs()
+        build_rootfs(kernel_out)
         build_iso(iso_out)
 
 if __name__ == "__main__":
