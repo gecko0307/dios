@@ -24,7 +24,7 @@ You can use DIOS as a basis for creating your own operating system! PRs implemen
 - UEFI GOP (or VESA) framebuffer
 - IDT, GDT
 - Bitmap page-frame allocator
-- Low-latency HPET-based timer (plus legacy PIT fallback). System tick frequency is 1000 Hz
+- Low-latency HPET-based timer with legacy PIT fallback. Configurable system tick frequency (250 Hz by default)
 - Minimal ACPI table reader
 - I/O APIC, Local APIC
 - CMOS date-time
