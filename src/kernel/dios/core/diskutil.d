@@ -48,6 +48,9 @@ module dios.core.diskutil;
  *   ramcopy NAME                copy the whole initial RAM file system (all of "/", except /mnt) into
  *                               the FAT32 volume mounted as /mnt/NAME (mounted with 'rw')
  *
+ *   copytree SRC DST            copy a directory tree from any volume (e.g. "/" when the boot medium is the
+ *                               root) into a directory on a FAT32 volume mounted 'rw'
+ *
  *   makebootable DISK [N] yes   Limine BIOS boot code (what "limine bios-install" does): boot
  *                               sector in sector 0, stage 1.5 in the BIOS boot partition (GPT) or
  *                               in the gap after the MBR. The code is the boot module
@@ -1235,6 +1238,169 @@ uint duCopyRam(int slot, uint* dirs, uint* files, ulong* bytes) @nogc nothrow
 }
 
 // ---------------------------------------------------------------------------
+// copytree: any volume -> a FAT32 volume
+// ---------------------------------------------------------------------------
+
+enum uint DU_CT_DEPTH = 12;
+__gshared char[FS_PATH_MAX][DU_CT_DEPTH + 1] duCtSrc;       // directory paths, one per level
+__gshared char[FS_PATH_MAX][DU_CT_DEPTH + 1] duCtDst;
+__gshared uint duCtDirs;
+__gshared uint duCtFiles;
+__gshared uint duCtFailed;
+__gshared ulong duCtBytes;
+
+struct DuCtPick
+{
+    uint want;
+    uint seen;
+    bool got;
+    ExfatEntry e;
+}
+
+/// Callback of fsIterate(): remember entry number `want` and stop there.
+extern(C) bool duCtPickCb(const(ExfatEntry)* e, void* ctx) @nogc nothrow
+{
+    DuCtPick* p = cast(DuCtPick*)ctx;
+    if (e.name[0] == '.' && (e.name[1] == 0 || (e.name[1] == '.' && e.name[2] == 0)))
+        return true;
+    if (p.seen == p.want)
+    {
+        p.e = *e;
+        p.got = true;
+        return false;
+    }
+    p.seen++;
+    return true;
+}
+
+void duCtFail(const(char)* path, int err) @nogc nothrow
+{
+    duCtFailed++;
+    if (duCtFailed <= 5)
+        cprintf("copytree: %s: %s\n", path, fsErrorText(err));
+    else if (duCtFailed == 6)
+        cprintf("copytree: more errors follow, not shown\n");
+}
+
+/// out_ = base + "/" + name; false if it does not fit.
+bool duCtJoin(char* out_, const(char)* base, const(char)* name) @nogc nothrow
+{
+    uint n = 0;
+    while (base[n] != 0)
+    {
+        if (n + 1 >= FS_PATH_MAX)
+            return false;
+        out_[n] = base[n];
+        n++;
+    }
+    if (n == 0 || out_[n - 1] != '/')
+        out_[n++] = '/';
+    for (uint i = 0; name[i] != 0; i++)
+    {
+        if (n + 1 >= FS_PATH_MAX)
+            return false;
+        out_[n++] = name[i];
+    }
+    out_[n] = 0;
+    return true;
+}
+
+void duCtFile(int slot, const(ExfatEntry)* e, const(char)* src, const(char)* dst) @nogc nothrow
+{
+    ExfatFile f;
+    int dslot;
+    ExfatEntry de;
+    FwFile wf;
+    if (!exfatOpen(&f, e))
+    {
+        duCtFail(src, FW_ERR_IO);
+        return;
+    }
+    int r = fsOpenWrite(dst, FS_O_CREATE | FS_O_TRUNC, &dslot, &de, &wf);
+    ulong off = 0;
+    while (r == FW_OK && off < e.size)
+    {
+        ulong want = e.size - off;
+        if (want > duCopyBuf.length)
+            want = duCopyBuf.length;
+        ulong got = fsRead(slot, &f, off, duCopyBuf.ptr, want);
+        if (got == 0)
+        {
+            r = FW_ERR_IO;
+            break;
+        }
+        long w = fsWriteFile(dslot, &wf, off, duCopyBuf.ptr, got);
+        if (w != cast(long)got)
+            r = w < 0 ? cast(int)w : FW_ERR_NO_SPACE;
+        else
+            off += got;
+    }
+    if (r != FW_OK)
+    {
+        duCtFail(dst, r);
+        return;
+    }
+    duCtFiles++;
+    duCtBytes += e.size;
+}
+
+/// Copy the directory duCtSrc[depth] to duCtDst[depth] (which exists). The entries of a directory
+/// are fetched one at a time, by number, so nothing is written while a directory walk is in progress.
+void duCtDir(uint depth) @nogc nothrow
+{
+    if (depth + 1 >= DU_CT_DEPTH)
+    {
+        duCtFail(duCtSrc[depth].ptr, FW_ERR_INVALID);
+        return;
+    }
+    ExfatEntry dir;
+    int slot;
+    if (!fsStat(duCtSrc[depth].ptr, &dir, &slot) || !dir.isDir)
+    {
+        duCtFail(duCtSrc[depth].ptr, FW_ERR_NOT_DIR);
+        return;
+    }
+    for (uint k = 0; ; k++)
+    {
+        DuCtPick pick;
+        pick.want = k;
+        pick.seen = 0;
+        pick.got = false;
+        if (!fsIterate(slot, &dir, &duCtPickCb, &pick))
+        {
+            duCtFail(duCtSrc[depth].ptr, FW_ERR_IO);
+            return;
+        }
+        if (!pick.got)
+            return;
+        char* src = duCtSrc[depth + 1].ptr;
+        char* dst = duCtDst[depth + 1].ptr;
+        if (!duCtJoin(src, duCtSrc[depth].ptr, pick.e.name.ptr) || !duCtJoin(dst, duCtDst[depth].ptr, pick.e.name.ptr))
+        {
+            duCtFail(pick.e.name.ptr, FW_ERR_BAD_NAME);
+            continue;
+        }
+        if (src[0] == '/' && src[1] == 'm' && src[2] == 'n' && src[3] == 't' && src[4] == 0)
+            continue;                   // the kernel's own /mnt of a volume root
+        if (pick.e.isDir)
+        {
+            int r = fsCreate(dst, true);
+            if (r == FW_ERR_EXISTS)
+                r = FW_OK;
+            if (r != FW_OK)
+            {
+                duCtFail(dst, r);
+                continue;
+            }
+            duCtDirs++;
+            duCtDir(depth + 1);
+        }
+        else
+            duCtFile(slot, &pick.e, src, dst);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // shell commands
 // ---------------------------------------------------------------------------
 
@@ -1551,5 +1717,52 @@ void duRamcopy(const(char)* args) @nogc nothrow
     cprintf("%u director%s, %u file(s), %llu KiB copied", dirs, dirs == 1 ? "y".ptr : "ies".ptr, files, bytes >> 10);
     if (failed != 0)
         cprintf(", %u FAILED", failed);
+    cprintf(".\n");
+}
+
+// copytree SRC DST
+void duCopytree(const(char)* args) @nogc nothrow
+{
+    char* rest = duCopyArgs(args);
+    char* src = duNextWord(&rest);
+    char* dst = duNextWord(&rest);
+    if (src is null || dst is null || duNextWord(&rest) !is null)
+    {
+        cprintf("Usage: copytree SRC DST   (e.g. copytree / /mnt/sata0p2; DST: a directory on a FAT32 volume mounted 'rw')\n");
+        return;
+    }
+    ExfatEntry se, de;
+    int sslot, dslot;
+    if (!fsResolve(src, duCtSrc[0].ptr) || !fsResolve(dst, duCtDst[0].ptr) ||
+        !fsStat(duCtSrc[0].ptr, &se, &sslot) || !se.isDir)
+    {
+        cprintf("copytree: %s is not a directory\n", src);
+        return;
+    }
+    if (!fsStat(duCtDst[0].ptr, &de, &dslot) || !de.isDir)
+    {
+        cprintf("copytree: %s is not a directory\n", dst);
+        return;
+    }
+    if (dslot < 0 || !mounts[dslot].vol.fat32 || !mounts[dslot].vol.writable)
+    {
+        cprintf("copytree: %s is not on a FAT32 volume mounted for writing ('mount N NAME rw' / 'remount NAME rw')\n", dst);
+        return;
+    }
+    if (sslot == dslot)
+    {
+        cprintf("copytree: source and destination are on the same volume\n");
+        return;
+    }
+    cprintf("Copying %s to %s...\n", duCtSrc[0].ptr, duCtDst[0].ptr);
+    duCtDirs = 0;
+    duCtFiles = 0;
+    duCtFailed = 0;
+    duCtBytes = 0;
+    duCtDir(0);
+    fsSyncAll();
+    cprintf("%u director%s, %u file(s), %llu KiB copied", duCtDirs, duCtDirs == 1 ? "y".ptr : "ies".ptr, duCtFiles, duCtBytes >> 10);
+    if (duCtFailed != 0)
+        cprintf(", %u FAILED", duCtFailed);
     cprintf(".\n");
 }

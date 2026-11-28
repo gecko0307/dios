@@ -1095,6 +1095,33 @@ int fsRemount(int slot, bool writable) @nogc nothrow
 
 enum int FS_ROOT_NOT_FOUND = -1;
 
+/// The mounted volume the kernel was loaded from. `kernelPath` is the path Limine reports for the
+/// kernel file ("boot():/boot/kernel64.bin"): the volume that holds a file of that path and of the
+/// kernel's size is the boot medium. (Limine's partition numbers are not used: what they count
+/// is not specified, a file that is really there cannot be misread.) FS_ROOT_NOT_FOUND when
+/// the kernel was loaded from something it cannot read, such as an ISO9660 CD.
+int fsFindBootMedium(const(char)* kernelPath, ulong kernelSize) @nogc nothrow
+{
+    const(char)* p = kernelPath;
+    for (const(char)* q = kernelPath; *q != 0; q++)
+        if (q[0] == ')' && q[1] == ':')
+        {
+            p = q + 2;                  // after "boot():"
+            break;
+        }
+    if (*p != '/')
+        return FS_ROOT_NOT_FOUND;
+    for (int i = 0; i < FS_MAX_MOUNTS; i++)
+    {
+        if (!mounts[i].mounted)
+            continue;
+        ExfatEntry e;
+        if (exfatLookup(&mounts[i].vol, p, &e) && !e.isDir && e.size == kernelSize)
+            return i;
+    }
+    return FS_ROOT_NOT_FOUND;
+}
+
 /// Find the first mounted partition containing an empty /boot/dios.here marker.
 /// Returns the mount slot or FS_ROOT_NOT_FOUND.
 int fsFindInstalledRoot() @nogc nothrow

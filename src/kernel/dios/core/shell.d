@@ -53,14 +53,14 @@ import dios.core.xhci;
 enum size_t SHELL_LINE_CAPACITY = 128;
 enum size_t SHELL_HISTORY_CAPACITY = 16;
 
-immutable string[40] SHELL_COMMANDS = [
+immutable string[41] SHELL_COMMANDS = [
     "help", "mem", "clock", "irq", "pci", "history", "poweroff", "shutdown",
     "reboot", "clear", "cpuinfo", "acpi", "irqstat",
     "sleep", "hexdump", "crash", "run", "exec", "memmap",
     "programs", "disk", "mount", "cd", "cat", "dmesg", "usb",
     "ps", "kill", "fg", "gfx", "umount",
     "sync", "remount", "rmount",
-    "ptable", "padd", "pdel", "mkfs", "makebootable", "ramcopy"
+    "ptable", "padd", "pdel", "mkfs", "makebootable", "ramcopy", "copytree"
 ];
 
 __gshared char[SHELL_LINE_CAPACITY] shellLine;
@@ -1097,6 +1097,7 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  padd DISK SIZE|rest [esp|data]  Add a partition (SIZE in MiB);  padd DISK bios: BIOS boot partition\n");
         cprintf("  pdel N yes          Delete partition N\n");
         cprintf("  ramcopy NAME        Copy the whole RAM file system into the FAT32 volume /mnt/NAME (mounted rw)\n");
+        cprintf("  copytree SRC DST    Copy directory SRC (any volume, e.g. \"/\") into DST on a FAT32 volume mounted rw\n");
         cprintf("  makebootable DISK [N] yes  Install Limine BIOS boot code (module limine-bios-hdd.bin)\n");
         cprintf("  mkfs N [LABEL] yes  Format partition N as FAT32\n");
         cprintf("  sync                Flush read-write volumes to the disk\n");
@@ -1290,6 +1291,8 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         duMkfs(args);
     else if (shellEquals(shellLine.ptr, "makebootable"))
         duMakeBootable(args);
+    else if (shellEquals(shellLine.ptr, "copytree"))
+        duCopytree(args);
     else if (shellEquals(shellLine.ptr, "ramcopy"))
         duRamcopy(args);
     else if (shellEquals(shellLine.ptr, "cd"))
