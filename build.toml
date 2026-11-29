@@ -2,9 +2,9 @@
 default_target = "all"              # "all" | "kernel" | "ulib" | "user" | "rootfs"
 pack_iso = true
 debug = false
-ulib_out = "rootfs/lib/libulib.a"
-user_out = "rootfs/bin"
-kernel_out = "cdroot/boot/kernel64.bin"
+ulib_out = "bootmedia/lib/libulib.a"
+user_out = "bootmedia/bin"
+kernel_out = "bootmedia/boot/kernel64.bin"
 iso_out = "dios64.iso"
 
 [flags]

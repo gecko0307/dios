@@ -22,7 +22,7 @@ OBJ = ROOT / "o-elf-x86_64"
 OBJ_KERNEL = OBJ / "kernel"
 OBJ_ULIB = OBJ / "ulib"
 OBJ_USER = OBJ / "user"
-CDROOT = ROOT / "cdroot"
+CDROOT = ROOT / "bootmedia"
 USBSTICK = ROOT / "usbstick"
 KERNEL_LINKER_SCRIPT = SRC_KERNEL / "linker.ld"
 
@@ -44,9 +44,9 @@ DEFAULT_CONFIG = {
         "default_target": "all",  # "all" | "kernel" | "ulib" | "user" | "rootfs"
         "pack_iso": True,
         "debug": False,
-        "ulib_out": "rootfs/lib/libulib.a",
-        "user_out": "rootfs/bin",
-        "kernel_out": "cdroot/kernel64.bin",
+        "ulib_out": "bootmedia/lib/libulib.a",
+        "user_out": "bootmedia/bin",
+        "kernel_out": "bootmedia/kernel64.bin",
         "iso_out": "dios64.iso",
     },
     "flags": {
@@ -387,7 +387,7 @@ def compile_kernel(kernel_out: Path, flag_sets: dict):
 
 
 def build_rootfs():
-    """Pack the folder rootfs/ into cdroot/rootfs.tar (plain ustar, read by src/kernel/dios/core/ramfs.d)."""
+    """Pack the folder rootfs/ into CDROOT/rootfs.tar (plain ustar, read by src/kernel/dios/core/ramfs.d)."""
     if not ROOTFS.is_dir():
         raise RuntimeError(f"rootfs folder not found: {ROOTFS}")
     out = CDROOT / "boot" / "rootfs.tar"
@@ -535,7 +535,7 @@ def main():
         if not kernel_out.is_file():
             raise RuntimeError(f"{kernel_out.relative_to(ROOT)} does not exist yet: build the kernel first")
         build_rootfs()
-        build_iso(iso_out)
+        #build_iso(iso_out)
 
 if __name__ == "__main__":
     main()
