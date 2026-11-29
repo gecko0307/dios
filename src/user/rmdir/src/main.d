@@ -27,7 +27,7 @@ module main;
 
 import ulib.dios;
 
-// rmdir DIR... - remove empty directories
+// rmdir - remove empty directories
 int main(string[] args)
 {
     if (args.length == 0)

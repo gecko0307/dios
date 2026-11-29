@@ -29,7 +29,9 @@ import ulib.dios;
 
 enum size_t PATH_MAX = 256;
 
-// mv SOURCE DEST - rename or move within one volume. DEST may be a directory.
+/*
+ * mv - rename or move within one volume.
+ */
 int main(string[] args)
 {
     if (args.length != 2)

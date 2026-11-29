@@ -27,7 +27,9 @@ module main;
 
 import ulib.dios;
 
-// mkdir DIR... - create directories
+/*
+ * mkdir - create directories
+ */
 int main(string[] args)
 {
     if (args.length == 0)
