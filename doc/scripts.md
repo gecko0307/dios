@@ -6,7 +6,9 @@ Each command should be on a separate line. A script waits for a foreground progr
 
 ## Arguments
 
-TODO
+- `$0` - script name
+- `$1`, `$2`, `$3`... - positional arguments
+- `$*` - arguments list (can be used in loops)
 
 ## User Prompt
 
@@ -15,9 +17,16 @@ read NAME "What is your name?"
 echo "Hello, ${NAME}!"
 ```
 
+```
+confirm -d n "Are you sure?"
+```
+
 ## Conditional execution
 
-TODO
+```
+if "$1" == "foo" echo "bar"
+if "$2" !startswith "-" exit
+```
 
 ## For/While Loops
 
