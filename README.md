@@ -108,11 +108,10 @@ ulib is currently statically linked; DIOS doesn't support dynamic linking yet.
 
 DIOS uses its own build system written in Python that compiles the entire system. It does the following:
 
-- Compiles the kernel (by default `cdroot/kernel64.bin`)
-- Compiles ulib (`rootfs/lib/libulib.a`)
-- Compiles userspace programs (`rootfs/bin/*.elf`)
-- Builds the root filesystem image (`cdroot/rootfs.tar`)
-- Generates a bootable CD image (`dios64.iso`).
+- Compiles the kernel (by default `bootmedia/kernel64.bin`)
+- Compiles ulib (`bootmedia/lib/libulib.a`)
+- Compiles userspace programs (`bootmedia/bin/*.elf`)
+- Builds the root filesystem image (`bootmedia/boot/rootfs.tar`).
 
 Prerequisites:
 
