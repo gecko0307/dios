@@ -1095,12 +1095,40 @@ int fsRemount(int slot, bool writable) @nogc nothrow
 
 enum int FS_ROOT_NOT_FOUND = -1;
 
+/// Does the disk `dev` carry the identity Limine reports for the boot disk (MBR disk ID or GPT disk
+/// GUID)? With no identity given (a disk without a partition table), every disk does.
+bool fsDiskMatches(uint dev, uint mbrId, const(ubyte)* gptUuid) @nogc nothrow
+{
+    bool gptKnown = false;
+    for (uint i = 0; i < 16; i++)
+        if (gptUuid[i] != 0)
+            gptKnown = true;
+    if (!gptKnown && mbrId == 0)
+        return true;
+    BlockDev* b = &blockDevs[dev];
+    if (b.sectorSize > fsProbeBuf.length)
+        return false;
+    if (gptKnown)
+    {
+        if (!blockRead(b, 1, 1, fsProbeBuf.ptr))
+            return false;
+        for (uint i = 0; i < 16; i++)
+            if (fsProbeBuf[56 + i] != gptUuid[i])     // the disk GUID of the GPT header
+                return false;
+        return true;
+    }
+    if (!blockRead(b, 0, 1, fsProbeBuf.ptr))
+        return false;
+    return blkLe32(fsProbeBuf.ptr + 440) == mbrId;    // the MBR disk signature
+}
+
 /// The mounted volume the kernel was loaded from. `kernelPath` is the path Limine reports for the
 /// kernel file ("boot():/boot/kernel64.bin"): the volume that holds a file of that path and of the
-/// kernel's size is the boot medium. (Limine's partition numbers are not used: what they count
-/// is not specified, a file that is really there cannot be misread.) FS_ROOT_NOT_FOUND when
-/// the kernel was loaded from something it cannot read, such as an ISO9660 CD.
-int fsFindBootMedium(const(char)* kernelPath, ulong kernelSize) @nogc nothrow
+/// kernel's size, on the disk Limine names (`mbrDiskId` / `gptDiskUuid`, as far as it gives them),
+/// is the boot medium. Limine's partition numbers are not used: what they count is not
+/// specified, while a file that is really there cannot be misread. FS_ROOT_NOT_FOUND when no such
+/// volume is mounted.
+int fsFindBootMedium(const(char)* kernelPath, ulong kernelSize, uint mbrDiskId, const(ubyte)* gptDiskUuid) @nogc nothrow
 {
     const(char)* p = kernelPath;
     for (const(char)* q = kernelPath; *q != 0; q++)
@@ -1116,29 +1144,9 @@ int fsFindBootMedium(const(char)* kernelPath, ulong kernelSize) @nogc nothrow
         if (!mounts[i].mounted)
             continue;
         ExfatEntry e;
-        if (exfatLookup(&mounts[i].vol, p, &e) && !e.isDir && e.size == kernelSize)
+        if (exfatLookup(&mounts[i].vol, p, &e) && !e.isDir && e.size == kernelSize &&
+            fsDiskMatches(partitions[mounts[i].partition].dev, mbrDiskId, gptDiskUuid))
             return i;
     }
-    return FS_ROOT_NOT_FOUND;
-}
-
-/// Find the first mounted partition containing an empty /boot/dios.here marker.
-/// Returns the mount slot or FS_ROOT_NOT_FOUND.
-int fsFindInstalledRoot() @nogc nothrow
-{
-    for (int i = 0; i < FS_MAX_MOUNTS; i++)
-    {
-        if (!mounts[i].mounted)
-            continue;
-
-        ExfatEntry e;
-
-        if (exfatLookup(&mounts[i].vol, "/boot/dios.here", &e) &&
-            !e.isDir && e.size == 0)
-        {
-            return i;
-        }
-    }
-
     return FS_ROOT_NOT_FOUND;
 }

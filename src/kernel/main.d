@@ -278,15 +278,30 @@ void run() @nogc nothrow
     interruptsPrintStatus();
     
     pciScan(); // this also brings up the xHCI controller(s)
+    
     usbStorageProbe();
+    
     fsInit(); // root file system (rootfs.tar), then the disks below /mnt
     fsAutoMount();
-    if (!bootArgHas(bootInfo.arguments, "livecd".ptr))
+    
+    // The root is the volume the kernel was loaded from (a USB stick, or the installed disk: the
+    // same layout). Limine tells where the kernel file came from; the kernel finds that volume
+    // among the auto-mounted ones. A CD cannot be read (no ISO9660 driver), and when the volume is
+    // not found either, the RAM file system (boot/rootfs.tar) stays the root: a rescue system.
+    LimineFile* kernelFile = (kernelFileRequest.response !is null) ? kernelFileRequest.response.kernel_file : null;
+    if (kernelFile is null || kernelFile.path is null)
+        kprintf("Boot medium: the bootloader did not report the kernel file, the RAM FS stays the root.\n");
+    else if (kernelFile.media_type != LIMINE_MEDIA_TYPE_GENERIC)
+        kprintf("Boot medium: %s, which the kernel cannot read, the RAM FS stays the root.\n",
+            kernelFile.media_type == LIMINE_MEDIA_TYPE_OPTICAL ? "a CD".ptr : "the network".ptr);
+    else
     {
-        int rootSlot = fsFindInstalledRoot();
+        int rootSlot = fsFindBootMedium(
+            kernelFile.path, kernelFile.size, kernelFile.mbr_disk_id,
+            cast(const(ubyte)*)&kernelFile.gpt_disk_uuid);
         if (rootSlot != FS_ROOT_NOT_FOUND)
         {
-            fsRemount(rootSlot, true);
+            fsRemount(rootSlot, true); // read-write when the volume allows it
             fsSetRoot(rootSlot);
             kprintf("Root is now %s volume '%s' (/mnt/%s)%s.\n",
                 mounts[rootSlot].vol.fat32 ? "FAT32".ptr : "exFAT".ptr,
@@ -295,29 +310,13 @@ void run() @nogc nothrow
                 mounts[rootSlot].vol.writable ? ", read-write".ptr : ", read-only".ptr);
         }
         else
-        {
-            kprintf("Cannot remount root: primary DIOS partition is not found\n");
-        }
+            kprintf("Boot medium: the boot volume is not found, the RAM FS stays the root.\n");
     }
-    else
-    {
-        // Live medium: when the kernel came from a volume it can read (a USB stick), that volume is
-        // the root, read-only, and the RAM file system is just the rescue ramdisk. Other volumes can
-        // still be mounted read-write below /mnt. From a medium it cannot read (a CD), the RAM file
-        // system stays the root.
-        int bootSlot = FS_ROOT_NOT_FOUND;
-        if (kernelFileRequest.response !is null && kernelFileRequest.response.kernel_file !is null &&
-            kernelFileRequest.response.kernel_file.path !is null)
-            bootSlot = fsFindBootMedium(kernelFileRequest.response.kernel_file.path,
-                                        kernelFileRequest.response.kernel_file.size);
-        if (bootSlot != FS_ROOT_NOT_FOUND && fsSetRoot(bootSlot) >= 0)
-            kprintf("Live medium: root is now the boot volume '%s' (/mnt/%s), read-only.\n",
-                mounts[bootSlot].vol.label.ptr, mounts[bootSlot].name.ptr);
-        else
-            kprintf("Live medium: the boot volume is not readable by the kernel, the RAM file system stays the root.\n");
-    }
+    
     procInit();
+    
     gfxsrvInit(); // graphics server support: system calls 16..26, Ctrl+F1/F2/F3
+    
     shellInit();
     if (!shellRunScript("/kernel/init.ss"))
         kprintf("No such script: %s\n", "/kernel/init.ss".ptr);
