@@ -318,12 +318,9 @@ void run() @nogc nothrow
     gfxsrvInit(); // graphics server support: system calls 16..26, Ctrl+F1/F2/F3
     
     shellInit();
-    if (!shellRunScript("/kernel/init.ss"))
+    // The kernel arguments are for the init script ($1, $2, ...), which decides what to do with them
+    if (!shellRunInit("/kernel/init.ss", bootInfo.arguments))
         kprintf("No such script: %s\n", "/kernel/init.ss".ptr);
-
-    // Kernel argument "gfx": come up with the graphics server and a terminal window
-    if (bootArgHas(bootInfo.arguments, "gfx".ptr))
-        shellAutostartGfx();
 
     enum ulong BLINK_MS = 100;
     ulong nextBlink = nowMs() + BLINK_MS;

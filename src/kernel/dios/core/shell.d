@@ -36,6 +36,7 @@ import dios.core.diskutil;
 import dios.core.exfat;
 import dios.core.fat32w;
 import dios.core.fs;
+import dios.core.gfx;
 import dios.core.gfxsrv;
 import dios.core.interrupts;
 import dios.core.keyboard;
@@ -44,6 +45,7 @@ import dios.core.mem;
 import dios.core.paging;
 import dios.core.proc;
 import dios.core.pci;
+import dios.core.ps2;
 import dios.core.stdio;
 import dios.core.datetime;
 import dios.core.usbstor;
@@ -53,15 +55,50 @@ import dios.core.xhci;
 enum size_t SHELL_LINE_CAPACITY = 128;
 enum size_t SHELL_HISTORY_CAPACITY = 16;
 
-immutable string[41] SHELL_COMMANDS = [
+immutable string[49] SHELL_COMMANDS = [
     "help", "mem", "clock", "irq", "pci", "history", "poweroff", "shutdown",
     "reboot", "clear", "cpuinfo", "acpi", "irqstat",
     "sleep", "hexdump", "crash", "run", "exec", "memmap",
     "programs", "disk", "mount", "cd", "cat", "dmesg", "usb",
     "ps", "kill", "fg", "gfx", "umount",
     "sync", "remount", "rmount",
-    "ptable", "padd", "pdel", "mkfs", "makebootable", "ramcopy", "copytree"
+    "ptable", "padd", "pdel", "mkfs", "makebootable", "ramcopy", "copytree",
+    "echo", "set", "unset", "read", "confirm", "shift", "exit", "if"
 ];
+
+// Scripting state. Everything is fixed-size: the kernel shell must not allocate.
+// (Note: char.init is 0xFF, so nothing here relies on zero-filled character arrays.)
+enum size_t SHELL_VAR_MAX = 16;                     // variables
+enum size_t SHELL_VAR_NAME_MAX = 24;                // including the terminating NUL
+enum size_t SHELL_VAR_VALUE_MAX = SHELL_LINE_CAPACITY;
+enum uint   SCRIPT_DEPTH_MAX = 4;                   // scripts running scripts
+enum uint   SCRIPT_ARGS_MAX = 16;                   // $1..$16
+enum size_t SCRIPT_STORE_SIZE = 512;                // bytes for the argument strings
+enum size_t SCRIPT_LINE_MAX = 512;                  // a script line after expansion
+
+struct ShellVar
+{
+    bool used;
+    char[SHELL_VAR_NAME_MAX] name;
+    char[SHELL_VAR_VALUE_MAX] value;
+}
+
+// One running script (exec). The frame also owns the buffer its current line is expanded into.
+struct ScriptFrame
+{
+    char[FS_PATH_MAX] path;                         // $0
+    char[SCRIPT_STORE_SIZE] store;                  // the argument strings
+    const(char)*[SCRIPT_ARGS_MAX] argv;             // argv[0] is $1
+    uint argc;                                      // $#
+    bool stop;                                      // 'exit' was run
+    char[SCRIPT_LINE_MAX] line;
+}
+
+__gshared ShellVar[SHELL_VAR_MAX] shellVars;
+__gshared ScriptFrame[SCRIPT_DEPTH_MAX] scriptFrames;
+__gshared uint scriptDepth;                         // running scripts; 0: only typed commands
+__gshared ulong shellNextBlink;                     // clock (ms) of the next cursor blink while a command waits for the user
+__gshared bool scriptAborted;                       // Ctrl+C at a prompt, or "no" to 'confirm': stop all scripts
 
 __gshared char[SHELL_LINE_CAPACITY] shellLine;
 __gshared char[SHELL_LINE_CAPACITY][SHELL_HISTORY_CAPACITY] shellHistory;
@@ -295,7 +332,8 @@ extern(C) void shellTaskExited(uint id, const(char)* name, long code, bool wasFo
             consoleNewline();                   // the program's last line had no newline
         if (code != 0)
             cprintf("[%s exited with code %llu]\n", name, cast(ulong)code);
-        shellPrompt();
+        if (scriptDepth == 0)
+            shellPrompt();      // (a running script is waiting at a prompt of its own, or goes on; shellExecute() prints this one when it is done)
         return;
     }
     bool park = !procHasForeground();
@@ -502,18 +540,34 @@ void shellCat(const(char)* path) @nogc nothrow
         cprintf("[output stopped after %llu of %llu bytes]\n", off, e.size);
 }
 
-void shellDisk() @nogc nothrow
+// disk [FILTER]: FILTER (say "sata" or "usb") keeps only the disks whose name starts with it.
+void shellDisk(const(char)* args) @nogc nothrow
 {
+    char[SHELL_LINE_CAPACITY] filter;
+    char* rest = cast(char*)args;
+    char* word = shellNextWord(&rest);
+    if (word !is null && shellNextWord(&rest) !is null)
+    {
+        cprintf("Usage: disk [FILTER]   (FILTER: the start of a disk name, e.g. sata or usb0)\n");
+        return;
+    }
+    shellCopyN(filter.ptr, filter.length, word is null ? "".ptr : word);
+    size_t filterLen = shellStrLen(filter.ptr);
+
     if (blockDevCount == 0)
     {
         cprintf("No disks found (USB mass storage and AHCI/SATA are supported; see 'usb').\n");
         return;
     }
+    uint matched = 0;
     for (uint d = 0; d < blockDevCount; d++)
     {
         BlockDev* b = &blockDevs[d];
         if (!b.present)
             continue;
+        if (!shellStartsWith(b.name.ptr, filter[0 .. filterLen]))
+            continue;
+        matched++;
         cprintf("%s: %s, %llu MiB, %u-byte sectors\n", b.name.ptr, b.model.ptr,
                 (b.sectors * b.sectorSize) >> 20, b.sectorSize);
         uint shown = 0;
@@ -542,7 +596,10 @@ void shellDisk() @nogc nothrow
         if (shown == 0)
             cprintf("  no partitions found\n");
     }
-    cprintf("Sector cache: %llu hits, %llu misses\n", blockCacheHits, blockCacheMisses);
+    if (filterLen != 0 && matched == 0)
+        cprintf("No disk whose name starts with '%s' ('disk' lists them all).\n", filter.ptr);
+    if (filterLen == 0)
+        cprintf("Sector cache: %llu hits, %llu misses\n", blockCacheHits, blockCacheMisses);
 }
 
 // Next blank-separated word of *p, cut off in place; null when there is none.
@@ -846,8 +903,742 @@ void shellRmount(const(char)* args) @nogc nothrow
         cprintf("Note: there is no /bin here, so programs cannot be started by name.\n");
 }
 
-// Run a shell script from a file, if it exists.
-bool shellRunScript(const(char)* path) @nogc nothrow
+// ------------------------------------------------------------------------------------------------
+// Scripting: arguments, variables and prompts
+//
+// Every line of a script is expanded before it runs (typed lines are not):
+//   $0  $1..$9  ${10}   the script's path and its arguments        $#       number of arguments
+//   $*  or  $@          all the arguments, separated by spaces
+//   $NAME  ${NAME}      a variable (see 'set' and 'read');  ${NAME:-text} gives "text" when NAME
+//                       is not set or empty
+//   \$                  a literal dollar sign
+// Expansion is plain text substitution and comes first; quotes are handled afterwards by the
+// commands. So write "$1" where an argument may be empty or contain spaces.
+// ------------------------------------------------------------------------------------------------
+
+size_t shellStrLen(const(char)* s) @nogc nothrow
+{
+    size_t n = 0;
+    while (s[n] != 0)
+        n++;
+    return n;
+}
+
+bool shellSame(const(char)* a, const(char)* b) @nogc nothrow
+{
+    size_t i = 0;
+    while (a[i] != 0 && a[i] == b[i])
+        i++;
+    return a[i] == b[i];
+}
+
+// Copy at most cap - 1 characters, always NUL-terminated (cap must be at least 1).
+void shellCopyN(char* dst, size_t cap, const(char)* src) @nogc nothrow
+{
+    size_t i = 0;
+    while (i + 1 < cap && src[i] != 0)
+    {
+        dst[i] = src[i];
+        i++;
+    }
+    dst[i] = 0;
+}
+
+// Take the next word of `s` into `word` (cap bytes, at least 1). Words are separated by spaces and
+// tabs; double quotes group (and are removed), \" is a literal quote, "" is an empty word.
+// Returns the position after the word, or null if only blanks are left. *fits is false if the
+// word was cut short.
+const(char)* shellTakeWord(const(char)* s, char* word, size_t cap, bool* fits) @nogc nothrow
+{
+    while (*s == ' ' || *s == '\t')
+        s++;
+    if (*s == 0)
+        return null;
+
+    size_t n = 0;
+    bool quoted = false;
+    *fits = true;
+    while (*s != 0 && (quoted || (*s != ' ' && *s != '\t')))
+    {
+        if (*s == '"')
+        {
+            quoted = !quoted;
+            s++;
+            continue;
+        }
+        if (quoted && *s == '\\' && s[1] == '"')
+            s++;
+        if (n + 1 < cap)
+            word[n++] = *s;
+        else
+            *fits = false;
+        s++;
+    }
+    word[n] = 0;
+    return s;
+}
+
+// Split `s` into words (see shellTakeWord), stored one after the other in `store`.
+// words[i] point into it. Returns the number of words, or -1 if there are more than maxWords
+// of them or they do not fit into the store.
+int shellSplitWords(const(char)* s, char* store, size_t storeSize, const(char)** words, uint maxWords) @nogc nothrow
+{
+    size_t used = 0;
+    uint count = 0;
+    for (;;)
+    {
+        while (*s == ' ' || *s == '\t')
+            s++;
+        if (*s == 0)
+            break;
+        if (count >= maxWords || used >= storeSize)
+            return -1;
+
+        bool fits = true;
+        s = shellTakeWord(s, store + used, storeSize - used, &fits);
+        if (!fits)
+            return -1;
+        words[count++] = store + used;
+        used += shellStrLen(store + used) + 1;
+    }
+    return cast(int)count;
+}
+
+// ---- variables
+
+bool shellNameChar(char c, bool first) @nogc nothrow
+{
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_')
+        return true;
+    return !first && c >= '0' && c <= '9';
+}
+
+// A letter or "_", then letters, digits or "_".
+bool shellVarNameValid(const(char)* s, size_t n) @nogc nothrow
+{
+    if (n == 0 || n >= SHELL_VAR_NAME_MAX)
+        return false;
+    for (size_t i = 0; i < n; i++)
+        if (!shellNameChar(s[i], i == 0))
+            return false;
+    return true;
+}
+
+ShellVar* shellVarFind(const(char)* name, size_t n) @nogc nothrow
+{
+    if (n >= SHELL_VAR_NAME_MAX)
+        return null;
+    for (size_t i = 0; i < SHELL_VAR_MAX; i++)
+    {
+        if (!shellVars[i].used)
+            continue;
+        size_t j = 0;
+        while (j < n && shellVars[i].name[j] == name[j])
+            j++;
+        if (j == n && shellVars[i].name[n] == 0)
+            return &shellVars[i];
+    }
+    return null;
+}
+
+// The value of a variable, or null if it is not set.
+const(char)* shellVarGet(const(char)* name, size_t n) @nogc nothrow
+{
+    ShellVar* v = shellVarFind(name, n);
+    return v is null ? null : v.value.ptr;
+}
+
+// Set a variable (the name must be valid). False if all the slots are taken.
+// A value that is too long is cut off.
+bool shellVarSet(const(char)* name, size_t n, const(char)* value) @nogc nothrow
+{
+    ShellVar* v = shellVarFind(name, n);
+    if (v is null)
+    {
+        for (size_t i = 0; i < SHELL_VAR_MAX; i++)
+            if (!shellVars[i].used)
+            {
+                v = &shellVars[i];
+                break;
+            }
+        if (v is null)
+            return false;
+        for (size_t j = 0; j < n; j++)
+            v.name[j] = name[j];
+        v.name[n] = 0;
+        v.used = true;
+    }
+    shellCopyN(v.value.ptr, SHELL_VAR_VALUE_MAX, value);
+    return true;
+}
+
+// ---- expansion
+
+// Append n characters to dst at o, keeping room for the final NUL. False if they do not fit.
+bool scriptPut(char[] dst, ref size_t o, const(char)* s, size_t n) @nogc nothrow
+{
+    if (o + n + 1 > dst.length)
+        return false;
+    for (size_t i = 0; i < n; i++)
+        dst[o++] = s[i];
+    return true;
+}
+
+bool scriptAllDigits(const(char)* s, size_t n) @nogc nothrow
+{
+    if (n == 0)
+        return false;
+    for (size_t i = 0; i < n; i++)
+        if (s[i] < '0' || s[i] > '9')
+            return false;
+    return true;
+}
+
+size_t scriptFormatUint(uint v, char* out_) @nogc nothrow
+{
+    char[10] rev;
+    size_t n = 0;
+    do
+    {
+        rev[n++] = cast(char)('0' + v % 10);
+        v /= 10;
+    } while (v != 0);
+    for (size_t i = 0; i < n; i++)
+        out_[i] = rev[n - 1 - i];
+    return n;
+}
+
+// Expand the `len` characters at `src` into dst (NUL-terminated). Returns the length of the
+// result, or -1 if it does not fit.
+int scriptExpand(const(ScriptFrame)* f, const(char)* src, size_t len, char[] dst) @nogc nothrow
+{
+    size_t o = 0;
+    size_t i = 0;
+    while (i < len)
+    {
+        char c = src[i];
+
+        if (c == '\\' && i + 1 < len && src[i + 1] == '$')
+        {
+            if (!scriptPut(dst, o, "$".ptr, 1))
+                return -1;
+            i += 2;
+            continue;
+        }
+        if (c != '$' || i + 1 >= len)
+        {
+            if (!scriptPut(dst, o, &c, 1))
+                return -1;
+            i++;
+            continue;
+        }
+
+        // A '$' with something after it: find out what is meant.
+        const(char)* name = null;
+        size_t nameLen = 0;
+        size_t next = 0;
+        const(char)* fallback = null;
+        size_t fallbackLen = 0;
+        bool valid = true;
+
+        char d = src[i + 1];
+        if (d == '{')
+        {
+            size_t close = i + 2;
+            while (close < len && src[close] != '}')
+                close++;
+            if (close >= len)
+                valid = false;                          // no closing brace: not an expansion
+            else
+            {
+                name = src + i + 2;
+                nameLen = close - (i + 2);
+                for (size_t k = 0; k + 1 < nameLen; k++)
+                    if (name[k] == ':' && name[k + 1] == '-')
+                    {
+                        fallback = name + k + 2;
+                        fallbackLen = nameLen - k - 2;
+                        nameLen = k;
+                        break;
+                    }
+                next = close + 1;
+            }
+        }
+        else if (d == '#' || d == '*' || d == '@' || (d >= '0' && d <= '9'))
+        {
+            name = src + i + 1;
+            nameLen = 1;
+            next = i + 2;
+        }
+        else if (shellNameChar(d, true))
+        {
+            size_t k = i + 1;
+            while (k < len && shellNameChar(src[k], false))
+                k++;
+            name = src + i + 1;
+            nameLen = k - (i + 1);
+            next = k;
+        }
+        else
+            valid = false;
+
+        bool special = valid && nameLen == 1 && (name[0] == '#' || name[0] == '*' || name[0] == '@');
+        bool positional = valid && !special && scriptAllDigits(name, nameLen);
+        bool variable = valid && !special && !positional && shellVarNameValid(name, nameLen);
+        if (!special && !positional && !variable)
+        {
+            // Not something we know: the '$' stays as it is.
+            if (!scriptPut(dst, o, &c, 1))
+                return -1;
+            i++;
+            continue;
+        }
+
+        size_t before = o;
+        if (special && name[0] == '#')
+        {
+            char[10] num;
+            if (!scriptPut(dst, o, num.ptr, scriptFormatUint(f.argc, num.ptr)))
+                return -1;
+        }
+        else if (special)
+        {
+            for (uint a = 0; a < f.argc; a++)
+            {
+                if (a != 0 && !scriptPut(dst, o, " ".ptr, 1))
+                    return -1;
+                if (!scriptPut(dst, o, f.argv[a], shellStrLen(f.argv[a])))
+                    return -1;
+            }
+        }
+        else if (positional)
+        {
+            uint index = 0;
+            bool tooBig = nameLen > 4;
+            for (size_t k = 0; k < nameLen && !tooBig; k++)
+                index = index * 10 + (name[k] - '0');
+            const(char)* text = null;
+            if (!tooBig && index == 0)
+                text = f.path.ptr;
+            else if (!tooBig && index <= f.argc)
+                text = f.argv[index - 1];
+            if (text !is null && !scriptPut(dst, o, text, shellStrLen(text)))
+                return -1;
+        }
+        else
+        {
+            const(char)* text = shellVarGet(name, nameLen);
+            if (text !is null && !scriptPut(dst, o, text, shellStrLen(text)))
+                return -1;
+        }
+
+        if (o == before && fallback !is null && !scriptPut(dst, o, fallback, fallbackLen))
+            return -1;
+        i = next;
+    }
+    dst[o] = 0;
+    return cast(int)o;
+}
+
+// ---- waiting for the user
+
+// One round of the main loop's housekeeping, for commands that wait for the user.
+// (Like the main loop, minus the hot-plug messages and the blinking cursor.)
+void shellIdle() @nogc nothrow
+{
+    usbPoll();
+    if (ps2State.irqMode)
+        ps2Drain();
+    else
+        ps2Poll();
+    gfxsrvPoll();
+    if (gfxsrvVisible())
+        gfxsrvPumpInput();
+    procPoll();                 // finished programs, Ctrl+C for a foreground program
+
+    // The blinking cursor, as in the main loop (every 100 ms)
+    ulong now = clockNowNs() / 1_000_000UL;
+    if (now >= shellNextBlink)
+    {
+        consoleCursorToggle();
+        shellNextBlink = now + 100;
+    }
+
+    gfxPresent();
+    if (interruptStatus.tick && !procOthersReady())
+        cpuHlt();
+    procYield();
+}
+
+// Read a line from the keyboard into buf (NUL-terminated, at most cap - 1 characters), with
+// Backspace, Ctrl+U / Esc (clear) and Enter. echo == false shows nothing (passwords).
+// Returns false if the user pressed Ctrl+C.
+bool shellReadLine(char* buf, size_t cap, bool echo) @nogc nothrow
+{
+    // A program in the foreground owns the keyboard: wait until it is done.
+    while (procHasForeground())
+        shellIdle();
+
+    size_t len = 0;
+    buf[0] = 0;
+    for (;;)
+    {
+        KeyEvent ev;
+        if (gfxsrvVisible() || procHasForeground() || !keyPopEvent(&ev))
+        {
+            shellIdle();
+            continue;
+        }
+        if (ev.extended)
+            continue;
+
+        char c = keyEventChar(&ev);
+        if (ev.ctrl)
+        {
+            if (c == 3)                                 // Ctrl+C
+            {
+                consolePrintString("^C");
+                consoleNewline();
+                return false;
+            }
+            if (c != 21)                                // anything but Ctrl+U
+                continue;
+        }
+        if (ev.scancode == 0x1C)                        // Enter
+        {
+            consoleNewline();
+            buf[len] = 0;
+            return true;
+        }
+        if (ev.scancode == 0x0E)                        // Backspace
+        {
+            if (len != 0)
+            {
+                len--;
+                if (echo)
+                    consoleBack();
+            }
+            continue;
+        }
+        if (ev.scancode == 0x01 || (ev.ctrl && c == 21))    // Esc, Ctrl+U
+        {
+            while (len != 0)
+            {
+                len--;
+                if (echo)
+                    consoleBack();
+            }
+            continue;
+        }
+        if (c >= 32 && c < 127 && len + 1 < cap)
+        {
+            buf[len++] = c;
+            if (echo)
+                consolePrintChar(c);
+        }
+    }
+}
+
+// Show "PROMPT [HINT] ", with exactly one space left before the user's answer.
+void shellShowPrompt(const(char)* prompt, const(char)* hint) @nogc nothrow
+{
+    size_t n = shellStrLen(prompt);
+    char last = ' ';
+    if (n != 0)
+    {
+        cprintf("%s", prompt);
+        last = prompt[n - 1];
+    }
+    if (hint !is null && *hint != 0)
+    {
+        cprintf(" [%s]", hint);
+        last = ']';
+    }
+    if (last != ' ')
+        cprintf(" ");
+}
+
+// The user declined or pressed Ctrl+C: stop the running script and the ones that started it.
+void shellScriptAbort() @nogc nothrow
+{
+    if (scriptDepth == 0)
+        return;
+    scriptAborted = true;
+    cprintf("Script aborted.\n");
+}
+
+// Join words[from .. count) with single spaces into out (cap bytes).
+void shellJoinWords(const(char)** words, int from, int count, char* out_, size_t cap) @nogc nothrow
+{
+    size_t n = 0;
+    for (int w = from; w < count; w++)
+    {
+        if (w > from && n + 1 < cap)
+            out_[n++] = ' ';
+        for (const(char)* s = words[w]; *s != 0 && n + 1 < cap; s++)
+            out_[n++] = *s;
+    }
+    out_[n] = 0;
+}
+
+// ---- the commands
+
+// set [NAME=VALUE]
+void shellSet(const(char)* args) @nogc nothrow
+{
+    if (*args == 0)
+    {
+        uint count = 0;
+        for (size_t i = 0; i < SHELL_VAR_MAX; i++)
+            if (shellVars[i].used)
+            {
+                cprintf("%s=%s\n", shellVars[i].name.ptr, shellVars[i].value.ptr);
+                count++;
+            }
+        if (count == 0)
+            cprintf("No variables are set.\n");
+        return;
+    }
+
+    size_t n = 0;
+    while (args[n] != 0 && args[n] != '=' && args[n] != ' ' && args[n] != '\t')
+        n++;
+    if (args[n] != '=' || !shellVarNameValid(args, n))
+    {
+        cprintf("Usage: set [NAME=VALUE]   (NAME: letters, digits and _, not starting with a digit)\n");
+        return;
+    }
+    char* value = cast(char*)args + n + 1;
+    shellUnquote(value);
+    if (shellStrLen(value) >= SHELL_VAR_VALUE_MAX)
+    {
+        cprintf("set: the value is too long (max %u characters)\n", cast(uint)(SHELL_VAR_VALUE_MAX - 1));
+        return;
+    }
+    if (!shellVarSet(args, n, value))
+        cprintf("set: too many variables (max %u)\n", cast(uint)SHELL_VAR_MAX);
+}
+
+// unset NAME
+void shellUnset(const(char)* args) @nogc nothrow
+{
+    size_t n = shellStrLen(args);
+    while (n > 0 && (args[n - 1] == ' ' || args[n - 1] == '\t'))
+        n--;
+    if (!shellVarNameValid(args, n))
+    {
+        cprintf("Usage: unset NAME\n");
+        return;
+    }
+    ShellVar* v = shellVarFind(args, n);
+    if (v !is null)
+        v.used = false;
+}
+
+// read [-s] [-d DEFAULT] NAME [PROMPT]
+void shellRead(const(char)* args) @nogc nothrow
+{
+    enum string USAGE = "Usage: read [-s] [-d DEFAULT] NAME [PROMPT]\n";
+
+    char[SHELL_LINE_CAPACITY * 2] store;
+    const(char)*[16] words;
+    int n = shellSplitWords(args, store.ptr, store.length, words.ptr, cast(uint)words.length);
+    if (n < 0)
+    {
+        cprintf("read: too many words or too long\n");
+        return;
+    }
+
+    bool silent = false;
+    const(char)* def = null;
+    int idx = 0;
+    while (idx < n && words[idx][0] == '-')
+    {
+        if (shellEquals(words[idx], "-s"))
+        {
+            silent = true;
+            idx++;
+        }
+        else if (shellEquals(words[idx], "-d") && idx + 1 < n)
+        {
+            def = words[idx + 1];
+            idx += 2;
+        }
+        else
+        {
+            cprintf(USAGE);
+            return;
+        }
+    }
+    if (idx >= n || !shellVarNameValid(words[idx], shellStrLen(words[idx])))
+    {
+        cprintf(USAGE);
+        return;
+    }
+    const(char)* name = words[idx++];
+
+    char[SHELL_LINE_CAPACITY] prompt;
+    shellJoinWords(words.ptr, idx, n, prompt.ptr, prompt.length);
+
+    char[SHELL_VAR_VALUE_MAX] answer;
+    shellShowPrompt(prompt.ptr, silent ? null : def);
+    if (!shellReadLine(answer.ptr, answer.length, !silent))
+    {
+        shellScriptAbort();
+        return;
+    }
+    if (answer[0] == 0 && def !is null)
+        shellCopyN(answer.ptr, answer.length, def);
+
+    if (!shellVarSet(name, shellStrLen(name), answer.ptr))
+        cprintf("read: too many variables (max %u)\n", cast(uint)SHELL_VAR_MAX);
+}
+
+// confirm [-d y|n] [PROMPT]: ask a yes/no question; "no" (or Ctrl+C) stops the script.
+void shellConfirm(const(char)* args) @nogc nothrow
+{
+    char[SHELL_LINE_CAPACITY * 2] store;
+    const(char)*[16] words;
+    int n = shellSplitWords(args, store.ptr, store.length, words.ptr, cast(uint)words.length);
+    if (n < 0)
+    {
+        cprintf("confirm: too many words or too long\n");
+        return;
+    }
+
+    int def = -1;                                       // -1: no default, 0: no, 1: yes
+    int idx = 0;
+    if (idx < n && shellEquals(words[idx], "-d"))
+    {
+        bool yes = idx + 1 < n && (shellEquals(words[idx + 1], "y") || shellEquals(words[idx + 1], "Y"));
+        bool no = idx + 1 < n && (shellEquals(words[idx + 1], "n") || shellEquals(words[idx + 1], "N"));
+        if (!yes && !no)
+        {
+            cprintf("Usage: confirm [-d y|n] [PROMPT]\n");
+            return;
+        }
+        def = yes ? 1 : 0;
+        idx += 2;
+    }
+
+    char[SHELL_LINE_CAPACITY] prompt;
+    shellJoinWords(words.ptr, idx, n, prompt.ptr, prompt.length);
+
+    char[16] answer;
+    for (;;)
+    {
+        shellShowPrompt(prompt.ptr, def == 1 ? "Y/n".ptr : def == 0 ? "y/N".ptr : "y/n".ptr);
+        if (!shellReadLine(answer.ptr, answer.length, true))
+        {
+            shellScriptAbort();
+            return;
+        }
+
+        // lower-case copy for the comparison
+        for (size_t i = 0; answer[i] != 0; i++)
+            if (answer[i] >= 'A' && answer[i] <= 'Z')
+                answer[i] = cast(char)(answer[i] + ('a' - 'A'));
+
+        int result = -1;
+        if (answer[0] == 0)
+            result = def;
+        else if (shellEquals(answer.ptr, "y") || shellEquals(answer.ptr, "yes"))
+            result = 1;
+        else if (shellEquals(answer.ptr, "n") || shellEquals(answer.ptr, "no"))
+            result = 0;
+
+        if (result == 1)
+            return;
+        if (result == 0)
+        {
+            shellScriptAbort();
+            return;
+        }
+        cprintf("Please answer y or n.\n");
+    }
+}
+
+// shift [N]: drop the first N (default 1) script arguments, so $2 becomes $1.
+void shellShift(const(char)* args) @nogc nothrow
+{
+    if (scriptDepth == 0)
+    {
+        cprintf("shift: only works inside a script\n");
+        return;
+    }
+    ulong n = 1;
+    if (*args != 0 && diagParseNumber(args, &n) is null)
+    {
+        cprintf("Usage: shift [N]\n");
+        return;
+    }
+    ScriptFrame* f = &scriptFrames[scriptDepth - 1];
+    if (n > f.argc)
+        n = f.argc;
+    uint k = cast(uint)n;
+    for (uint i = 0; i + k < f.argc; i++)
+        f.argv[i] = f.argv[i + k];
+    f.argc -= k;
+}
+
+// exit: stop the running script (the one that started it carries on).
+void shellExit() @nogc nothrow
+{
+    if (scriptDepth == 0)
+        cprintf("exit: not in a script ('poweroff' and 'reboot' turn the computer off or restart it)\n");
+    else
+        scriptFrames[scriptDepth - 1].stop = true;
+}
+
+// if A == B COMMAND  /  if A != B COMMAND: run COMMAND if the two words are (not) equal.
+// if A startswith B COMMAND  /  if A !startswith B COMMAND: the same for "A begins with B".
+// Quote the operands ("$X"), so that an empty one stays a word. No else, no nested if: put
+// anything bigger into a script of its own and 'exec' it.
+void shellIf(const(char)* args) @nogc nothrow
+{
+    enum string USAGE = "Usage: if A OP B COMMAND   (OP: ==  !=  startswith  !startswith; quote the operands: if \"$X\" == \"y\" ...)\n";
+
+    char[SHELL_LINE_CAPACITY][3] w;
+    const(char)* p = args;
+    bool ok = true;
+    for (uint i = 0; i < 3 && ok; i++)
+    {
+        bool fits = true;
+        p = shellTakeWord(p, w[i].ptr, w[i].length, &fits);
+        ok = p !is null && fits;
+    }
+    if (ok)
+        while (*p == ' ' || *p == '\t')
+            p++;
+
+    // The operator decides what "true" means: ==, startswith (A begins with B), or the negation of either.
+    bool wantSame = ok && (shellEquals(w[1].ptr, "==") || shellEquals(w[1].ptr, "startswith"));
+    bool wantDiffer = ok && (shellEquals(w[1].ptr, "!=") || shellEquals(w[1].ptr, "!startswith"));
+    bool prefix = ok && (shellEquals(w[1].ptr, "startswith") || shellEquals(w[1].ptr, "!startswith"));
+    if (!ok || *p == 0 || (!wantSame && !wantDiffer))
+    {
+        cprintf(USAGE);
+        return;
+    }
+    if (p[0] == 'i' && p[1] == 'f' && (p[2] == ' ' || p[2] == '\t' || p[2] == 0))
+    {
+        cprintf("if: a nested 'if' is not supported\n");
+        return;
+    }
+
+    bool holds = prefix ? shellStartsWith(w[0].ptr, w[2].ptr[0 .. shellStrLen(w[2].ptr)])
+                        : shellSame(w[0].ptr, w[2].ptr);
+    if (holds == wantSame)
+    {
+        // The rest of the line is ours (it lives in the buffer of the line being run): run it in place.
+        size_t n = shellStrLen(p);
+        shellExecuteStr((cast(char*)p)[0 .. n + 1], n);
+    }
+}
+
+// Run a shell script from a file, if it exists. `args` (argc words) become $1, $2, ...
+// Returns false only if there is no such file; a script that fails or is aborted still counts.
+bool shellRunScript(const(char)* path, const(char)** args = null, uint argc = 0) @nogc nothrow
 {
     ExfatEntry e;
     int slot;
@@ -857,7 +1648,13 @@ bool shellRunScript(const(char)* path) @nogc nothrow
         //cprintf("No such script: %s.\n", path);
         return false;
     }
-    
+
+    if (scriptDepth >= SCRIPT_DEPTH_MAX)
+    {
+        cprintf("%s: scripts are nested too deeply (max %u)\n", path, SCRIPT_DEPTH_MAX);
+        return true;
+    }
+
     // Allocate a buffer
     // (adding an extra byte for a null terminator, in case the file size is a multiple of 4096)
     ulong pages = (e.size + 1 + 4095) / 4096;
@@ -869,7 +1666,7 @@ bool shellRunScript(const(char)* path) @nogc nothrow
     }
     scope(exit) pmmFreePages(phys, pages);
     char* buf = cast(char*)pmmPhysToVirt(phys);
-    
+
     // Read the file
     ExfatFile f;
     exfatOpen(&f, &e);
@@ -884,11 +1681,36 @@ bool shellRunScript(const(char)* path) @nogc nothrow
             break;
         off += got;
     }
-    
+
     buf[off] = '\0';
-    
+
+    // A frame for this script: $0, $1.., and the buffer its lines are expanded into.
+    ScriptFrame* frame = &scriptFrames[scriptDepth];
+    scriptDepth++;
+    if (scriptDepth == 1)
+        scriptAborted = false;
+    scope(exit)
+    {
+        scriptDepth--;
+        if (scriptDepth == 0)
+            scriptAborted = false;
+    }
+    frame.stop = false;
+    frame.argc = 0;
+    shellCopyN(frame.path.ptr, frame.path.length, path);
+    size_t used = 0;
+    for (uint a = 0; a < argc && a < SCRIPT_ARGS_MAX && used < frame.store.length; a++)
+    {
+        frame.argv[a] = frame.store.ptr + used;
+        size_t k = 0;
+        while (args[a][k] != 0 && used + 1 < frame.store.length)
+            frame.store[used++] = args[a][k++];
+        frame.store[used++] = 0;
+        frame.argc++;
+    }
+
     cprintf("Running script %s...\n", path);
-    
+
     size_t lineStart = 0;
     for (size_t i = 0; i <= off; i++)
     {
@@ -905,18 +1727,22 @@ bool shellRunScript(const(char)* path) @nogc nothrow
 
             if (len > 0 && buf[lineStart] != '#')
             {
-                char savedChar = buf[lineEnd];
-                buf[lineEnd] = '\0';
-                char[] lineSlice = buf[lineStart .. lineEnd];
-                //cprintf("%s\n", lineSlice.ptr);
-                shellExecuteStr(lineSlice, len);
-                buf[lineEnd] = savedChar;
+                int n = scriptExpand(frame, buf + lineStart, len, frame.line[]);
+                if (n < 0)
+                {
+                    cprintf("%s: a line is too long once its variables are expanded (max %u characters)\n",
+                            path, cast(uint)(SCRIPT_LINE_MAX - 1));
+                    break;
+                }
+                shellExecuteStr(frame.line[0 .. n + 1], cast(size_t)n);
+                if (frame.stop || scriptAborted)
+                    break;
             }
 
             lineStart = i + 1;
         }
     }
-    
+
     return true;
 }
 
@@ -1118,8 +1944,8 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  programs            List the programs in /bin\n");
         cprintf("  dmesg [N [SKIP]]    Kernel log (last N lines, SKIP lines before the end)\n");
         cprintf("  usb                 List the USB devices (hubs, keyboards, disks...)\n");
-        cprintf("  disk                Show disks (USB, SATA) and partitions\n");
-        cprintf("  mount [N [NAME] [rw]]  Mount partition N as /mnt/NAME, read-only unless 'rw' (FAT32 only);\n");
+        cprintf("  disk [FILTER]       Show disks (USB, SATA) and partitions; FILTER: start of a disk name (sata, usb)\n");
+        cprintf("  mount [PART [NAME] [rw]]  Mount partition PART as /mnt/NAME, read-only unless 'rw' (FAT32 only);\n");
         cprintf("                      no args: mount all volumes found (read-only)\n");
         cprintf("  remount NAME rw|ro  Switch a mounted volume between read-write and read-only\n");
         cprintf("  umount NAME         Unmount /mnt/NAME (flushes a read-write volume)\n");
@@ -1127,16 +1953,25 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  rmount ramfs        Back to the initial RAM root;  rmount: show the current root\n");
         cprintf("  ptable DISK gpt|mbr yes   New empty partition table (erases the disk's partitions)\n");
         cprintf("  padd DISK SIZE|rest [esp|data]  Add a partition (SIZE in MiB);  padd DISK bios: BIOS boot partition\n");
-        cprintf("  pdel N yes          Delete partition N\n");
+        cprintf("  pdel PART yes       Delete partition PART\n");
         cprintf("  ramcopy NAME        Copy the whole RAM file system into the FAT32 volume /mnt/NAME (mounted rw)\n");
         cprintf("  copytree SRC DST    Copy directory SRC (any volume, e.g. \"/\") into DST on a FAT32 volume mounted rw\n");
-        cprintf("  makebootable DISK [N] yes  Install Limine BIOS boot code (module limine-bios-hdd.bin)\n");
-        cprintf("  mkfs N [LABEL] yes  Format partition N as FAT32\n");
+        cprintf("  makebootable DISK [PART] yes  Install Limine BIOS boot code (module limine-bios-hdd.bin)\n");
+        cprintf("  mkfs PART [LABEL] yes  Format partition PART as FAT32\n");
+        cprintf("  (PART: a name like sata0p1 = disk name + p + the partition number on that disk, or the number in brackets in 'disk')\n");
         cprintf("  sync                Flush read-write volumes to the disk\n");
         cprintf("  cd [DIR]            Change the current directory\n");
         cprintf("  cat PATH            Print a text file\n");
         cprintf("  run NAME [ARGS] [&] Run a program (& = run in background); plain NAME works too\n");
-        cprintf("  exec NAME           Execute a script\n");
+        cprintf("  exec NAME [ARGS]    Execute a script; inside it $1..$9, $#, $* hold the arguments, $0 its name\n");
+        cprintf("  echo TEXT           Print text (double quotes are removed)\n");
+        cprintf("  set [NAME=VALUE]    Set a variable (no argument: list them); scripts use $NAME, ${NAME:-default}\n");
+        cprintf("  unset NAME          Remove a variable\n");
+        cprintf("  read [-s] [-d DEFAULT] NAME [PROMPT]  Ask the user; the answer goes into $NAME (-s: do not echo)\n");
+        cprintf("  confirm [-d y|n] [PROMPT]  Ask yes/no; \"no\" or Ctrl+C stops the script\n");
+        cprintf("  if A OP B COMMAND   Run COMMAND if the test holds; OP: == != startswith !startswith; quote operands: if \"$X\" == \"y\" ...\n");
+        cprintf("  shift [N]           Drop the first N script arguments\n");
+        cprintf("  exit                Stop the running script\n");
         cprintf("  ps                  List running programs\n");
         cprintf("  kill ID             Kill a program\n");
         cprintf("  fg [ID]             Bring a background program to the foreground\n");
@@ -1291,7 +2126,7 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     }
     else if (shellEquals(shellLine.ptr, "disk"))
     {
-        shellDisk();
+        shellDisk(args);
     }
     else if (shellEquals(shellLine.ptr, "mount"))
     {
@@ -1367,17 +2202,33 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     }
     else if (shellEquals(shellLine.ptr, "exec"))
     {
-        // First word of the arguments is the program name, the rest is passed on.
-        char[FS_PATH_MAX] name;
-        uint n = 0;
-        const(char)* p = args;
-        while (*p != 0 && *p != ' ' && *p != '\t' && n + 1 < FS_PATH_MAX)
-            name[n++] = *p++;
-        name[n] = 0;
-        
-        if (!shellRunScript(name.ptr))
-            cprintf("No such script: %s\n", name.ptr);
+        // The first word is the script, the others are its arguments ($1, $2, ...).
+        // Double quotes keep a word with spaces together.
+        char[SCRIPT_STORE_SIZE] store;
+        const(char)*[SCRIPT_ARGS_MAX + 1] words;
+        int n = shellSplitWords(args, store.ptr, store.length, words.ptr, cast(uint)words.length);
+        if (n < 0)
+            cprintf("exec: too many arguments or too long (max %u arguments, %u characters)\n",
+                    SCRIPT_ARGS_MAX, cast(uint)SCRIPT_STORE_SIZE);
+        else if (n == 0)
+            cprintf("Usage: exec SCRIPT [ARGS]\n");
+        else if (!shellRunScript(words[0], words.ptr + 1, cast(uint)n - 1))
+            cprintf("No such script: %s\n", words[0]);
     }
+    else if (shellEquals(shellLine.ptr, "set"))
+        shellSet(args);
+    else if (shellEquals(shellLine.ptr, "unset"))
+        shellUnset(args);
+    else if (shellEquals(shellLine.ptr, "read"))
+        shellRead(args);
+    else if (shellEquals(shellLine.ptr, "confirm"))
+        shellConfirm(args);
+    else if (shellEquals(shellLine.ptr, "shift"))
+        shellShift(args);
+    else if (shellEquals(shellLine.ptr, "exit"))
+        shellExit();
+    else if (shellEquals(shellLine.ptr, "if"))
+        shellIf(args);
     else if (shellEquals(shellLine.ptr, "poweroff") || shellEquals(shellLine.ptr, "shutdown"))
     {
         cprintf("Turning off the computer...\n");
@@ -1491,19 +2342,22 @@ void shellComplete() @nogc nothrow
 }
 
 /**
- * Boot with the kernel argument "gfx": start the graphics server (/bin/gfxd.elf) and a
- * terminal window (/bin/term.elf), exactly as `run gfxd &` and `run term &` would.
- * Missing programs are reported on the console and skipped.
+ * Run the init script. The kernel does not interpret its arguments (the boot loader's command
+ * line): they are split into words and become the script's $1, $2, ... Quotes group words.
+ * Returns false if there is no such script.
  */
-void shellAutostartGfx() @nogc nothrow
+bool shellRunInit(const(char)* path, const(char)* kernelArgs) @nogc nothrow
 {
-    char[FS_PATH_MAX] file;
-    if (!shellResolveProgram("gfxd".ptr, file.ptr))
+    char[SCRIPT_STORE_SIZE] store;
+    const(char)*[SCRIPT_ARGS_MAX] words;
+    int n = shellSplitWords(kernelArgs, store.ptr, store.length, words.ptr, SCRIPT_ARGS_MAX);
+    if (n < 0)
     {
-        cprintf("gfx: /bin/gfxd.elf not found, graphics server not started\n");
-        return;
+        kprintf("Kernel arguments: more than %u words or longer than %u characters, the init script gets none\n",
+                SCRIPT_ARGS_MAX, cast(uint)SCRIPT_STORE_SIZE);
+        n = 0;
     }
-    shellRunFile(file.ptr, "".ptr, true);
+    return shellRunScript(path, words.ptr, cast(uint)n);
 }
 
 void shellInit() @nogc nothrow

@@ -33,7 +33,7 @@ module dios.core.diskutil;
  *   padd DISK SIZE [esp|data]   new partition in the first free space that is big enough
  *                               (SIZE: MiB, or "rest" for the biggest free area)
  *   pdel N yes                  delete partition N (the number in brackets in 'disk')
- *   mkfs N [LABEL] yes          format partition N as FAT32
+ *   mkfs PART [LABEL] yes         format partition N as FAT32
  *
  * Partitions start on 1 MiB boundaries. GPT (128 entries of 128 bytes, primary and backup
  * copy, CRC32 checked) and classic MBR (four primary partitions) are written; for GPT a
@@ -1480,6 +1480,19 @@ bool duParseDecimal(const(char)* s, ulong* out_) @nogc nothrow
     return true;
 }
 
+// A partition as the user writes it: a name like "sata0p1" (disk name + "p" + the partition's
+// number on that disk, as in 'disk'), or the number in brackets in 'disk'. False if neither.
+bool duParsePartition(const(char)* s, ulong* out_) @nogc nothrow
+{
+    int byName = fsFindPartitionByName(s);
+    if (byName >= 0)
+    {
+        *out_ = cast(ulong)byName;
+        return true;
+    }
+    return duParseDecimal(s, out_);
+}
+
 // ptable DISK gpt|mbr yes
 void duPtable(const(char)* args) @nogc nothrow
 {
@@ -1556,16 +1569,16 @@ void duPadd(const(char)* args) @nogc nothrow
                 bytes >> 20, p.kind.ptr, r);
 }
 
-// pdel N yes
+// pdel PART yes
 void duPdel(const(char)* args) @nogc nothrow
 {
     char* rest = duCopyArgs(args);
     char* num = duNextWord(&rest);
     char* confirm = duNextWord(&rest);
     ulong n;
-    if (!duParseDecimal(num, &n) || (confirm !is null && (!duWordIs(confirm, "yes") || duNextWord(&rest) !is null)))
+    if (!duParsePartition(num, &n) || (confirm !is null && (!duWordIs(confirm, "yes") || duNextWord(&rest) !is null)))
     {
-        cprintf("Usage: pdel N yes   (N: the number in brackets in 'disk')\n");
+        cprintf("Usage: pdel PART yes   (PART: a name like sata0p1, or the number in brackets in 'disk')\n");
         return;
     }
     if (n >= partitionCount || !partitions[cast(uint)n].valid)
@@ -1611,10 +1624,7 @@ void duMkfs(const(char)* args) @nogc nothrow
         }
     }
     ulong n = 0;
-    int byName = fsFindPartitionByName(num);
-    if (byName >= 0)
-        n = cast(ulong)byName;
-    if (!ok || (byName < 0 && !duParseDecimal(num, &n)))
+    if (!ok || !duParsePartition(num, &n))
     {
         cprintf("Usage: mkfs PART [LABEL] yes   (PART: a name like sata0p1, or the number in brackets in 'disk'; formats it as FAT32)\n");
         return;
@@ -1647,7 +1657,7 @@ void duMkfs(const(char)* args) @nogc nothrow
             clusterBytes, idText.ptr, n, idText.ptr);
 }
 
-// makebootable DISK [N] yes
+// makebootable DISK [PART] yes
 void duMakeBootable(const(char)* args) @nogc nothrow
 {
     char* rest = duCopyArgs(args);
@@ -1664,7 +1674,7 @@ void duMakeBootable(const(char)* args) @nogc nothrow
         else
         {
             ulong n;
-            ok = duParseDecimal(second, &n) && n < BLK_MAX_PARTS;
+            ok = duParsePartition(second, &n) && n < BLK_MAX_PARTS;
             part = cast(int)n;
             if (ok && third !is null)
             {
@@ -1675,7 +1685,7 @@ void duMakeBootable(const(char)* args) @nogc nothrow
     }
     if (!ok)
     {
-        cprintf("Usage: makebootable DISK [N] yes   (N: the BIOS boot partition from 'disk'; default: the first one)\n");
+        cprintf("Usage: makebootable DISK [PART] yes   (PART: the BIOS boot partition, a name like sata0p1 or the number in brackets in 'disk'; default: the first one)\n");
         return;
     }
     BlockDev* b = duFindDisk(disk);
