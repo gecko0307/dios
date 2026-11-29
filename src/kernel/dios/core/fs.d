@@ -372,6 +372,38 @@ bool fsPartitionVolumeId(uint index, uint* id) @nogc nothrow
     return true;
 }
 
+/// Partition named like "sata0p1" (disk name + 'p' + number within the disk), or -1.
+/// Unlike the number in brackets in 'disk', this name does not change when the
+/// disks are enumerated in another order.
+int fsFindPartitionByName(const(char)* s) @nogc nothrow
+{
+    if (s is null)
+        return -1;
+    for (uint i = 0; i < partitionCount; i++)
+    {
+        if (!partitions[i].valid || partitions[i].whole)
+            continue;
+        const(char)* dn = blockDevs[partitions[i].dev].name.ptr;
+        size_t k = 0;
+        while (dn[k] != 0 && s[k] == dn[k])
+            k++;
+        if (dn[k] != 0 || s[k] != 'p')
+            continue;
+        size_t at = k + 1;
+        uint num = 0;
+        size_t digits = 0;
+        while (s[at] >= '0' && s[at] <= '9' && digits < 5)
+        {
+            num = num * 10 + (s[at] - '0');
+            at++;
+            digits++;
+        }
+        if (digits != 0 && s[at] == 0 && num == partitions[i].number)
+            return cast(int)i;
+    }
+    return -1;
+}
+
 /// Partition holding the volume with this ID, or -1. `count` = how many volumes have it:
 /// a cloned disk or image repeats an ID, and then the ID names nothing for certain.
 int fsFindPartitionByVolumeId(uint id, uint* count) @nogc nothrow

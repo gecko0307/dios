@@ -576,11 +576,22 @@ void shellMount(const(char)* args) @nogc nothrow
             cprintf("Nothing new to mount. 'ls /mnt' lists the mount points.\n");
         return;
     }
-    ulong n;
-    char* rest = cast(char*)diagParseNumber(args, &n);
-    if (rest is null || n >= partitionCount)
+    // the partition: a name like "sata0p1", or the number in brackets in 'disk'
+    ulong n = 0;
+    char* rest = cast(char*)args;
+    char* first = shellNextWord(&rest);
+    int byName = fsFindPartitionByName(first);
+    bool good = byName >= 0;
+    if (good)
+        n = cast(ulong)byName;
+    else if (first !is null)
     {
-        cprintf("Usage: mount [N [NAME] [rw]]   (N: the number in brackets in 'disk')\n");
+        const(char)* e = diagParseNumber(first, &n);
+        good = e !is null && *e == 0 && n < partitionCount;
+    }
+    if (!good)
+    {
+        cprintf("Usage: mount [PART [NAME] [rw]]   (PART: a name like sata0p1, or the number in brackets in 'disk')\n");
         return;
     }
 
@@ -597,7 +608,7 @@ void shellMount(const(char)* args) @nogc nothrow
             name = w;
         else
         {
-            cprintf("Usage: mount [N [NAME] [rw]]\n");
+            cprintf("Usage: mount [PART [NAME] [rw]]\n");
             return;
         }
     }
@@ -1053,11 +1064,32 @@ void shellExecute() @nogc nothrow
         shellPrompt();      // otherwise shellTaskExited() prints it when the program ends
 }
 
+// Removes double quotes in place: "a  b" -> a  b. Spaces inside quotes are kept,
+// \" gives a literal quote. An unterminated quote runs to the end of the line.
+void shellUnquote(char* s) @nogc nothrow
+{
+    char* w = s;
+    bool quoted = false;
+    while (*s != 0)
+    {
+        if (*s == '"')
+        {
+            quoted = !quoted;
+            s++;
+            continue;
+        }
+        if (quoted && *s == '\\' && s[1] == '"')
+            s++;
+        *w++ = *s++;
+    }
+    *w = 0;
+}
+
 // TODO: use const(char)[]
 void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
 {
-    // Split command and arguments in-place. Quoting is intentionally not
-    // supported yet; these first built-ins only need a simple argument tail.
+    // Split command and arguments in-place. Double quotes are understood by
+    // echo (shellUnquote) and by the multi-word disk commands (duNextWord).
     size_t commandLength = 0;
     while (commandLength < shellLineLength && shellLine[commandLength] != ' ' && shellLine[commandLength] != '\t')
         commandLength++;
@@ -1174,6 +1206,7 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     }
     else if (shellEquals(shellLine.ptr, "echo"))
     {
+        shellUnquote(cast(char*)args);
         cprintf("%s\n", cast(char*)args);
     }
     else if (shellEquals(shellLine.ptr, "clear"))

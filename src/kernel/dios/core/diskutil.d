@@ -1429,11 +1429,28 @@ char* duNextWord(char** p) @nogc nothrow
         *p = s;
         return null;
     }
+    // Words end at a space or tab; "double quotes" group spaces into one word
+    // (the quotes are removed, \" is a literal quote). Compacts in place.
     char* word = s;
-    while (*s != 0 && *s != ' ' && *s != '\t')
-        s++;
+    char* w = s;
+    bool quoted = false;
+    while (*s != 0)
+    {
+        if (*s == '"')
+        {
+            quoted = !quoted;
+            s++;
+            continue;
+        }
+        if (!quoted && (*s == ' ' || *s == '\t'))
+            break;
+        if (quoted && *s == '\\' && s[1] == '"')
+            s++;
+        *w++ = *s++;
+    }
     if (*s != 0)
-        *s++ = 0;
+        s++;
+    *w = 0;
     *p = s;
     return word;
 }
@@ -1593,10 +1610,13 @@ void duMkfs(const(char)* args) @nogc nothrow
             ok = confirmed && duNextWord(&rest) is null;
         }
     }
-    ulong n;
-    if (!ok || !duParseDecimal(num, &n))
+    ulong n = 0;
+    int byName = fsFindPartitionByName(num);
+    if (byName >= 0)
+        n = cast(ulong)byName;
+    if (!ok || (byName < 0 && !duParseDecimal(num, &n)))
     {
-        cprintf("Usage: mkfs N [LABEL] yes   (N: the number in brackets in 'disk'; formats it as FAT32)\n");
+        cprintf("Usage: mkfs PART [LABEL] yes   (PART: a name like sata0p1, or the number in brackets in 'disk'; formats it as FAT32)\n");
         return;
     }
     if (n >= partitionCount || !partitions[cast(uint)n].valid)
