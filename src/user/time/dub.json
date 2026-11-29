@@ -41,11 +41,11 @@
         "-static",
         "--gc-sections",
         "-u", "_start",
-        "../../../rootfs/lib/libulib.a"
+        "../../../bootmedia/lib/libulib.a"
     ],
     
     "postBuildCommands-windows": [
         "move /Y time.elf.exe time.elf",
-        "copy /Y time.elf ..\\..\\..\\rootfs\\bin\\time.elf"
+        "copy /Y time.elf ..\\..\\..\\bootmedia\\bin\\time.elf"
     ]
 }

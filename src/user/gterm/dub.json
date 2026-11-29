@@ -41,11 +41,11 @@
         "-static",
         "--gc-sections",
         "-u", "_start",
-        "../../../rootfs/lib/libulib.a"
+        "../../../bootmedia/lib/libulib.a"
     ],
     
     "postBuildCommands-windows": [
         "move /Y gterm.elf.exe gterm.elf",
-        "copy /Y gterm.elf ..\\..\\..\\rootfs\\bin\\gterm.elf"
+        "copy /Y gterm.elf ..\\..\\..\\bootmedia\\bin\\gterm.elf"
     ]
 }

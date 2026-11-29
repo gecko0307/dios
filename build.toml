@@ -1,6 +1,6 @@
 [build]
-default_target = "all"              # "all" | "kernel" | "ulib" | "user" | "rootfs"
-pack_iso = true
+default_target = "all"              # "all" | "kernel" | "ulib" | "user" | "rootfs" | "cd"
+pack_rootfs = true                  # pack rootfs/ into bootmedia/boot/rootfs.tar
 debug = false
 ulib_out = "bootmedia/lib/libulib.a"
 user_out = "bootmedia/bin"

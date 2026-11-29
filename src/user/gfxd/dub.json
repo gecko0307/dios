@@ -41,11 +41,11 @@
         "-static",
         "--gc-sections",
         "-u", "_start",
-        "../../../rootfs/lib/libulib.a"
+        "../../../bootmedia/lib/libulib.a"
     ],
     
     "postBuildCommands-windows": [
         "move /Y gfxd.elf.exe gfxd.elf",
-        "copy /Y gfxd.elf ..\\..\\..\\rootfs\\bin\\gfxd.elf"
+        "copy /Y gfxd.elf ..\\..\\..\\bootmedia\\bin\\gfxd.elf"
     ]
 }

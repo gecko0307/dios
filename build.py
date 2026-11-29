@@ -22,11 +22,10 @@ OBJ = ROOT / "o-elf-x86_64"
 OBJ_KERNEL = OBJ / "kernel"
 OBJ_ULIB = OBJ / "ulib"
 OBJ_USER = OBJ / "user"
-CDROOT = ROOT / "bootmedia"
-USBSTICK = ROOT / "usbstick"
+BOOTMEDIA = ROOT / "bootmedia"      # the boot media as a folder; "build.py cd" makes an ISO of it
 KERNEL_LINKER_SCRIPT = SRC_KERNEL / "linker.ld"
 
-# Root file system image (ramfs)
+# Content of bootmedia/boot/rootfs.tar, the RAM file system image
 ROOTFS = ROOT / "rootfs"
 ROOTFS_MAX_NODES = 768  # kernel limit for the archive (ramfs.d: RAMFS_MAX_NODES - RAMFS_TAR_RESERVE),
                         # the root, /mnt and /home included; the rest is room for files made in /home
@@ -41,12 +40,12 @@ XORRISO = shutil.which("xorriso")
 
 DEFAULT_CONFIG = {
     "build": {
-        "default_target": "all",  # "all" | "kernel" | "ulib" | "user" | "rootfs"
-        "pack_iso": True,
+        "default_target": "all",  # "all" | "kernel" | "ulib" | "user" | "rootfs" | "cd"
+        "pack_rootfs": True,      # pack rootfs/ into bootmedia/boot/rootfs.tar
         "debug": False,
         "ulib_out": "bootmedia/lib/libulib.a",
         "user_out": "bootmedia/bin",
-        "kernel_out": "bootmedia/kernel64.bin",
+        "kernel_out": "bootmedia/boot/kernel64.bin",
         "iso_out": "dios64.iso",
     },
     "flags": {
@@ -201,7 +200,7 @@ def load_config(config_path: Path) -> dict:
                 raise RuntimeError(f"Config error: [flags].{key} must be a list of strings")
             cfg["flags"][key] = [str(x) for x in val]
 
-    valid_targets = {"all", "kernel", "ulib", "user", "rootfs"}
+    valid_targets = {"all", "kernel", "ulib", "user", "rootfs", "cd"}
     if cfg["build"]["default_target"] not in valid_targets:
         raise RuntimeError(
             f"Invalid default_target '{cfg['build']['default_target']}' in {config_path}. "
@@ -387,10 +386,10 @@ def compile_kernel(kernel_out: Path, flag_sets: dict):
 
 
 def build_rootfs():
-    """Pack the folder rootfs/ into CDROOT/rootfs.tar (plain ustar, read by src/kernel/dios/core/ramfs.d)."""
+    """Pack the folder rootfs/ into bootmedia/boot/rootfs.tar (plain ustar, read by src/kernel/dios/core/ramfs.d)."""
     if not ROOTFS.is_dir():
         raise RuntimeError(f"rootfs folder not found: {ROOTFS}")
-    out = CDROOT / "boot" / "rootfs.tar"
+    out = BOOTMEDIA / "boot" / "rootfs.tar"
     out.parent.mkdir(parents=True, exist_ok=True)
     entries = []
     for path in sorted(ROOTFS.rglob("*")):
@@ -425,8 +424,14 @@ def build_rootfs():
           f"({len(entries)} entries, {out.stat().st_size} bytes)")
 
 
-def build_iso(iso_out: Path):
+def build_iso(iso_out: Path, kernel_out: Path):
+    """The CD image (target 'cd'): an ISO of the folder bootmedia/, bootable in BIOS and UEFI mode."""
     require(xorriso=XORRISO)
+    if not BOOTMEDIA.is_dir():
+        raise RuntimeError(f"bootmedia folder not found: {BOOTMEDIA}")
+    for needed in (kernel_out, BOOTMEDIA / "boot" / "rootfs.tar"):
+        if not needed.is_file():
+            raise RuntimeError(f"{needed.relative_to(ROOT)} does not exist yet: build it first")
     iso_out.parent.mkdir(parents=True, exist_ok=True)
     run([
         XORRISO,
@@ -443,21 +448,22 @@ def build_iso(iso_out: Path):
         "--efi-boot-image",
         "--protective-msdos-label",
         "-o", str(iso_out.relative_to(ROOT)),
-        "./cdroot",
+        "./bootmedia",
     ])
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Build the DIOS kernel, ulib runtime, root file system image and ISO."
+        description="Build the DIOS kernel, ulib runtime, user programs and the boot media folder (bootmedia/); "
+                    "target 'cd' makes an ISO of it."
     )
     parser.add_argument(
         "target",
         nargs="?",
-        choices=["all", "kernel", "ulib", "user", "rootfs"],
+        choices=["all", "kernel", "ulib", "user", "rootfs", "cd"],
         default=None,
         help="What to build (overrides build.toml): 'all', 'kernel', 'ulib', 'user' (src/user programs), "
-             "or 'rootfs' (only repack rootfs.tar and the ISO).",
+             "'rootfs' (only repack rootfs.tar), or 'cd' (only make the ISO image of bootmedia/).",
     )
     parser.add_argument(
         "-c", "--config",
@@ -482,14 +488,14 @@ def main():
         help="Build only this program of src/user (repeatable); implies target 'user' when no target is given.",
     )
     parser.add_argument(
-        "--no-iso",
+        "--no-rootfs",
         action="store_true",
-        help="Skip packing rootfs.tar and building ISO.",
+        help="Skip packing rootfs.tar.",
     )
     parser.add_argument(
-        "--iso",
+        "--rootfs",
         action="store_true",
-        help="Force packing rootfs.tar and building ISO even if disabled in config.",
+        help="Force packing rootfs.tar even if disabled in config.",
     )
     args = parser.parse_args()
     cfg = load_config(args.config.resolve())
@@ -510,17 +516,18 @@ def main():
     user_out = (ROOT / build_cfg["user_out"]).resolve()
     iso_out = (ROOT / build_cfg["iso_out"]).resolve()
     
-    if args.no_iso:
-        should_pack_iso = False
-    elif args.iso:
-        should_pack_iso = True
+    if args.no_rootfs:
+        should_pack_rootfs = False
+    elif args.rootfs:
+        should_pack_rootfs = True
     else:
-        should_pack_iso = bool(build_cfg["pack_iso"])
+        should_pack_rootfs = bool(build_cfg["pack_rootfs"])
     
     build_ulib = target in ("all", "ulib")
     build_user = target in ("all", "user")
     build_kern = target in ("all", "kernel")
-    pack_image = (target in ("all", "kernel", "user", "rootfs")) and should_pack_iso
+    pack_image = (target in ("all", "kernel", "user", "rootfs")) and should_pack_rootfs
+    make_cd = target == "cd"
     
     if build_ulib:
         compile_ulib(ulib_out, flag_sets)
@@ -532,10 +539,10 @@ def main():
         compile_kernel(kernel_out, flag_sets)
     
     if pack_image:
-        if not kernel_out.is_file():
-            raise RuntimeError(f"{kernel_out.relative_to(ROOT)} does not exist yet: build the kernel first")
         build_rootfs()
-        #build_iso(iso_out)
+
+    if make_cd:
+        build_iso(iso_out, kernel_out)
 
 if __name__ == "__main__":
     main()

@@ -15,7 +15,7 @@ You can use DIOS as a basis for creating your own operating system! PRs implemen
 - DIOS is now 64-bit only, x86 support was dropped
 - DIOS is planned as a graphical OS, but there's no built-in GUI toolkit yet. Graphical features are work-in-progress
 - DIOS is an ELF kernel that requires a bootloader to run. Currently only [Limine](https://github.com/limine-bootloader/limine) bootloader is supported
-- Default setup in this repo assumes booting from the CD-ROM, but you can also make a bootable USB stick with the DIOS ISO image using [Ventoy](https://www.ventoy.net/en/index.html). Simply copy the `dios-X.X.X-x86_64.iso` file onto the flash drive that has Ventoy installed.
+- Default workflow in this repo assumes booting from a USB mass storage device on UEFI systems. CD images are not generated anymore. Simply copy the contents of the `bootmedia` folder to your USB stick and make it the first boot device in UEFI settings
 - It is theoretically possible to install DIOS on a SATA disk, but this wasn't tested on hardware and the process is not streamlined; DIOS doesn't have an automatic installer yet. As a practical matter, there is currently no reason for you to install the system permanently, but if you really want to, see [installation.md](doc/installation.md) for details.
 
 ## Features
@@ -118,9 +118,7 @@ Prerequisites:
 
 - Recent [LDC](https://github.com/ldc-developers/ldc)
 - [NASM](http://www.nasm.us)
-- Python (for running the build script)
-- [xorriso](https://github.com/Distrotech/xorriso) to generate a bootable CD image
-- Optionally, [fstool](https://github.com/KarpelesLab/fstool) to generate a USB stick image for testing in QEMU.
+- Python (for running the build script).
 
 Run `python build.py` to build everything.
 
@@ -136,7 +134,7 @@ Userspace and sample programs (`src/demos`) can be built individually with DUB:
 dub build
 ```
 
-All *.elf binaries of the demos are automatically copied to `rootfs/bin`. To include them to the root filesystem, you should run `python build.py rootfs` to rebuild the image.
+All *.elf binaries of the demos are automatically copied to `bootmedia/bin`.
 
 ## Running in QEMU
 
