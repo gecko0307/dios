@@ -1958,7 +1958,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  copytree SRC DST    Copy directory SRC (any volume, e.g. \"/\") into DST on a FAT32 volume mounted rw\n");
         cprintf("  makebootable DISK [PART] yes  Install Limine BIOS boot code (module limine-bios-hdd.bin)\n");
         cprintf("  mkfs PART [LABEL] yes  Format partition PART as FAT32\n");
-        cprintf("  (PART: a name like sata0p1 = disk name + p + the partition number on that disk, or the number in brackets in 'disk')\n");
         cprintf("  sync                Flush read-write volumes to the disk\n");
         cprintf("  cd [DIR]            Change the current directory\n");
         cprintf("  cat PATH            Print a text file\n");
