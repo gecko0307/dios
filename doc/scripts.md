@@ -10,7 +10,10 @@ TODO
 
 ## User Prompt
 
-TODO
+```
+read NAME "What is your name?"
+echo "Hello, ${NAME}!"
+```
 
 ## Conditional execution
 
@@ -28,3 +31,15 @@ while "$1" != ""
     shift
 done
 ```
+
+## Command Status
+
+Every finished command, program or script has a status (exit code for programs). 0 is "success", 2 is "bad usage", 127 is "no such command", 130 is `Ctrl+C`, and 1 is any other failure. A script's own status is its last command's.
+
+Scripts can read the status of the last command as `$?`:
+
+```
+if "$?" != 0 ...
+```
+
+A special command `set -e` makes a script stop at the first failing command, and `set +e` turns that off. This behaviour is off by default.
