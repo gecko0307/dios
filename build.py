@@ -42,6 +42,7 @@ DEFAULT_CONFIG = {
     "build": {
         "default_target": "all",  # "all" | "kernel" | "ulib" | "user" | "rootfs" | "cd"
         "pack_rootfs": True,      # pack rootfs/ into bootmedia/boot/rootfs.tar
+        "rootfs_programs": [],    # programs of bootmedia/bin (user_out) to put in rootfs.tar as /bin/NAME
         "debug": False,
         "ulib_out": "bootmedia/lib/libulib.a",
         "user_out": "bootmedia/bin",
@@ -199,6 +200,10 @@ def load_config(config_path: Path) -> dict:
             if not isinstance(val, list):
                 raise RuntimeError(f"Config error: [flags].{key} must be a list of strings")
             cfg["flags"][key] = [str(x) for x in val]
+
+    programs = cfg["build"]["rootfs_programs"]
+    if not isinstance(programs, list) or not all(isinstance(x, str) and x for x in programs):
+        raise RuntimeError("Config error: [build].rootfs_programs must be a list of program file names")
 
     valid_targets = {"all", "kernel", "ulib", "user", "rootfs", "cd"}
     if cfg["build"]["default_target"] not in valid_targets:
@@ -385,8 +390,12 @@ def compile_kernel(kernel_out: Path, flag_sets: dict):
     ])
 
 
-def build_rootfs():
-    """Pack the folder rootfs/ into bootmedia/boot/rootfs.tar (plain ustar, read by src/kernel/dios/core/ramfs.d)."""
+def build_rootfs(user_out: Path, programs):
+    """Pack the folder rootfs/ into bootmedia/boot/rootfs.tar (plain ustar, read by src/kernel/dios/core/ramfs.d).
+
+    `programs` (build.toml: rootfs_programs) are file names in `user_out` (bootmedia/bin) that are
+    added to the archive as bin/NAME as well; the rootfs/ folder itself is not touched.
+    """
     if not ROOTFS.is_dir():
         raise RuntimeError(f"rootfs folder not found: {ROOTFS}")
     out = BOOTMEDIA / "boot" / "rootfs.tar"
@@ -404,6 +413,21 @@ def build_rootfs():
             raise RuntimeError(f"rootfs: path too long (max 100 characters, {ROOTFS_NAME_MAX} per name): {rel}")
         entries.append((rel, path))
 
+    taken = {rel for rel, _ in entries}
+    for name in programs:
+        elf = user_out / name
+        if not elf.is_file() and (user_out / f"{name}.elf").is_file():
+            elf = user_out / f"{name}.elf"
+        if not elf.is_file():
+            raise RuntimeError(f"rootfs_programs: {name} not found in {user_out.relative_to(ROOT)} (build the programs first)")
+        rel = f"bin/{elf.name}"
+        if rel in taken:
+            raise RuntimeError(f"rootfs_programs: {rel} is already in rootfs/")
+        if len(elf.name) > ROOTFS_NAME_MAX:
+            raise RuntimeError(f"rootfs_programs: name too long: {elf.name}")
+        taken.add(rel)
+        entries.append((rel, elf))
+
     if len(entries) + 2 > ROOTFS_MAX_NODES:
         raise RuntimeError(f"rootfs: {len(entries)} entries, the kernel takes at most {ROOTFS_MAX_NODES - 2}")
 
@@ -420,7 +444,8 @@ def build_rootfs():
                 info.mode = 0o755 if rel.startswith("bin/") else 0o644
                 with open(path, "rb") as f:
                     tar.addfile(info, f)
-    print(f"rootfs: {out.relative_to(ROOT)} from {ROOTFS.relative_to(ROOT)}/ "
+    extra = f" + {len(programs)} program(s)" if programs else ""
+    print(f"rootfs: {out.relative_to(ROOT)} from {ROOTFS.relative_to(ROOT)}/{extra} "
           f"({len(entries)} entries, {out.stat().st_size} bytes)")
 
 
@@ -539,7 +564,7 @@ def main():
         compile_kernel(kernel_out, flag_sets)
     
     if pack_image:
-        build_rootfs()
+        build_rootfs(user_out, build_cfg["rootfs_programs"])
 
     if make_cd:
         build_iso(iso_out, kernel_out)
