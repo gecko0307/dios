@@ -12,10 +12,6 @@ DIOS implements a root filesystem conceptually analogous to Unix filesystem. The
 - `/lib` - contains libraries.
 - `/mnt` - contains mount points for disks (e.g. `/mnt/usb0p1`).
 
-The initial, minimal root filesystem is loaded from a TAR archive (`rootfs.tar`) provided by the bootloader. You can put any custom files to this archive to make them available to the kernel immediately after the boot, before any storage devices are mounted.
+The initial, minimal root filesystem (RAM FS) is loaded from a TAR archive (`rootfs.tar`) provided by the bootloader. You can put any custom files to this archive to make them available to the kernel immediately after the boot, before any storage devices are mounted.
 
-After successfull startup, you can mount a disk volume (FAT32) as the root filesystem using kernel's `rmount` command, for example:
-
-```
-rmount /mnt/sata0p1 rw
-```
+After successfull startup, the kernel finds its own volume through Limine and makes it the root. If that fails, the kernel will continue running with the RAM FS. Only a bare minimum of the system will be available.
