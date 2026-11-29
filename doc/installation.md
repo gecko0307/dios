@@ -24,7 +24,7 @@ Add a primary FAT32 partition (that will be seen to the system as `sata0p1`):
 
 ```
 padd sata0 rest esp
-mkfs 1 DIOS yes
+mkfs 0 DIOS yes
 ```
 
 ## Part 2. Copying the System
@@ -32,7 +32,7 @@ mkfs 1 DIOS yes
 Mount the primary partition in read/write mode:
 
 ```
-mount 1 sata0p1 rw
+mount 0 sata0p1 rw
 ```
 
 Copy the system from the boot media to the primary partition:
