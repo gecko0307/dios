@@ -1,6 +1,6 @@
 # DIOS Live Installation
 
-DIOS can be installed on a SATA disk while running in the live USB mode. This is currently a complex manual task that is not meant for beginners. Don't try it unless you fully understand what you are doing.
+DIOS can be installed on a SATA disk while running in the live USB mode. This is currently a manual task that is not meant for beginners. Don't try it unless you fully understand what you are doing.
 
 **Warning! Install DIOS at your own risk! The system is experimental and unstable.**
 
@@ -8,7 +8,13 @@ DIOS can be installed on a SATA disk while running in the live USB mode. This is
 
 ## Part 1. Preparing the Disk
 
-If the disk is already in use, unmount it:
+List all available SATA disks and choose one:
+
+```
+disk sata
+```
+
+Usually it is `sata0`. If it is already in use, unmount it:
 
 ```
 umount sata0p1
@@ -24,7 +30,7 @@ Add a primary FAT32 partition (that will be seen to the system as `sata0p1`):
 
 ```
 padd sata0 rest esp
-mkfs 0 DIOS yes
+mkfs sata0p1 DIOS yes
 ```
 
 ## Part 2. Copying the System
@@ -32,7 +38,7 @@ mkfs 0 DIOS yes
 Mount the primary partition in read/write mode:
 
 ```
-mount 0 sata0p1 rw
+mount sata0p1 sata0p1 rw
 ```
 
 Copy the system from the boot media to the primary partition:
