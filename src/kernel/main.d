@@ -318,6 +318,7 @@ void run() @nogc nothrow
     gfxsrvInit(); // graphics server support: system calls 16..26, Ctrl+F1/F2/F3
     
     shellInit();
+    
     // The kernel arguments are for the init script ($1, $2, ...), which decides what to do with them
     if (!shellRunInit("/kernel/init.ss", bootInfo.arguments))
         kprintf("No such script: %s\n", "/kernel/init.ss".ptr);

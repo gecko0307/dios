@@ -162,3 +162,15 @@ qemu-system-x86_64 -cpu max,+rdrand -m 512M -bios OVMF.fd -vga std -device qemu-
 ```
 
 This disk will be seen by the system as `sata0`.
+
+## Running is VirtualBox
+
+VirtualBox requires images in VDI format, so you still need QEMU to convert raw *.img to *.vdi:
+
+```
+qemu-img convert -f raw -O vdi usbstick.img usbstick.vdi
+```
+
+Create a new virtual machine named "DIOS". Choose type "Other", version "Other/Unknown (64-bit)". It is recommended to set at least 512M of RAM.
+
+In system settings, enable EFI. Add a USB controller and add a storage device to it. Use `usbstick.vdi` image.

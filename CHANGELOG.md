@@ -1,8 +1,10 @@
-DIOS 0.11.0 - TBD
------------------
+DIOS 0.11.0 - 29 Nov, 2026
+--------------------------
 - **Kernel**:
   - Kernel disk tools (`ptable`, `padd`, `pdel`, `ramcopy`, `makebootable`, `mkfs`)
+  - Kernel shell scripts support (*.ss files). A script can be executed with `exec` command
   - The kernel now automatically determines the boot media and mounts it as root
+  - The kernel executes `/kernel/init.ss` at shell startup, passing arguments from the bootloader to it. This script is currently used to start the graphics server, if booted with `gfx` argument
   - Installer script (experimental). In live mode, run `exec install.ss` to install the system on the SATA disk. **Warning: not recommended for beginners!** This is currently for testing purposes; run it only on a virtual machine.
 - **Build System**:
   - DIOS build workflow now supports only UEFI USB boot. All the build artifacts go to `bootmedia` folder, which contents can be directly copied to a FAT32-formatted USB stick. You can also generate an *.img image with `python build.py usb` for testing in QEMU. CD images are no longer provided.
