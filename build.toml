@@ -1,5 +1,5 @@
 [build]
-default_target = "all"              # "all" | "kernel" | "ulib" | "user" | "rootfs" | "cd"
+default_target = "all"              # "all" | "kernel" | "ulib" | "user" | "rootfs" | "cd" | "usb"
 pack_rootfs = true                  # pack rootfs/ into bootmedia/boot/rootfs.tar
 
 # programs of bootmedia/bin to add to rootfs.tar as /bin/NAME
@@ -14,6 +14,8 @@ ulib_out = "bootmedia/lib/libulib.a"
 user_out = "bootmedia/bin"
 kernel_out = "bootmedia/boot/kernel64.bin"
 iso_out = "dios64.iso"
+usb_out = "usbstick.img"             # target "usb": GPT image with one FAT32 ESP made from bootmedia/
+fstool = "fstool"                   # FAT image tool used by target "usb"
 
 [flags]
 d_base = [

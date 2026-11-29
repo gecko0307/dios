@@ -15,12 +15,12 @@ You can use DIOS as a basis for creating your own operating system! PRs implemen
 - DIOS is now 64-bit only, x86 support was dropped
 - DIOS is planned as a graphical OS, but there's no built-in GUI toolkit yet. Graphical features are work-in-progress
 - DIOS is an ELF kernel that requires a bootloader to run. Currently only [Limine](https://github.com/limine-bootloader/limine) bootloader is supported
-- Default workflow in this repo assumes booting from a USB mass storage device on UEFI systems. CD images are not generated anymore. Simply copy the contents of the `bootmedia` folder to your USB stick and make it the first boot device in UEFI settings
+- Default workflow in this repo assumes booting from a USB mass storage device on UEFI systems. CD images are not generated anymore. Simply copy the contents of the `bootmedia` folder to your FAT32 USB stick and make it the first boot device in UEFI settings
 - It is theoretically possible to install DIOS on a SATA disk, but this wasn't tested on hardware and the process is not streamlined; DIOS doesn't have an automatic installer yet. As a practical matter, there is currently no reason for you to install the system permanently, but if you really want to, see [installation.md](doc/installation.md) for details.
 
 ## Features
 
-- Thanks to Limine, DIOS is compatible with both UEFI and BIOS
+- DIOS + Limine are compatible with both UEFI and BIOS (but the current build workflow supports only UEFI)
 - UEFI GOP (or VESA) framebuffer
 - IDT, GDT
 - Bitmap page-frame allocator
@@ -138,8 +138,16 @@ All *.elf binaries of the demos are automatically copied to `bootmedia/bin`.
 
 ## Running in QEMU
 
-Tianocore's [Open Virtual Machine Firmware](https://wiki.osdev.org/OVMF) is required.
+Tianocore's [Open Virtual Machine Firmware](https://wiki.osdev.org/OVMF) is required (`OVMF.fd`).
+
+Create a USB stick image from the contents of `bootmedia`:
 
 ```
-qemu-system-x86_64 -cpu max,+rdrand -cdrom dios-0.9.0-x86_64.iso -m 512M -bios OVMF.fd -vga std -device qemu-xhci,id=xhci -device usb-mouse,bus=xhci.0,port=1 -d guest_errors
+python build.py usb
+```
+
+Then run
+
+```
+qemu-system-x86_64 -cpu max,+rdrand -cdrom dios64.iso -m 512M -bios OVMF.fd -vga std -device qemu-xhci,id=xhci -device usb-mouse,bus=xhci.0,port=1 -drive if=none,id=usbstick,file=usbstick.img,format=raw -device usb-storage,bus=xhci.0,port=2,drive=usbstick -d guest_errors
 ```

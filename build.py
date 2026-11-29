@@ -4,7 +4,10 @@ import json
 import re
 import subprocess
 import shutil
+import struct
 import tarfile
+import uuid
+import zlib
 from pathlib import Path
 
 try:
@@ -32,6 +35,14 @@ ROOTFS_MAX_NODES = 768  # kernel limit for the archive (ramfs.d: RAMFS_MAX_NODES
 ROOTFS_NAME_MAX = 63    # kernel limit per path component (RAMFS_NAME_MAX - 1)
 ROOTFS_IGNORE = {".gitkeep", ".gitignore", ".DS_Store", "Thumbs.db"}
 
+# What a bootable medium (the USB stick; UEFI) needs, relative to bootmedia/
+BOOTMEDIA_REQUIRED = [
+    "EFI/BOOT/BOOTX64.EFI",
+    "boot/limine.conf",
+    "boot/kernel64.bin",
+    "boot/rootfs.tar",
+]
+
 LDC = shutil.which("ldc2")
 NASM = shutil.which("nasm")
 LD = shutil.which("ld.lld")
@@ -40,7 +51,7 @@ XORRISO = shutil.which("xorriso")
 
 DEFAULT_CONFIG = {
     "build": {
-        "default_target": "all",  # "all" | "kernel" | "ulib" | "user" | "rootfs" | "cd"
+        "default_target": "all",  # "all" | "kernel" | "ulib" | "user" | "rootfs" | "cd" | "usb"
         "pack_rootfs": True,      # pack rootfs/ into bootmedia/boot/rootfs.tar
         "rootfs_programs": [],    # programs of bootmedia/bin (user_out) to put in rootfs.tar as /bin/NAME
         "debug": False,
@@ -48,6 +59,8 @@ DEFAULT_CONFIG = {
         "user_out": "bootmedia/bin",
         "kernel_out": "bootmedia/boot/kernel64.bin",
         "iso_out": "dios64.iso",
+        "usb_out": "usbstick.img",
+        "fstool": "fstool",       # makes the FAT32 image of bootmedia/ for target "usb"
     },
     "flags": {
         "d_base": [
@@ -205,7 +218,7 @@ def load_config(config_path: Path) -> dict:
     if not isinstance(programs, list) or not all(isinstance(x, str) and x for x in programs):
         raise RuntimeError("Config error: [build].rootfs_programs must be a list of program file names")
 
-    valid_targets = {"all", "kernel", "ulib", "user", "rootfs", "cd"}
+    valid_targets = {"all", "kernel", "ulib", "user", "rootfs", "cd", "usb"}
     if cfg["build"]["default_target"] not in valid_targets:
         raise RuntimeError(
             f"Invalid default_target '{cfg['build']['default_target']}' in {config_path}. "
@@ -449,6 +462,111 @@ def build_rootfs(user_out: Path, programs):
           f"({len(entries)} entries, {out.stat().st_size} bytes)")
 
 
+# --- USB stick image ---------------------------------------------------------------------------
+
+SECTOR = 512
+GPT_ENTRIES = 128
+GPT_ENTRY_SIZE = 128
+GPT_ENTRY_SECTORS = GPT_ENTRIES * GPT_ENTRY_SIZE // SECTOR      # 32
+ESP_TYPE = uuid.UUID("C12A7328-F81F-11D2-BA4B-00A0C93EC93B")
+ESP_START = 2048                                                 # 1 MiB
+
+
+def _crc32(data: bytes) -> int:
+    return zlib.crc32(data) & 0xFFFFFFFF
+
+
+def _gpt_header(current, backup, first_usable, last_usable, disk_guid, entries_lba, entries_crc) -> bytes:
+    h = struct.pack(
+        "<8sIIIIQQQQ16sQIII",
+        b"EFI PART", 0x00010000, 92, 0, 0,
+        current, backup, first_usable, last_usable,
+        disk_guid.bytes_le, entries_lba, GPT_ENTRIES, GPT_ENTRY_SIZE, entries_crc,
+    )
+    h = h[:16] + struct.pack("<I", _crc32(h)) + h[20:]          # CRC is computed with its field zero
+    return h.ljust(SECTOR, b"\0")
+
+
+def wrap_gpt(fat_image: Path, output: Path):
+    """Put a bare FAT32 image into a GPT disk image as its only partition, an EFI System Partition
+    (primary and backup GPT, protective MBR). The FAT32 'hidden sectors' field is set to the
+    partition's start, in the boot sector and in its backup."""
+    fat_size = fat_image.stat().st_size
+    part_sectors = (fat_size + SECTOR - 1) // SECTOR
+    start = ESP_START
+    part_end = start + part_sectors - 1
+    total = start + part_sectors + GPT_ENTRY_SECTORS + 1         # room for the backup entries and header
+    total = (total + 2047) // 2048 * 2048                        # whole MiB
+    last = total - 1
+    first_usable = 2 + GPT_ENTRY_SECTORS
+    last_usable = last - GPT_ENTRY_SECTORS - 1
+    disk_guid = uuid.uuid4()
+
+    entry = struct.pack("<16s16sQQQ72s", ESP_TYPE.bytes_le, uuid.uuid4().bytes_le,
+                        start, part_end, 0, "EFI System".encode("utf-16-le"))
+    entries = entry.ljust(GPT_ENTRIES * GPT_ENTRY_SIZE, b"\0")
+    entries_crc = _crc32(entries)
+
+    mbr = bytearray(SECTOR)                                      # protective MBR
+    mbr[446:462] = struct.pack("<B3sB3sII", 0x00, b"\x00\x02\x00", 0xEE, b"\xFF\xFF\xFF",
+                               1, min(total - 1, 0xFFFFFFFF))
+    mbr[510:512] = b"\x55\xAA"
+
+    primary = _gpt_header(1, last, first_usable, last_usable, disk_guid, 2, entries_crc)
+    backup = _gpt_header(last, 1, first_usable, last_usable, disk_guid, last - GPT_ENTRY_SECTORS, entries_crc)
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with open(output, "wb") as out:
+        out.truncate(total * SECTOR)
+        out.seek(0)
+        out.write(mbr)
+        out.seek(1 * SECTOR)
+        out.write(primary)
+        out.seek(2 * SECTOR)
+        out.write(entries)
+        out.seek(start * SECTOR)
+        with open(fat_image, "rb") as f:
+            boot = f.read(SECTOR)
+            f.seek(0)
+            while chunk := f.read(1 << 20):
+                out.write(chunk)
+        out.seek((last - GPT_ENTRY_SECTORS) * SECTOR)
+        out.write(entries)
+        out.seek(last * SECTOR)
+        out.write(backup)
+        if boot[510:512] == b"\x55\xAA":
+            out.seek(start * SECTOR + 28)
+            out.write(struct.pack("<I", start))
+            backup_boot = struct.unpack_from("<H", boot, 50)[0]  # BPB_BkBootSec
+            if backup_boot:
+                out.seek((start + backup_boot) * SECTOR + 28)
+                out.write(struct.pack("<I", start))
+    print(f"usb: {output.relative_to(ROOT)}: {total} sectors ({total * SECTOR // (1 << 20)} MiB), "
+          f"ESP LBA {start}..{part_end}, disk GUID {disk_guid}")
+
+
+def build_usb(usb_out: Path, fstool: str):
+    """The USB stick image (target 'usb') for testing in an emulator: a GPT disk with one EFI System
+    Partition, a FAT32 volume with the contents of bootmedia/ (made by fstool)."""
+    exe = shutil.which(fstool)
+    if not exe:
+        raise RuntimeError(f"{fstool} not found (set 'fstool' in build.toml to its path)")
+    if not BOOTMEDIA.is_dir():
+        raise RuntimeError(f"bootmedia folder not found: {BOOTMEDIA}")
+    missing = [n for n in BOOTMEDIA_REQUIRED if not (BOOTMEDIA / n).is_file()]
+    if missing:
+        raise RuntimeError(f"bootmedia is incomplete, missing: {', '.join(missing)} (build first)")
+    fat = OBJ / "usbstick-fat.img"
+    fat.parent.mkdir(parents=True, exist_ok=True)
+    if fat.exists():
+        fat.unlink()
+    run([exe, "create", "-t", "fat32", BOOTMEDIA.relative_to(ROOT).as_posix(), "-o", fat.relative_to(ROOT).as_posix()])
+    if not fat.is_file():
+        raise RuntimeError(f"{fstool} did not create {fat.relative_to(ROOT)}")
+    wrap_gpt(fat, usb_out)
+    fat.unlink()
+
+
 def build_iso(iso_out: Path, kernel_out: Path):
     """The CD image (target 'cd'): an ISO of the folder bootmedia/, bootable in BIOS and UEFI mode."""
     require(xorriso=XORRISO)
@@ -485,10 +603,11 @@ def main():
     parser.add_argument(
         "target",
         nargs="?",
-        choices=["all", "kernel", "ulib", "user", "rootfs", "cd"],
+        choices=["all", "kernel", "ulib", "user", "rootfs", "cd", "usb"],
         default=None,
         help="What to build (overrides build.toml): 'all', 'kernel', 'ulib', 'user' (src/user programs), "
-             "'rootfs' (only repack rootfs.tar), or 'cd' (only make the ISO image of bootmedia/).",
+             "'rootfs' (only repack rootfs.tar), 'cd' (only make the ISO image of bootmedia/), or "
+             "'usb' (only make the USB stick image of bootmedia/).",
     )
     parser.add_argument(
         "-c", "--config",
@@ -540,6 +659,7 @@ def main():
     kernel_out = (ROOT / build_cfg["kernel_out"]).resolve()
     user_out = (ROOT / build_cfg["user_out"]).resolve()
     iso_out = (ROOT / build_cfg["iso_out"]).resolve()
+    usb_out = (ROOT / build_cfg["usb_out"]).resolve()
     
     if args.no_rootfs:
         should_pack_rootfs = False
@@ -553,6 +673,7 @@ def main():
     build_kern = target in ("all", "kernel")
     pack_image = (target in ("all", "kernel", "user", "rootfs")) and should_pack_rootfs
     make_cd = target == "cd"
+    make_usb = target == "usb"
     
     if build_ulib:
         compile_ulib(ulib_out, flag_sets)
@@ -568,6 +689,9 @@ def main():
 
     if make_cd:
         build_iso(iso_out, kernel_out)
+
+    if make_usb:
+        build_usb(usb_out, build_cfg["fstool"])
 
 if __name__ == "__main__":
     main()
