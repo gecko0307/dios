@@ -15,8 +15,8 @@ You can use DIOS as a basis for creating your own operating system! PRs implemen
 - DIOS is now 64-bit only, x86 support was dropped
 - DIOS is planned as a graphical OS, but there's no built-in GUI toolkit yet. Graphical features are work-in-progress
 - DIOS is an ELF kernel that requires a bootloader to run. Currently only [Limine](https://github.com/limine-bootloader/limine) bootloader is supported
-- Default workflow in this repo assumes booting from a USB mass storage device on UEFI systems. CD images are not generated anymore. Simply copy the contents of the `bootmedia` folder to your FAT32 USB stick and make it the first boot device in UEFI settings
-- It is theoretically possible to install DIOS on a SATA disk, but this wasn't tested on hardware and the process is not streamlined; DIOS doesn't have an automatic installer yet. As a practical matter, there is currently no reason for you to install the system permanently, but if you really want to, see [installation.md](doc/installation.md) for details.
+- Default workflow in this repo assumes booting from a GPT-partitioned USB mass storage device on UEFI systems. CD images are not generated anymore. Simply copy the contents of the `bootmedia` folder to your FAT32 USB stick and make it the first boot device in UEFI settings
+- It is theoretically possible to install DIOS on a SATA disk, but this wasn't tested on hardware and the process is not streamlined; DIOS doesn't have a user-friendly graphical installer yet. As a practical matter, there is currently no reason for you to install the system permanently, but if you really want to, see [installation.md](doc/installation.md) for details.
 
 ## Features
 
