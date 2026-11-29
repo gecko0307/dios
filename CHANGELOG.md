@@ -2,7 +2,10 @@ DIOS 0.11.0 - TBD
 -----------------
 - **Kernel**:
   - Kernel disk tools (`ptable`, `padd`, `pdel`, `ramcopy`, `makebootable`, `mkfs`)
-  - Installer script (experimental). In live mode, run `exec install.ss` to install the system on the SATA disk. **Warning: not recommended for beginners!** For testing purposes, do it only on a virtual machine.
+  - The kernel now automatically determines the boot media and mounts it as root
+  - Installer script (experimental). In live mode, run `exec install.ss` to install the system on the SATA disk. **Warning: not recommended for beginners!** This is currently mainly for testing purposes; run it only on a virtual machine.
+- **Build System**:
+  - DIOS build workflow now supports only UEFI USB boot. All the build artifacts go to `bootmedia` folder, which contents can be directly copied to a FAT32-formatted USB stick. You can also generate an *.img image with `python build.py usb` for testing in QEMU. CD images are no longer provided.
 
 DIOS 0.10.0 - 28 Nov, 2026
 --------------------------
