@@ -1,3 +1,8 @@
+DIOS 0.12.0 - TBD
+-----------------
+- **Kernel**:
+  - Shell script interpreter improvements.
+
 DIOS 0.11.0 - 29 Nov, 2026
 --------------------------
 - **Kernel**:
