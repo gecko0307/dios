@@ -1503,12 +1503,14 @@ void duPtable(const(char)* args) @nogc nothrow
     bool gpt = duWordIs(type, "gpt");
     if (disk is null || !(gpt || duWordIs(type, "mbr")) || (confirm !is null && (!duWordIs(confirm, "yes") || duNextWord(&rest) !is null)))
     {
+        cmdStatus = 2;
         cprintf("Usage: ptable DISK gpt|mbr yes   (DISK: a name from 'disk', e.g. sata0)\n");
         return;
     }
     BlockDev* b = duFindDisk(disk);
     if (b is null)
     {
+        cmdStatus = 1;
         cprintf("No such disk: %s ('disk' lists them)\n", disk);
         return;
     }
@@ -1516,12 +1518,16 @@ void duPtable(const(char)* args) @nogc nothrow
     {
         cprintf("This erases the partition table of %s (%s, %llu MiB): every partition on it is lost.\n",
                 b.name.ptr, b.model.ptr, (b.sectors * b.sectorSize) >> 20);
+        cmdStatus = 1;                  // nothing was done
         cprintf("Run the command again with 'yes' at the end to do it.\n");
         return;
     }
     int r = duCreateTable(b, gpt ? DU_TABLE_GPT : DU_TABLE_MBR);
     if (r != DU_OK)
+    {
+        cmdStatus = 1;
         cprintf("ptable: %s\n", duErrorText(r));
+    }
     else
         cprintf("New %s partition table on %s. 'padd %s SIZE' adds partitions.\n", gpt ? "GPT".ptr : "MBR".ptr, b.name.ptr, b.name.ptr);
 }
@@ -1545,18 +1551,21 @@ void duPadd(const(char)* args) @nogc nothrow
         ok = false;
     if (!ok)
     {
+        cmdStatus = 2;
         cprintf("Usage: padd DISK SIZE [esp|data]   (SIZE: MiB, or 'rest' for the biggest free area)\n       padd DISK bios            (1 MiB BIOS boot partition in front of the others, GPT only)\n");
         return;
     }
     BlockDev* b = duFindDisk(disk);
     if (b is null)
     {
+        cmdStatus = 1;
         cprintf("No such disk: %s ('disk' lists them)\n", disk);
         return;
     }
     int r = duAddPartition(b, mib, esp, bios);
     if (r < 0)
     {
+        cmdStatus = 1;
         cprintf("padd: %s\n", duErrorText(r));
         return;
     }
@@ -1578,11 +1587,13 @@ void duPdel(const(char)* args) @nogc nothrow
     ulong n;
     if (!duParsePartition(num, &n) || (confirm !is null && (!duWordIs(confirm, "yes") || duNextWord(&rest) !is null)))
     {
+        cmdStatus = 2;
         cprintf("Usage: pdel PART yes   (PART: a name like sata0p1, or the number in brackets in 'disk')\n");
         return;
     }
     if (n >= partitionCount || !partitions[cast(uint)n].valid)
     {
+        cmdStatus = 1;
         cprintf("pdel: %s\n", duErrorText(DU_ERR_NO_PART));
         return;
     }
@@ -1592,12 +1603,16 @@ void duPdel(const(char)* args) @nogc nothrow
         BlockDev* b = &blockDevs[p.dev];
         cprintf("This removes partition [%llu] of %s (%llu MiB, %s) from the partition table.\n", n, b.name.ptr,
                 (p.sectors * b.sectorSize) >> 20, p.kind.ptr);
+        cmdStatus = 1;                  // nothing was done
         cprintf("Run the command again with 'yes' at the end to do it.\n");
         return;
     }
     int r = duDeletePartition(cast(uint)n);
     if (r != DU_OK)
+    {
+        cmdStatus = 1;
         cprintf("pdel: %s\n", duErrorText(r));
+    }
     else
         cprintf("Partition [%llu] deleted.\n", n);
 }
@@ -1626,11 +1641,13 @@ void duMkfs(const(char)* args) @nogc nothrow
     ulong n = 0;
     if (!ok || !duParsePartition(num, &n))
     {
+        cmdStatus = 2;
         cprintf("Usage: mkfs PART [LABEL] yes   (PART: a name like sata0p1, or the number in brackets in 'disk'; formats it as FAT32)\n");
         return;
     }
     if (n >= partitionCount || !partitions[cast(uint)n].valid)
     {
+        cmdStatus = 1;
         cprintf("mkfs: %s\n", duErrorText(DU_ERR_NO_PART));
         return;
     }
@@ -1640,6 +1657,7 @@ void duMkfs(const(char)* args) @nogc nothrow
     {
         cprintf("This erases partition [%llu] of %s (%llu MiB, %s) and makes a FAT32 volume in it.\n", n, b.name.ptr,
                 (p.sectors * b.sectorSize) >> 20, p.kind.ptr);
+        cmdStatus = 1;                  // nothing was done
         cprintf("Run the command again with 'yes' at the end to do it.\n");
         return;
     }
@@ -1648,6 +1666,7 @@ void duMkfs(const(char)* args) @nogc nothrow
     int r = duFormatFat32(cast(uint)n, label, &clusters, &clusterBytes, &volId);
     if (r != DU_OK)
     {
+        cmdStatus = 1;
         cprintf("mkfs: %s\n", duErrorText(r));
         return;
     }
@@ -1685,12 +1704,14 @@ void duMakeBootable(const(char)* args) @nogc nothrow
     }
     if (!ok)
     {
+        cmdStatus = 2;
         cprintf("Usage: makebootable DISK [PART] yes   (PART: the BIOS boot partition, a name like sata0p1 or the number in brackets in 'disk'; default: the first one)\n");
         return;
     }
     BlockDev* b = duFindDisk(disk);
     if (b is null)
     {
+        cmdStatus = 1;
         cprintf("No such disk: %s ('disk' lists them)\n", disk);
         return;
     }
@@ -1698,6 +1719,7 @@ void duMakeBootable(const(char)* args) @nogc nothrow
     const(ubyte)* img = duFindBiosBlob(&size);
     if (img is null)
     {
+        cmdStatus = 1;
         cprintf("makebootable: %s\n", duErrorText(DU_ERR_BAD_BLOB));
         return;
     }
@@ -1705,6 +1727,7 @@ void duMakeBootable(const(char)* args) @nogc nothrow
     {
         cprintf("This replaces the boot code of %s (%s) with Limine's (%llu bytes), keeping its partitions.\n", b.name.ptr,
                 b.model.ptr, size);
+        cmdStatus = 1;                  // nothing was done
         cprintf("Run the command again with 'yes' at the end to do it.\n");
         return;
     }
@@ -1712,6 +1735,7 @@ void duMakeBootable(const(char)* args) @nogc nothrow
     int r = duInstallBiosBoot(b, part, img, size, &loc);
     if (r != DU_OK)
     {
+        cmdStatus = 1;
         cprintf("makebootable: %s\n", duErrorText(r));
         return;
     }
@@ -1726,17 +1750,20 @@ void duRamcopy(const(char)* args) @nogc nothrow
     char* name = duNextWord(&rest);
     if (name is null || duNextWord(&rest) !is null)
     {
+        cmdStatus = 2;
         cprintf("Usage: ramcopy NAME   (NAME: a volume mounted with 'rw', see 'mount'; the RAM file system is copied into it)\n");
         return;
     }
     int slot = fsFindMount(name);
     if (slot < 0 || !mounts[slot].mounted)
     {
+        cmdStatus = 1;
         cprintf("ramcopy: /mnt/%s is not mounted ('mount N rw' first)\n", name);
         return;
     }
     if (!mounts[slot].vol.fat32 || !mounts[slot].vol.writable)
     {
+        cmdStatus = 1;
         cprintf("ramcopy: /mnt/%s is not a FAT32 volume mounted for writing ('remount %s rw')\n", name, name);
         return;
     }
@@ -1746,7 +1773,10 @@ void duRamcopy(const(char)* args) @nogc nothrow
     uint failed = duCopyRam(slot, &dirs, &files, &bytes);
     cprintf("%u director%s, %u file(s), %llu KiB copied", dirs, dirs == 1 ? "y".ptr : "ies".ptr, files, bytes >> 10);
     if (failed != 0)
+    {
+        cmdStatus = 1;
         cprintf(", %u FAILED", failed);
+    }
     cprintf(".\n");
 }
 
@@ -1758,6 +1788,7 @@ void duCopytree(const(char)* args) @nogc nothrow
     char* dst = duNextWord(&rest);
     if (src is null || dst is null || duNextWord(&rest) !is null)
     {
+        cmdStatus = 2;
         cprintf("Usage: copytree SRC DST   (e.g. copytree / /mnt/sata0p2; DST: a directory on a FAT32 volume mounted 'rw')\n");
         return;
     }
@@ -1766,16 +1797,19 @@ void duCopytree(const(char)* args) @nogc nothrow
     if (!fsResolve(src, duCtSrc[0].ptr) || !fsResolve(dst, duCtDst[0].ptr) ||
         !fsStat(duCtSrc[0].ptr, &se, &sslot) || !se.isDir)
     {
+        cmdStatus = 1;
         cprintf("copytree: %s is not a directory\n", src);
         return;
     }
     if (!fsStat(duCtDst[0].ptr, &de, &dslot) || !de.isDir)
     {
+        cmdStatus = 1;
         cprintf("copytree: %s is not a directory\n", dst);
         return;
     }
     if (dslot < 0 || !mounts[dslot].vol.fat32 || !mounts[dslot].vol.writable)
     {
+        cmdStatus = 1;
         cprintf("copytree: %s is not on a FAT32 volume mounted for writing ('mount N NAME rw' / 'remount NAME rw')\n", dst);
         return;
     }
@@ -1793,6 +1827,9 @@ void duCopytree(const(char)* args) @nogc nothrow
     fsSyncAll();
     cprintf("%u director%s, %u file(s), %llu KiB copied", duCtDirs, duCtDirs == 1 ? "y".ptr : "ies".ptr, duCtFiles, duCtBytes >> 10);
     if (duCtFailed != 0)
+    {
+        cmdStatus = 1;
         cprintf(", %u FAILED", duCtFailed);
+    }
     cprintf(".\n");
 }

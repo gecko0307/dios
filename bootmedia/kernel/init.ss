@@ -1,2 +1,3 @@
-echo "Starting the graphics server..."
-if "$1" == "gfx" run gfxd &
+for A in $*
+    if "$A" == gfx run gfxd &
+done

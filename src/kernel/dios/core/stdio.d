@@ -37,6 +37,11 @@ enum StdioMode
 
 __gshared StdioMode stdioMode;
 
+/// Exit status of the last shell command: 0 is success, anything else a failure (1: it failed,
+/// 2: bad usage or a script syntax error, 127: no such command or program, 130: Ctrl+C).
+/// Commands set it when they fail; a foreground program leaves its exit code here.
+__gshared int cmdStatus;
+
 extern(C):
 
 /// If set, called once (and cleared) right before the next kprintf prints anything. The main
