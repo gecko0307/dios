@@ -34,7 +34,7 @@ You can use DIOS as a basis for creating your own operating system! PRs implemen
 - AHCI driver
 - xHCI driver. USB keyboard and mouse; mass storage devices; USB hot-plug support; USB hubs support
 - PS/2 keyboard and mouse
-- A shell with built-in kernel commands
+- A shell with built-in kernel commands; shell scripts
 - Basic multi-tasking userspace in Ring 3; system calls; a simple standard library for applications
 - Spawning processes from other processes
 - Virtual filesystem; multiple mount points; any detected volume can be mounted as the filesystem root
