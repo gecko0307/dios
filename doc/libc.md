@@ -88,6 +88,18 @@ float truncf(float arg)
 double trunc(double arg)
 real truncl(real arg)
 
+float roundf(float arg)
+double round(double arg)
+real roundl(real arg)
+
+c_long lroundf(float arg)
+c_long lround(double arg)
+c_long lroundl(real arg)
+
+c_longlong llroundf(float arg)
+c_longlong llround(float arg)
+c_longlong llroundl(real arg)
+
 float copysignf(float x, float y)
 double copysign(double x, double y)
 real copysignl(real x, real y)

@@ -623,6 +623,42 @@ real roundl(real arg) pure nothrow @nogc
     return _roundImpl(arg);
 }
 
+// since C99
+c_long lroundf(float arg) pure nothrow @nogc
+{
+    return cast(c_long)_roundImpl(arg);
+}
+
+// since C99
+c_long lround(double arg) pure nothrow @nogc
+{
+    return cast(c_long)_roundImpl(arg);
+}
+
+// since C99
+c_long lroundl(real arg) pure nothrow @nogc
+{
+    return cast(c_long)_roundImpl(arg);
+}
+
+// since C99
+c_longlong llroundf(float arg) pure nothrow @nogc
+{
+    return cast(c_longlong)_roundImpl(arg);
+}
+
+// since C99
+c_longlong llround(float arg) pure nothrow @nogc
+{
+    return cast(c_longlong)_roundImpl(arg);
+}
+
+// since C99
+c_longlong llroundl(real arg) pure nothrow @nogc
+{
+    return cast(c_longlong)_roundImpl(arg);
+}
+
 /*
  * Composes a floating-point value with the magnitude of x and the sign of y.
  */
