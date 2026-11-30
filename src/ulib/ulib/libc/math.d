@@ -189,23 +189,21 @@ double remquo(double x, double y, c_int* quo) pure nothrow @nogc
 
 /*
  * Computes (x * y) + z.
+ * These are currently equivalent to (x * y) + z.
  */
-// WARNING: this is currently a placeholder implementation
 double fma(double x, double y, double z) pure nothrow @nogc
 {
-    return x * y + z;
+    return _fmaImpl(x, y, z);
 }
 
-// WARNING: this is currently a placeholder implementation
 float fmaf(float x, float y, float z) pure nothrow @nogc
 {
-    return x * y + z;
+    return _fmaImpl(x, y, z);
 }
 
-// WARNING: this is currently a placeholder implementation
 real fmal(real x, real y, real z) pure nothrow @nogc
 {
-    return x * y + z;
+    return _fmaImpl(x, y, z);
 }
 
 /*
