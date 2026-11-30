@@ -416,11 +416,29 @@ double tan(double arg) pure nothrow @nogc
     return _tanImpl(arg);
 }
 
+// since C99
 // WARNING: maximum precision is double
 real tanl(real arg) pure nothrow @nogc
 {
     return _tanImpl(arg);
 }
+
+/*
+ * Computes the principal values of the arc sine of arg.
+ */
+// since C99
+float asinf(float arg) pure nothrow @nogc
+{
+    return _asinImpl(arg);
+}
+
+double asin(double arg) pure nothrow @nogc
+{
+    return _asinImpl(arg);
+}
+
+// TODO
+//real asin(real arg) pure nothrow @nogc
 
 /*
  * Composes a floating-point value with the magnitude of x and the sign of y.

@@ -64,6 +64,9 @@ float tanf(float arg)
 double tan(double arg)
 real tanl(real arg)
 
+float asinf(float arg)
+double asin(double arg)
+
 float copysignf(float x, float y)
 double copysign(double x, double y)
 real copysignl(real x, real y)
