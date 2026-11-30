@@ -25,75 +25,9 @@ For more information, please refer to <https://unlicense.org>
 */
 module ulib.dios.mem;
 
+public import ulib.libc.string;
+
 extern(C):
-
-///
-void* memset(void* dst, int c, size_t n) @nogc nothrow
-{
-    ubyte* p = cast(ubyte*)dst;
-    for (size_t i = 0; i < n; i++)
-        p[i] = cast(ubyte)c;
-    return dst;
-}
-
-///
-void* memcpy(void* dst, const(void)* src, size_t n) @nogc nothrow
-{
-    ubyte* d = cast(ubyte*)dst;
-    const(ubyte)* s = cast(const(ubyte)*)src;
-    for (size_t i = 0; i < n; i++)
-        d[i] = s[i];
-    return dst;
-}
-
-///
-void* memmove(void* dst, const(void)* src, size_t n) @nogc nothrow
-{
-    ubyte* d = cast(ubyte*)dst;
-    const(ubyte)* s = cast(const(ubyte)*)src;
-    if (d < s)
-    {
-        for (size_t i = 0; i < n; i++)
-            d[i] = s[i];
-    }
-    else
-    {
-        for (size_t i = n; i > 0; i--)
-            d[i - 1] = s[i - 1];
-    }
-    return dst;
-}
-
-/**
- * Returns 0 if the memory blocks are identical,
- * a negative number if the first differing byte in `vl` is less
- * than the corresponding byte in `vr`, and a positive number if it is greater.
- */
-int memcmp(const(void)* vl, const(void)* vr, size_t n) @nogc nothrow
-{
-    ubyte* l = cast(ubyte*)vl;
-    ubyte* r = cast(ubyte*)vr;
-    for (; n && *l == *r; n--, l++, r++) {}
-    return n ? *l - *r : 0;
-}
-
-///
-size_t strlen(const(char)* s) @nogc nothrow
-{
-    size_t n = 0;
-    while (s[n] != 0)
-        n++;
-    return n;
-}
-
-///
-size_t ustrlen(const(char)* s) @nogc nothrow
-{
-    size_t n = 0;
-    while (s[n] != 0)
-        n++;
-    return n;
-}
 
 ///
 size_t alignUp(size_t value, size_t alignment) @nogc nothrow

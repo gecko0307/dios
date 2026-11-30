@@ -26,7 +26,7 @@ For more information, please refer to <https://unlicense.org>
 module ulib.dios.io;
 
 import ulib.dios.sys;
-import ulib.dios.mem;
+import ulib.libc.string;
 import core.stdc.stdarg;
 
 // Buffered output device
@@ -70,7 +70,7 @@ void uflush_b() @nogc nothrow
 /// [Buffered] Writes a zero-terminated string to the standard output.
 void uputs_b(const(char)* s) @nogc nothrow
 {
-    outBuf.puts(s, ustrlen(s));
+    outBuf.puts(s, strlen(s));
 }
 
 /// [Buffered] Writes a zero-terminated string to the standard output.
@@ -266,7 +266,7 @@ void uputf_b(double v, uint precision = 6) @nogc nothrow
 /// [Immediate] Writes a zero-terminated string to the standard output.
 void uputs(const(char)* s) @nogc nothrow
 {
-    uwrite(s, ustrlen(s));
+    uwrite(s, strlen(s));
 }
 
 /// [Immediate] Writes a character to the standard output.
@@ -312,7 +312,7 @@ int uprintf(const(char)* fmt, ...) @nogc nothrow
     va_list ap;
     va_start!(const(char)*)(ap, fmt);
     
-    size_t len = ustrlen(fmt);
+    size_t len = strlen(fmt);
     
     char c;
     for (size_t i = 0; i < len; i++)
