@@ -190,9 +190,9 @@ double remquo(double x, double y, c_int* quo) pure nothrow @nogc
 /*
  * Computes (x * y) + z as if to infinite precision and rounded only once to fit the result type.
  */
-// Implementation in impl_fma.s
-double fma(double x, double y, double z) @nogc nothrow;
-float fmaf(float x, float y, float z) @nogc nothrow;
+// TODO
+// double fma(double x, double y, double z) pure nothrow @nogc
+// float fmaf(float x, float y, float z) pure nothrow @nogc
 
 /*
  * Composes a floating-point value with the magnitude of x and the sign of y.
