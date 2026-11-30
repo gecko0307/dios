@@ -115,4 +115,11 @@ real modfl(real arg, real* iptr)
 float copysignf(float x, float y)
 double copysign(double x, double y)
 real copysignl(real x, real y)
+
+fpclassify(x)
+isfinite(x)
+isinf(x)
+isnan(x)
+isnormal(x)
+signbit(x)
 ```
