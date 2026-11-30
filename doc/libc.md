@@ -34,6 +34,18 @@ double fma(double x, double y, double z)
 float fmaf(float x, float y, float z)
 real fmal(real x, real y, real z)
 
+float fmaxf(float x, float y)
+double fmax(double x, double y)
+real fmaxl(real x, real y)
+
+float fminf(float x, float y)
+double fmin(double x, double y)
+real fminl(real x, real y)
+
+float fdimf(float x, float y)
+double fdim(double x, double y)
+real fdiml(real x, real y)
+
 float copysignf(float x, float y)
 double copysign(double x, double y)
 real copysignl(real x, real y)

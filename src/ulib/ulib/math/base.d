@@ -109,6 +109,21 @@ T fmin(T)(T x, T y) pure nothrow @nogc
     return _fminImpl(x, y);
 }
 
+pragma(inline, true)
+T _fdimImpl(T)(T x, T y) pure nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    if (x != x || y != y)
+        return T.nan;
+    return (x > y) ? (x - y) : 0.0;
+}
+
+T fdim(T)(T x, T y) pure nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    return _fdimImpl(x, y);
+}
+
 // Current rounding mode (round-half-even by default).
 T rint(T)(T x) pure nothrow @nogc
     if (isFloatingPoint!T)

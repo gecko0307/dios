@@ -100,13 +100,6 @@ real fabsl(real arg) pure nothrow @nogc
 }
 
 /*
-// TODO
-_Decimal32 fabsd32(_Decimal32 arg);
-_Decimal64 fabsd64(_Decimal64 arg);
-_Decimal128 fabsd128(_Decimal128 arg);
-*/
-
-/*
  * Computes both the quotient (the member quot) and the remainder (the member rem)
  * of the division of the numerator x by the denominator y.
  */
@@ -191,16 +184,19 @@ double remquo(double x, double y, c_int* quo) pure nothrow @nogc
  * Computes (x * y) + z.
  * These are currently equivalent to (x * y) + z.
  */
+// since C99
 double fma(double x, double y, double z) pure nothrow @nogc
 {
     return _fmaImpl(x, y, z);
 }
 
+// since C99
 float fmaf(float x, float y, float z) pure nothrow @nogc
 {
     return _fmaImpl(x, y, z);
 }
 
+// since C99
 real fmal(real x, real y, real z) pure nothrow @nogc
 {
     return _fmaImpl(x, y, z);
@@ -211,34 +207,102 @@ real fmal(real x, real y, real z) pure nothrow @nogc
  * treating NaNs as missing data (between a NaN and a numeric value,
  * the numeric value is chosen).
  */
+// since C99
 float fmaxf(float x, float y) pure nothrow @nogc
 {
     return _fmaxImpl(x, y);
 }
 
+// since C99
 double fmax(double x, double y) pure nothrow @nogc
 {
     return _fmaxImpl(x, y);
 }
 
+// since C99
 real fmaxl(real x, real y) pure nothrow @nogc
 {
     return _fmaxImpl(x, y);
 }
 
 /*
+ * Returns the smaller of two floating-point arguments,
+ * treating NaNs as missing data (between a NaN and a numeric value,
+ * the numeric value is chosen).
+ */
+float fminf(float x, float y) pure nothrow @nogc
+{
+    return _fminImpl(x, y);
+}
+
+// since C99
+double fmin(double x, double y) pure nothrow @nogc
+{
+    return _fminImpl(x, y);
+}
+
+// since C99
+real fminl(real x, real y) pure nothrow @nogc
+{
+    return _fminImpl(x, y);
+}
+
+/*
+ * Returns the positive difference between x and y:
+ * if x > y, returns x-y, otherwise (if x <= y), returns +0.
+ */
+// since C99
+float fdimf(float x, float y) pure nothrow @nogc
+{
+    return _fdimImpl(x, y);
+}
+
+double fdim(double x, double y) pure nothrow @nogc
+{
+    return _fdimImpl(x, y);
+}
+
+real fdiml(real x, real y) pure nothrow @nogc
+{
+    return _fdimImpl(x, y);
+}
+
+// TODO
+//float nanf(const(char)* arg)
+//double nan(const(char)* arg)
+//real nanl(const(char)* arg)
+
+// TODO
+//float expf(float arg)
+//double exp(double arg)
+//real expl(real arg)
+
+// TODO
+//float exp2f(float n)
+//double exp2(double n)
+//real exp2l(real n)
+
+//TODO
+//float expm1f(float arg)
+//double expm1(double arg)
+//real expm1l(real arg)
+
+/*
  * Composes a floating-point value with the magnitude of x and the sign of y.
  */
+// since C99
 float copysignf(float x, float y) pure nothrow @nogc
 {
     return _copysignImpl(x, y);
 }
 
+// since C99
 double copysign(double x, double y) pure nothrow @nogc
 {
     return _copysignImpl(x, y);
 }
 
+// since C99
 real copysignl(real x, real y) pure nothrow @nogc
 {
     return _copysignImpl(x, y);
