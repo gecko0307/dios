@@ -65,7 +65,7 @@ module dios.core.gfxsrv;
  *   3  gfx_server_present(pixels, rect*|0, pitch|0)  server: copy back buffer to the screen
  *   4  gfx_server_map(UserGfxSurface*)               server: map surface `id` into this program
  *   5  gfx_server_unmap(id)                          server: let go of a surface
- *   6  gfx_surface_create(UserGfxSurface*)           client: new drawable area
+ *   6  gfx_surface_create(UserGfxSurface*)           client: new drawable area (`replaces`: one it takes over from)
  *   7  gfx_surface_commit(id, rect*|0)               client: "I changed this part"
  *   8  gfx_surface_destroy(id)                       client: done with it
  *   9  gfx_send(surface id, UserGfxEvent*)           server -> owner of the surface, or client -> server
@@ -100,7 +100,7 @@ enum ulong SYS_GFX_POLL            = 10;
 // Event types (UserGfxEvent.type). Meaning of the fields a, b, c, d:
 enum uint GFX_EV_NONE           = 0;
 // kernel -> server
-enum uint GFX_EV_SURFACE_NEW    = 1;    // surface; a = width, b = height, c = owner task id
+enum uint GFX_EV_SURFACE_NEW    = 1;    // surface; a = width, b = height, c = owner task id, d = id of the surface it replaces (0: none)
 enum uint GFX_EV_SURFACE_DAMAGE = 2;    // surface; a, b, c, d = x, y, w, h that changed (merged)
 enum uint GFX_EV_SURFACE_GONE   = 3;    // surface; the owner is gone. Drop it, then gfx_server_unmap it
 enum uint GFX_EV_VISIBLE        = 4;    // a = 1: you own the screen now (repaint ALL), 0: you lost it
@@ -111,6 +111,7 @@ enum uint GFX_EV_SERVER         = 32;   // surface; a = 1: a server is running n
 // server -> client: conventions only, the kernel passes them on untouched
 enum uint GFX_EV_FOCUS          = 33;   // a = 1 gained, 0 lost keyboard focus
 enum uint GFX_EV_CLOSE          = 34;   // the user asked to close the window
+enum uint GFX_EV_RESIZE         = 35;   // a, b = size the window manager wants for the drawable area
 // From here on: free for you. Clients may only send these (to the server); the server may send anything.
 enum uint GFX_EV_USER           = 0x1000;
 
@@ -121,6 +122,7 @@ enum uint GFX_MOD_EXT   = 8;            // arrow keys, Home, End, Delete...
 
 enum uint GFX_INFO_SERVER  = 1;         // a server is running
 enum uint GFX_INFO_VISIBLE = 2;         // ... and it has the screen
+enum uint GFX_INFO_RESIZE  = 4;         // this kernel understands surface replacement (gfx_surface_create with `replaces`)
 
 enum uint GFX_QUEUE_SIZE = 128;         // events per queue, power of two
 enum uint GFX_MAX_SURFACES = 32;
@@ -152,7 +154,8 @@ struct UserGfxSurface
     uint stride;        // out: bytes per row
     ulong pixels;       // out: address of the first pixel in the calling program
     uint owner;         // map: out: task id of the owner
-    uint reserved;
+    uint replaces;      // create: in: id of one of the caller's surfaces that this one takes over from (0: none;
+                        // see sysGfxSurfaceCreate). Always 0 on output
 }
 static assert(UserGfxSurface.sizeof == 32);
 
@@ -665,7 +668,7 @@ long sysGfxInfo(ulong out_) @nogc nothrow
     UserGfxInfo* info = cast(UserGfxInfo*)out_;
     info.width = fb.width;
     info.height = fb.height;
-    info.flags = 0;
+    info.flags = GFX_INFO_RESIZE;
     if (gsrv.taskId != 0)
         info.flags |= GFX_INFO_SERVER;
     if (gsrv.taskId != 0 && gsrv.visible)
@@ -802,6 +805,14 @@ long sysGfxSurfaceCreate(ulong descPtr) @nogc nothrow
         return -1;
     ulong pages = (bytes + MEM_PAGE_SIZE - 1) / MEM_PAGE_SIZE;
 
+    // Resizing a window = a new surface that says which one it takes over from. The kernel only
+    // checks that it is the caller's own and passes the id to the server (GFX_EV_SURFACE_NEW.d);
+    // the old surface is destroyed by the caller afterwards, as always. Both exist for a moment, so
+    // the limits below count both.
+    uint replaces = d.replaces;
+    if (replaces != 0 && surfaceOwned(replaces) is null)
+        return -1;
+
     GfxSurface* s = null;
     ulong total = bytes;
     for (uint i = 0; i < GFX_MAX_SURFACES; i++)
@@ -846,10 +857,12 @@ long sysGfxSurfaceCreate(ulong descPtr) @nogc nothrow
     d.stride = w * 4;
     d.pixels = va;
     d.owner = cur.id;
-    d.reserved = 0;
+    d.replaces = 0;
 
-    postToServer(GFX_EV_SURFACE_NEW, s.id, cast(int)w, cast(int)h, cast(int)cur.id, 0);
-    postToOwner(s, GFX_EV_SERVER, gsrv.taskId != 0 ? 1 : 0, 0, 0, 0);
+    postToServer(GFX_EV_SURFACE_NEW, s.id, cast(int)w, cast(int)h, cast(int)cur.id, cast(int)replaces);
+    // A program that replaces its own surface already knows whether a server is running
+    if (replaces == 0)
+        postToOwner(s, GFX_EV_SERVER, gsrv.taskId != 0 ? 1 : 0, 0, 0, 0);
     return 0;
 }
 

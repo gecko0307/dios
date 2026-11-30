@@ -55,10 +55,20 @@ module wm;
  * the client GFX_EV_CLOSE (it decides what to do); a click anywhere raises the window and gives
  * it the keyboard. Everything on the drawable area is forwarded to the client.
  *
+ * Resizing (windows with GFX_WIN_RESIZABLE): the outer edge of the frame is a handle, WM_GRIP_OUT
+ * pixels of it outside the frame included, with corners at the ends. Dragging it does not touch the
+ * surface, because a surface cannot change its size: the client is asked for a new one with
+ * GFX_EV_RESIZE (one request at a time; while it is busy the latest wish is kept and sent when it
+ * answers). A surface that is made to replace the window's one (GFX_EV_SURFACE_NEW, `d` = the old id,
+ * see "Resizing" in ulib.gfx.proto) is held back as `nextSurface` while the old one is still shown;
+ * with its first commit the window switches to it (wmSwapSurface) and the frame follows the picture.
+ * When the left or top edge was dragged, the opposite edge stays where it was. Programs may also
+ * replace their surface by themselves (windowResize): same thing, minus the anchor.
+ *
  * This module only decides; drawing is render.d. Changes to what is on screen are reported as
  * damage rectangles (wmTakeDamage), so that render.d redraws just those.
  *
- * Ideas to continue: resizing (a new surface + an event to the client), minimize, a taskbar,
+ * Ideas to continue: resize cursors, snapping of resized edges, maximize, minimize, a taskbar,
  * keyboard shortcuts (Alt+Tab needs a modifier the kernel does not report yet).
  */
 
@@ -76,11 +86,25 @@ enum int WM_OUTLINE = 1;                // black line around the whole frame of 
 enum bool WM_SNAP_DEFAULT = true;       // the hardcoded switch. Later: read it from the config and set wmSnapEnabled
 enum int WM_SNAP_DIST = 10;
 
+// Resizing. The handle is the frame's outermost WM_OUTLINE + WM_BORDER pixels, plus WM_GRIP_OUT outside of it
+// (the frame is thin: this makes it easier to hit). Along an edge, the WM_GRIP_CORNER pixels at its ends are the corner.
+enum int WM_GRIP_OUT = 2;
+enum int WM_GRIP_CORNER = 16;
+enum int WM_MIN_W = 64;                 // the user cannot make the drawable area smaller than this, whatever the client says
+enum int WM_MIN_H = 32;
+
 // Which part of a window a point is on
 enum int WM_PART_NONE   = 0;
 enum int WM_PART_CLIENT = 1;            // the drawable area
 enum int WM_PART_TITLE  = 2;            // title bar and border
 enum int WM_PART_CLOSE  = 3;            // the close button
+enum int WM_PART_RESIZE = 4;            // a handle for resizing (see wmEdgesAt)
+
+// Edges of a window that are being dragged (a mask)
+enum int WM_EDGE_L = 1;
+enum int WM_EDGE_R = 2;
+enum int WM_EDGE_T = 4;
+enum int WM_EDGE_B = 8;
 
 struct WmWindow
 {
@@ -88,8 +112,34 @@ struct WmWindow
     uint surface;       // kernel surface id
     uint owner;         // task id of the program that owns it (see `ps` in the shell)
     int x, y;           // screen position of the top left corner of the drawable area
-    uint flags;         // GFX_WIN_* (BORDERLESS, FIXED, BOTTOM, TOP), set by the client with GFX_EV_WM_HINTS
+    uint flags;         // GFX_WIN_* (BORDERLESS, FIXED, BOTTOM, TOP, RESIZABLE), set by the client with GFX_EV_WM_HINTS
     Canvas canvas;      // the client's pixels, mapped into this program. Read only for us, by convention
+
+    // Limits for the user resizing it (GFX_EV_WM_LIMITS), 0: none
+    uint minW, minH, maxW, maxH;
+
+    // A surface that is to replace `surface`, held back until it is committed for the first time.
+    // Until then `surface` and `canvas` are what is shown; the client already uses `tail`.
+    // `tail` is the newest surface the program has made for this window and we have not shown yet (0: none). It is
+    // nextSurface, unless it was already gone when we heard of it (a program that resizes twice in a row: the
+    // server only sees the first surface after it was replaced again). Then there is nothing to map, but the
+    // window must not be lost: the next one in the chain names it as the one it replaces.
+    uint tail;
+    uint nextSurface;   // 0: none; otherwise equal to `tail`
+    Canvas nextCanvas;
+    bool surfaceGone;   // the kernel said that `surface` is gone, but we still show it until a replacement takes over
+
+    // A GFX_EV_RESIZE that was sent and not answered yet (the answer is a swap of surfaces or a refusal)
+    bool reqPending;
+    int reqEdges;       // WM_EDGE_*: which edges of the window moved. The ones that are not L and T stay where they are
+    int reqRight;       // screen position of the right and bottom edge of the drawable area when the drag
+    int reqBottom;      // started: they stay there if the left/top edge is dragged
+
+    // What the user wants now, if it has not been sent yet (the client was still busy with the last request)
+    bool wantValid;
+    int wantW, wantH;
+    int wantEdges, wantRight, wantBottom;
+    int refusedW, refusedH;     // the size the client refused last (0: none): do not ask again
 }
 
 // All state is __gshared: user programs have no thread local storage.
@@ -103,6 +153,15 @@ __gshared int wmDrag = -1;                  // window being moved by its title b
 __gshared int wmDragDx;                     // mouse position inside the window when the drag started
 __gshared int wmDragDy;
 __gshared int wmCloseArmed = -1;            // window whose close button is pressed (fires on release)
+__gshared int wmResize = -1;                // window being resized by the user
+__gshared int wmResizeEdges;                // ... which edges (WM_EDGE_*)
+__gshared int wmResizeMx;                   // ... mouse position, and the size and the right and bottom edge of its
+__gshared int wmResizeMy;                   //     drawable area, when the drag started
+__gshared int wmResizeW;
+__gshared int wmResizeH;
+__gshared int wmResizeRight;
+__gshared int wmResizeBottom;
+__gshared bool wmResizeSupported;           // does the kernel do surface replacement? (set from GFX_INFO_RESIZE; without it no resizing)
 __gshared int wmCascade;                    // where the next window goes
 __gshared int wmMouseX;
 __gshared int wmMouseY;
@@ -127,6 +186,7 @@ void wmInit(int screenW, int screenH)
     wmGrab = -1;
     wmDrag = -1;
     wmCloseArmed = -1;
+    wmResize = -1;
     wmCascade = 0;
     wmScreenW = screenW;
     wmScreenH = screenH;
@@ -152,6 +212,12 @@ int wmLayerOfFlags(uint flags)
 int wmLayer(const(WmWindow)* w) { return wmLayerOfFlags(w.flags); }
 bool wmIsFixed(const(WmWindow)* w) { return (w.flags & GFX_WIN_FIXED) != 0; }
 
+/// Can the user resize it? It needs the flag and a frame to grab (and a kernel that can do it).
+bool wmResizable(const(WmWindow)* w)
+{
+    return wmResizeSupported && (w.flags & GFX_WIN_RESIZABLE) != 0 && wmDecorated(w);
+}
+
 // The frame: the area including decoration. Without decoration it is the drawable area.
 // It includes the outline, which is the outermost line of it.
 int wmFrameX(const(WmWindow)* w) { return wmDecorated(w) ? w.x - WM_BORDER - WM_OUTLINE : w.x; }
@@ -166,12 +232,62 @@ int wmCloseX(const(WmWindow)* w) { return w.x + w.canvas.width - WM_CLOSE_SIZE; 
 /// whatever is left over in the title bar) is as thick as the one below it, between the button and the window.
 int wmCloseY(const(WmWindow)* w) { return w.y - WM_TITLE_H + (WM_TITLE_H - WM_CLOSE_SIZE - WM_BORDER) / 2; }
 
+/**
+ * The edges (WM_EDGE_* mask) of window `w` that a screen position grabs, 0 if it is not on a resize
+ * handle. The handle is a band around the frame, WM_GRIP_OUT pixels outside of it and the frame's
+ * outline and border inside, so it never covers the drawable area or the close button. Within
+ * WM_GRIP_CORNER of a corner it grabs both edges. A window that cannot be moved by the user
+ * (GFX_WIN_FIXED) has no left and top handles: resizing from there would move it.
+ */
+int wmEdgesAt(const(WmWindow)* w, int px, int py)
+{
+    if (!wmResizable(w))
+        return 0;
+    int fx = wmFrameX(w) - WM_GRIP_OUT;
+    int fy = wmFrameY(w) - WM_GRIP_OUT;
+    int fw = wmFrameW(w) + 2 * WM_GRIP_OUT;
+    int fh = wmFrameH(w) + 2 * WM_GRIP_OUT;
+    int dl = px - fx;                       // distances from the outer edges of the handle area
+    int dt = py - fy;
+    int dr = fx + fw - 1 - px;
+    int db = fy + fh - 1 - py;
+    if (dl < 0 || dt < 0 || dr < 0 || db < 0)
+        return 0;
+
+    int band = WM_GRIP_OUT + WM_OUTLINE + WM_BORDER;
+    int e = 0;
+    if (dl < band) e |= WM_EDGE_L;
+    if (dr < band) e |= WM_EDGE_R;
+    if (dt < band) e |= WM_EDGE_T;
+    if (db < band) e |= WM_EDGE_B;
+    if (e == 0)
+        return 0;
+
+    if ((e & (WM_EDGE_L | WM_EDGE_R)) != 0 && (e & (WM_EDGE_T | WM_EDGE_B)) == 0)
+    {
+        // on a side: near the top or the bottom it is a corner
+        if (dt < WM_GRIP_CORNER) e |= WM_EDGE_T;
+        else if (db < WM_GRIP_CORNER) e |= WM_EDGE_B;
+    }
+    else if ((e & (WM_EDGE_T | WM_EDGE_B)) != 0 && (e & (WM_EDGE_L | WM_EDGE_R)) == 0)
+    {
+        if (dl < WM_GRIP_CORNER) e |= WM_EDGE_L;
+        else if (dr < WM_GRIP_CORNER) e |= WM_EDGE_R;
+    }
+
+    if (wmIsFixed(w))
+        e &= WM_EDGE_R | WM_EDGE_B;
+    return e;
+}
+
 /// The part of window `idx` at a screen position.
 int wmHitPart(int idx, int px, int py)
 {
     const(WmWindow)* w = &wmWindows[idx];
     if (px >= w.x && py >= w.y && px < w.x + w.canvas.width && py < w.y + w.canvas.height)
         return WM_PART_CLIENT;
+    if (wmEdgesAt(w, px, py) != 0)
+        return WM_PART_RESIZE;
     if (px < wmFrameX(w) || py < wmFrameY(w) || px >= wmFrameX(w) + wmFrameW(w) || py >= wmFrameY(w) + wmFrameH(w))
         return WM_PART_NONE;
     if (!wmDecorated(w))
@@ -239,7 +355,7 @@ bool wmTakeDamage(int* x, int* y, int* w, int* h)
 
 // windows
 
-/// Index of the window of a kernel surface, -1 if we do not have one.
+/// Index of the window of a kernel surface, -1 if we do not have one. Only the surface that is shown counts.
 int wmFind(uint surface)
 {
     for (int i = 0; i < WM_MAX_WINDOWS; i++)
@@ -248,19 +364,67 @@ int wmFind(uint surface)
     return -1;
 }
 
+/// Index of the window that has this surface as the one waiting to replace its own, -1 if none.
+int wmFindNext(uint surface)
+{
+    if (surface == 0)
+        return -1;
+    for (int i = 0; i < WM_MAX_WINDOWS; i++)
+        if (wmWindows[i].used && wmWindows[i].nextSurface == surface)
+            return i;
+    return -1;
+}
+
+/// The window whose newest surface (see WmWindow.tail) this is, -1 if none.
+int wmFindTail(uint surface)
+{
+    if (surface == 0)
+        return -1;
+    for (int i = 0; i < WM_MAX_WINDOWS; i++)
+        if (wmWindows[i].used && wmWindows[i].tail == surface)
+            return i;
+    return -1;
+}
+
+/// The window that a program means when it says its surface `surface` is replaced: the one it shows
+/// or the newest one in the chain that we have not shown yet.
+int wmFindChain(uint surface)
+{
+    if (surface == 0)
+        return -1;
+    for (int i = 0; i < WM_MAX_WINDOWS; i++)
+        if (wmWindows[i].used && (wmWindows[i].surface == surface || wmWindows[i].tail == surface))
+            return i;
+    return -1;
+}
+
+/// The window of a surface, shown or waiting. What a client sends us is about the surface it uses now,
+/// which may be the one that is not shown yet.
+int wmFindAny(uint surface)
+{
+    int idx = wmFind(surface);
+    return (idx >= 0) ? idx : wmFindNext(surface);
+}
+
+/// The surface that the client of window `w` knows as its window: events for it are sent there.
+uint wmTarget(const(WmWindow)* w)
+{
+    return (w.tail != 0) ? w.tail : w.surface;
+}
+
 private void wmSendFocus(int idx, int gained)
 {
     GfxEvent e;
     e.type = GFX_EV_FOCUS;
     e.a = gained;
-    ugfxSend(wmWindows[idx].surface, &e);
+    ugfxSend(wmTarget(&wmWindows[idx]), &e);
 }
 
 private void wmSendClose(int idx)
 {
     GfxEvent e;
     e.type = GFX_EV_CLOSE;
-    ugfxSend(wmWindows[idx].surface, &e);
+    ugfxSend(wmTarget(&wmWindows[idx]), &e);
 }
 
 /// Gives the keyboard to window `idx` (-1: nobody). The windows are told, the frames redrawn.
@@ -448,6 +612,7 @@ int wmAdd(uint surface, uint owner)
         return -1;
 
     WmWindow* w = &wmWindows[slot];
+    *w = WmWindow.init;                     // no leftovers of a window that used this slot before
     w.used = true;
     w.surface = surface;
     w.owner = owner;
@@ -495,6 +660,8 @@ void wmSetHints(int idx, uint flags, int x, int y)
         wmDrag = -1;
     if (wmCloseArmed == idx && !wmDecorated(w))
         wmCloseArmed = -1;
+    if (wmResize == idx && !wmResizable(w))
+        wmResize = -1;
 
     if (layerChanged)
         wmRestack(idx);                     // otherwise it keeps its place among the windows
@@ -514,38 +681,345 @@ void wmSetHints(int idx, uint flags, int x, int y)
     wmDamageFrame(idx);                     // the frame as it is now
 }
 
+/// The window `idx` ceases to exist: it is forgotten, the place it leaves is redrawn, the keyboard goes to the next one.
+/// Its surfaces are let go of (the kernel frees them, their owner is gone).
+private void wmDestroy(int idx)
+{
+    WmWindow* w = &wmWindows[idx];
+    uint surface = w.surface;
+    uint next = w.nextSurface;
+
+    wmDamageFrame(idx);                     // the place it leaves has to be redrawn
+
+    // Forget the window BEFORE letting go of the memory: nothing may touch its pixels afterwards.
+    w.used = false;
+    w.canvas.pixels = null;
+    w.nextCanvas.pixels = null;
+    w.nextSurface = 0;
+    w.tail = 0;
+
+    int j = 0;
+    for (int i = 0; i < wmCount; i++)
+        if (wmOrder[i] != idx)
+            wmOrder[j++] = wmOrder[i];
+    wmCount = j;
+
+    if (wmGrab == idx)
+        wmGrab = -1;
+    if (wmDrag == idx)
+        wmDrag = -1;
+    if (wmResize == idx)
+        wmResize = -1;
+    if (wmCloseArmed == idx)
+        wmCloseArmed = -1;
+    if (wmFocus == idx)
+    {
+        wmFocus = -1;                       // the window is gone, no FOCUS event for it
+        wmSetFocus(wmCount > 0 ? wmOrder[wmCount - 1] : -1);
+    }
+
+    // The kernel keeps the memory until we say we are done with it
+    ugfxServerUnmap(surface);
+    if (next != 0)
+        ugfxServerUnmap(next);
+}
+
 /// The program that owned the surface is gone (GFX_EV_SURFACE_GONE).
 void wmRemove(uint surface)
 {
     int idx = wmFind(surface);
     if (idx >= 0)
     {
-        wmDamageFrame(idx);                 // the place it leaves has to be redrawn
-
-        // Forget the window BEFORE letting go of the memory: nothing may touch its pixels afterwards.
-        wmWindows[idx].used = false;
-        wmWindows[idx].canvas.pixels = null;
-
-        int j = 0;
-        for (int i = 0; i < wmCount; i++)
-            if (wmOrder[i] != idx)
-                wmOrder[j++] = wmOrder[i];
-        wmCount = j;
-
-        if (wmGrab == idx)
-            wmGrab = -1;
-        if (wmDrag == idx)
-            wmDrag = -1;
-        if (wmCloseArmed == idx)
-            wmCloseArmed = -1;
-        if (wmFocus == idx)
+        WmWindow* w = &wmWindows[idx];
+        if (w.tail != 0)
         {
-            wmFocus = -1;                   // the window is gone, no FOCUS event for it
-            wmSetFocus(wmCount > 0 ? wmOrder[wmCount - 1] : -1);
+            // The program made a new surface for this window and let go of this one, as it does when
+            // it resizes. The window goes on, with what we have, until the new one takes over (it
+            // is gone as well if the program died: see below).
+            w.surfaceGone = true;
+            return;
         }
+        wmDestroy(idx);
+        return;
     }
-    // The kernel keeps the memory until we say we are done with it
+
+    idx = wmFindTail(surface);
+    if (idx >= 0)
+    {
+        // The newest surface of the program is gone before it was ever shown
+        WmWindow* w = &wmWindows[idx];
+        w.tail = 0;
+        if (w.nextSurface != 0)
+        {
+            w.nextSurface = 0;
+            w.nextCanvas = Canvas.init;
+            ugfxServerUnmap(surface);
+        }
+        if (w.surfaceGone)
+            wmDestroy(idx);                 // the old one is gone, too: that was the whole program
+        else
+        {
+            w.reqPending = false;           // it will not answer any more
+            wmSendResizeRequest(idx);
+        }
+        return;
+    }
+
+    // Not a surface that we show: one we already let go of (replaced before we saw it), or never mapped
     ugfxServerUnmap(surface);
+}
+
+// resizing
+
+private uint wmLimitOf(int v)
+{
+    if (v <= 0)
+        return 0;
+    if (v > cast(int)GFX_MAX_SIDE)
+        return GFX_MAX_SIDE;
+    return cast(uint)v;
+}
+
+/// The client has opinions about the size the user can give the window (GFX_EV_WM_LIMITS). 0: none.
+void wmSetLimits(int idx, int minW, int minH, int maxW, int maxH)
+{
+    WmWindow* w = &wmWindows[idx];
+    w.minW = wmLimitOf(minW);
+    w.minH = wmLimitOf(minH);
+    w.maxW = wmLimitOf(maxW);
+    w.maxH = wmLimitOf(maxH);
+}
+
+/// Brings a wanted size of the drawable area of window `w` within what it can be: the client's limits, but never
+/// smaller than WM_MIN_W x WM_MIN_H, never bigger than the screen can show (decoration included), and
+/// not more than the kernel gives for one surface. If limits contradict each other, the minimum wins.
+private void wmClampSize(const(WmWindow)* w, int* nw, int* nh)
+{
+    int minW = WM_MIN_W;
+    int minH = WM_MIN_H;
+    if (w.minW != 0 && cast(int)w.minW > minW)
+        minW = cast(int)w.minW;
+    if (w.minH != 0 && cast(int)w.minH > minH)
+        minH = cast(int)w.minH;
+
+    int maxW = wmScreenW - 2 * (WM_BORDER + WM_OUTLINE);
+    int maxH = wmScreenH - WM_TITLE_H - 2 * (WM_BORDER + WM_OUTLINE);
+    if (maxW > cast(int)GFX_MAX_SIDE)
+        maxW = cast(int)GFX_MAX_SIDE;
+    if (maxH > cast(int)GFX_MAX_SIDE)
+        maxH = cast(int)GFX_MAX_SIDE;
+    if (w.maxW != 0 && cast(int)w.maxW < maxW)
+        maxW = cast(int)w.maxW;
+    if (w.maxH != 0 && cast(int)w.maxH < maxH)
+        maxH = cast(int)w.maxH;
+    if (maxW < minW)
+        maxW = minW;
+    if (maxH < minH)
+        maxH = minH;
+
+    int cw = *nw;
+    int ch = *nh;
+    if (cw < minW) cw = minW;
+    if (cw > maxW) cw = maxW;
+    if (ch < minH) ch = minH;
+    if (ch > maxH) ch = maxH;
+
+    // a surface can only have so many bytes
+    if (cast(ulong)cw * cast(ulong)ch * 4 > GFX_MAX_SURFACE_BYTES)
+    {
+        int fit = cast(int)(GFX_MAX_SURFACE_BYTES / (cast(ulong)cw * 4));
+        ch = (fit < minH) ? minH : fit;
+    }
+    *nw = cw;
+    *nh = ch;
+}
+
+/// Sends the client what the user wants (wantW x wantH), if it is not busy with an earlier request and
+/// if that is not the size it has already (or refused). The request is one at a time: the answer to it is
+/// a surface swap (wmSwapSurface) or a refusal (wmResizeRefused), which both call this again.
+private void wmSendResizeRequest(int idx)
+{
+    WmWindow* w = &wmWindows[idx];
+    if (!w.wantValid || w.reqPending)
+        return;
+    w.wantValid = false;
+    if (w.wantW == w.canvas.width && w.wantH == w.canvas.height)
+        return;
+    if (w.wantW == w.refusedW && w.wantH == w.refusedH)
+        return;
+
+    GfxEvent e;
+    e.type = GFX_EV_RESIZE;
+    e.a = w.wantW;
+    e.b = w.wantH;
+    if (ugfxSend(wmTarget(w), &e) != 0)
+        return;                             // could not be delivered (queue full, program gone): nobody will answer
+    w.reqPending = true;
+    w.reqEdges = w.wantEdges;
+    w.reqRight = w.wantRight;
+    w.reqBottom = w.wantBottom;
+}
+
+/// The user wants window `idx` to be nw x nh (drawable area). `edges` are the ones being dragged, `right` and
+/// `bottom` the screen position of the drawable area's right and bottom edge before the drag: they stay
+/// there if the left or top edge is dragged.
+private void wmWantSize(int idx, int nw, int nh, int edges, int right, int bottom)
+{
+    WmWindow* w = &wmWindows[idx];
+    w.wantValid = true;
+    w.wantW = nw;
+    w.wantH = nh;
+    w.wantEdges = edges;
+    w.wantRight = right;
+    w.wantBottom = bottom;
+    wmSendResizeRequest(idx);               // does nothing while an earlier request is open: the wish is kept
+}
+
+/// The user pressed the mouse on a resize handle of window `idx` (at the current mouse position).
+private void wmBeginResize(int idx)
+{
+    WmWindow* w = &wmWindows[idx];
+    wmResize = idx;
+    wmResizeEdges = wmEdgesAt(w, wmMouseX, wmMouseY);
+    wmResizeMx = wmMouseX;
+    wmResizeMy = wmMouseY;
+    wmResizeW = w.canvas.width;
+    wmResizeH = w.canvas.height;
+    wmResizeRight = w.x + w.canvas.width;
+    wmResizeBottom = w.y + w.canvas.height;
+    w.refusedW = 0;                         // a new drag: what was refused before may work now
+    w.refusedH = 0;
+}
+
+/// The mouse moved while window `idx` is being resized. The size comes from where the drag started, not from
+/// what the window is now, so a slow client does not make the window drift.
+private void wmResizeMove(int idx, int mx, int my)
+{
+    WmWindow* w = &wmWindows[idx];
+    int dx = mx - wmResizeMx;
+    int dy = my - wmResizeMy;
+    int nw = wmResizeW;
+    int nh = wmResizeH;
+    if ((wmResizeEdges & WM_EDGE_R) != 0)
+        nw += dx;
+    else if ((wmResizeEdges & WM_EDGE_L) != 0)
+        nw -= dx;
+    if ((wmResizeEdges & WM_EDGE_B) != 0)
+        nh += dy;
+    else if ((wmResizeEdges & WM_EDGE_T) != 0)
+        nh -= dy;
+    wmClampSize(w, &nw, &nh);
+
+    if ((wmResizeEdges & WM_EDGE_T) != 0)
+    {
+        // the bottom edge stays: the title bar must not end up above the screen (see wmClampPosition)
+        int room = wmResizeBottom - (WM_TITLE_H + WM_BORDER + WM_OUTLINE);
+        if (nh > room && room >= WM_MIN_H)
+            nh = room;
+    }
+    wmWantSize(idx, nw, nh, wmResizeEdges, wmResizeRight, wmResizeBottom);
+}
+
+/**
+ * A program made a surface that replaces one of its own (GFX_EV_SURFACE_NEW with `d` != 0): it is the new
+ * picture of that window. The surface is mapped and kept as `nextSurface`; the window keeps showing the old one
+ * until the new one is committed for the first time (wmSurfaceCommitted), because it starts out black.
+ * False if there is no window with the surface that is replaced: the caller makes a window of it then.
+ *
+ * The surface may be gone already (the program replaced it again right away, and we are only now getting to the
+ * first NEW): it cannot be mapped then, but it is still a link in the chain, and the window stays.
+ */
+bool wmReplace(uint replaces, uint surface)
+{
+    int idx = wmFindChain(replaces);
+    if (idx < 0)
+        return false;
+
+    WmWindow* w = &wmWindows[idx];
+    if (w.nextSurface != 0)
+    {
+        ugfxServerUnmap(w.nextSurface);     // the program changed its mind again before we showed that one
+        w.nextSurface = 0;
+        w.nextCanvas = Canvas.init;
+    }
+    w.tail = surface;
+
+    GfxSurfaceDesc d;
+    d.id = surface;
+    if (ugfxServerMap(&d) != 0)
+        return true;                        // gone already: the next one in the chain takes its place
+
+    w.nextSurface = surface;
+    w.nextCanvas.pixels = d.pixels;
+    w.nextCanvas.width = cast(int)d.width;
+    w.nextCanvas.height = cast(int)d.height;
+    w.nextCanvas.stride = cast(int)(d.stride / 4);
+    return true;
+}
+
+/// Window `idx` shows its new surface from now on: same place (but see below), new size, old surface let go of.
+private void wmSwapSurface(int idx)
+{
+    WmWindow* w = &wmWindows[idx];
+    if (w.nextSurface == 0)
+        return;
+
+    wmDamageFrame(idx);                     // the frame as it was
+    uint old = w.surface;
+    w.surface = w.nextSurface;
+    w.canvas = w.nextCanvas;                // from here on nothing looks at the old pixels
+    w.nextSurface = 0;
+    w.nextCanvas = Canvas.init;
+    w.tail = 0;
+    w.surfaceGone = false;
+
+    // Resized with the mouse: the edges that were not dragged stay where they were, even if the program
+    // made the window another size than it was asked for.
+    if (w.reqPending)
+    {
+        if ((w.reqEdges & WM_EDGE_L) != 0)
+            w.x = w.reqRight - w.canvas.width;
+        if ((w.reqEdges & WM_EDGE_T) != 0)
+            w.y = w.reqBottom - w.canvas.height;
+        w.reqPending = false;               // answered
+    }
+    if (wmDecorated(w))
+    {
+        int nx = w.x;
+        int ny = w.y;
+        wmClampPosition(w, &nx, &ny);
+        w.x = nx;
+        w.y = ny;
+    }
+    wmDamageFrame(idx);                     // the frame as it is now
+
+    ugfxServerUnmap(old);
+    wmSendResizeRequest(idx);               // the user may have dragged on in the meantime
+}
+
+/// A surface was committed (GFX_EV_SURFACE_DAMAGE). True if that was the first picture of a surface that was
+/// waiting to replace a window's one: the window shows it now, and nothing else has to be done for it.
+bool wmSurfaceCommitted(uint surface)
+{
+    int idx = wmFindNext(surface);
+    if (idx < 0)
+        return false;
+    wmSwapSurface(idx);
+    return true;
+}
+
+/// The client did not take a size that it was asked for (GFX_EV_WM_RESIZE_REFUSED): the window stays as it is
+/// and the size is not asked for again during this drag.
+void wmResizeRefused(uint surface, int width, int height)
+{
+    int idx = wmFindAny(surface);
+    if (idx < 0)
+        return;
+    WmWindow* w = &wmWindows[idx];
+    w.reqPending = false;
+    w.refusedW = width;
+    w.refusedH = height;
+    wmSendResizeRequest(idx);               // a newer wish, if there is one
 }
 
 // input
@@ -554,7 +1028,7 @@ void wmRemove(uint surface)
 void wmHandleKey(const(GfxEvent)* ev)
 {
     if (wmFocus >= 0)
-        ugfxSend(wmWindows[wmFocus].surface, ev);
+        ugfxSend(wmTarget(&wmWindows[wmFocus]), ev);
 }
 
 /// The mouse moved or a button changed (GFX_EV_MOUSE, screen coordinates).
@@ -573,6 +1047,18 @@ void wmHandleMouse(const(GfxEvent)* ev)
         if (buttons == 0)
         {
             wmDrag = -1;
+            wmGrab = -1;
+        }
+        return;
+    }
+
+    // A window is being resized: same, the mouse belongs to the window manager
+    if (wmResize >= 0)
+    {
+        wmResizeMove(wmResize, wmMouseX, wmMouseY);
+        if (buttons == 0)
+        {
+            wmResize = -1;
             wmGrab = -1;
         }
         return;
@@ -622,6 +1108,11 @@ void wmHandleMouse(const(GfxEvent)* ev)
                 wmCloseArmed = hit;
                 return;
             }
+            if (part == WM_PART_RESIZE)
+            {
+                wmBeginResize(hit);
+                return;
+            }
         }
     }
 
@@ -640,7 +1131,7 @@ void wmHandleMouse(const(GfxEvent)* ev)
         GfxEvent fwd = *ev;
         fwd.a = wmMouseX - wmWindows[target].x;     // relative to the window's drawable area
         fwd.b = wmMouseY - wmWindows[target].y;
-        ugfxSend(wmWindows[target].surface, &fwd);
+        ugfxSend(wmTarget(&wmWindows[target]), &fwd);
     }
 
     if (buttons == 0)

@@ -33,7 +33,10 @@ module main;
  *   2. draw into it     win.canvas.fillRect(), line(), blit(), setPixel()... or write the
  *                       pixels yourself: win.canvas.pixels[y * win.canvas.stride + x] = 0x00RRGGBB
  *   3. windowCommit()   tells the graphics server that something changed
- *   4. windowPoll()     input and other events: mouse (relative to the window), keys, focus, close
+ *   4. windowPoll()     input and other events: mouse (relative to the window), keys, focus, close, resize
+ *
+ * The window can be resized with the mouse (windowSetResizable): windowPoll() gives the window a new canvas
+ * and passes on GFX_EV_RESIZE, and the program has to make its own picture fit (see resizePaint()).
  *
  * Run it from the shell: `run blackboard &`.
  * It also works before the graphics server is started - the server picks it up when it comes.
@@ -107,6 +110,13 @@ struct Demo
                 focused = event.a != 0;
                 break;
 
+            case GFX_EV_RESIZE:
+                // event.a, event.b: the new size. win.canvas has it already (and is a different canvas now)
+                resizePaint(event.a, event.b);
+                leftDown = false;
+                needRedraw = true;
+                break;
+
             case GFX_EV_CLOSE:
                 running = false;
                 break;
@@ -114,6 +124,26 @@ struct Demo
             default:
                 break;
         }
+    }
+
+    // Makes the painting w x h. What was painted stays where it is; new space is blank paper.
+    // If there is no memory for that, the painting stays as it is (the window shows it in its top left corner).
+    void resizePaint(int w, int h) @nogc nothrow
+    {
+        if (w <= 0 || h <= 0 || (w == paint.width && h == paint.height))
+            return;
+        uint* mem = cast(uint*)umalloc(cast(size_t)w * cast(size_t)h * 4);
+        if (mem is null)
+            return;
+        Canvas next;
+        next.pixels = mem;
+        next.width = w;
+        next.height = h;
+        next.stride = w;
+        next.clear(PAPER);
+        next.blit(&paint, 0, 0);
+        ufree(paint.pixels);
+        paint = next;
     }
 
     void update() @nogc nothrow
@@ -156,6 +186,10 @@ int main(string[] args)
 
     if (!d.win.serverRunning)
         uprintf("Warning: no graphics server yet\n");
+
+    // The user can resize the window, but not into something silly
+    windowSetResizable(&d.win, true);
+    windowSetSizeLimits(&d.win, 160, 120, 0, 0);
 
     while(d.running)
     {

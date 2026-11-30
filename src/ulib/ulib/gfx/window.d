@@ -37,6 +37,11 @@ module ulib.gfx.window;
  *     while (windowPoll(&win, &ev, 16)) ...         // input and friends, up to 16 ms wait
  *     windowClose(&win);
  *
+ * Resizing: windowResize() changes the size of the window (its canvas is replaced: do not keep
+ * canvas.pixels or Canvas copies across it). windowSetResizable() lets the USER do it by dragging
+ * the edges; windowPoll() then resizes the window by itself and passes GFX_EV_RESIZE on, so the
+ * program can redraw. See windowSetResizable().
+ *
  * Without a graphics server (or while the shell has the screen) all of this still works,
  * but nothing is displayed. The memory of the window is freed when the program ends.
  */
@@ -51,6 +56,8 @@ struct Window
     bool serverRunning;     // is a graphics server running? (kept up to date by windowPoll)
     uint flags;             // GFX_WIN_* requested from the window manager (see windowSetHints)
     int posX, posY;         // ... and the position that goes with GFX_WIN_POSITION
+    uint minW, minH;        // size limits for the user resizing the window, 0: none (see windowSetSizeLimits)
+    uint maxW, maxH;
 }
 
 extern(C):
@@ -68,6 +75,30 @@ private void windowSendHints(Window* win) @nogc nothrow
     ugfxSend(win.id, &e);
 }
 
+private void windowSendLimits(Window* win) @nogc nothrow
+{
+    if (win.id == 0)
+        return;
+    GfxEvent e;
+    e.type = GFX_EV_WM_LIMITS;
+    e.a = cast(int)win.minW;
+    e.b = cast(int)win.minH;
+    e.c = cast(int)win.maxW;
+    e.d = cast(int)win.maxH;
+    ugfxSend(win.id, &e);
+}
+
+private void windowSendResizeRefused(Window* win, int w, int h) @nogc nothrow
+{
+    if (win.id == 0)
+        return;
+    GfxEvent e;
+    e.type = GFX_EV_WM_RESIZE_REFUSED;
+    e.a = w;
+    e.b = h;
+    ugfxSend(win.id, &e);
+}
+
 /**
  * Opens a window of width x height pixels (black). False if it could not be created
  * (too big, too many windows, out of memory).
@@ -81,7 +112,7 @@ bool windowCreate(Window* win, uint width, uint height) @nogc nothrow
     d.stride = 0;
     d.pixels = null;
     d.owner = 0;
-    d.reserved = 0;
+    d.replaces = 0;
     if (ugfxSurfaceCreate(&d) != 0)
         return false;
 
@@ -93,6 +124,10 @@ bool windowCreate(Window* win, uint width, uint height) @nogc nothrow
     win.flags = 0;
     win.posX = 0;
     win.posY = 0;
+    win.minW = 0;
+    win.minH = 0;
+    win.maxW = 0;
+    win.maxH = 0;
 
     GfxInfo info;
     win.serverRunning = ugfxInfo(&info) == 0 && (info.flags & GFX_INFO_SERVER) != 0;
@@ -156,6 +191,87 @@ bool windowCreatePopup(Window* win, uint width, uint height, int x, int y) @nogc
     return true;
 }
 
+/**
+ * Lets the user resize the window by dragging its edges and corners (on = true), or not any more.
+ * It is a window hint like the others (see windowSetHints; a window with GFX_WIN_POSITION is put at
+ * its position again by this call).
+ *
+ * The program has to cope with it: when the user resizes the window, windowPoll() makes a new canvas
+ * of the new size (the old picture is kept in its top left corner), and then returns a GFX_EV_RESIZE
+ * event with a, b = the new width and height, which is the moment to lay things out and draw again.
+ * `win.canvas` is the current one; do not keep pixel pointers or copies of it between events.
+ * Windows that are not resizable never see GFX_EV_RESIZE.
+ */
+void windowSetResizable(Window* win, bool on) @nogc nothrow
+{
+    uint flags = on ? (win.flags | GFX_WIN_RESIZABLE) : (win.flags & ~GFX_WIN_RESIZABLE);
+    windowSetHints(win, flags, win.posX, win.posY);
+}
+
+/**
+ * The smallest and the largest size the user can give the window by dragging (the drawable area, in
+ * pixels). 0 = no limit of your own: the window manager still keeps it from becoming tiny or bigger
+ * than the screen. Does not stop the program from calling windowResize() itself.
+ */
+void windowSetSizeLimits(Window* win, uint minW, uint minH, uint maxW, uint maxH) @nogc nothrow
+{
+    win.minW = minW;
+    win.minH = minH;
+    win.maxW = maxW;
+    win.maxH = maxH;
+    windowSendLimits(win);
+}
+
+/**
+ * Changes the size of the window's drawable area to width x height pixels. Returns false (and
+ * changes nothing) if that did not work: too big, out of memory, too many windows, or the kernel is
+ * too old. True if it is that size now.
+ *
+ * What it does: a new surface replaces the old one (see "Resizing" in ulib.gfx.proto), so
+ * `win.canvas` points to new pixels afterwards and `win.id` is a different number. The old picture is
+ * copied to the top left of the new one (the rest is black) and committed, so the window never goes
+ * blank; the program should draw it properly after this and commit again. The window keeps its place
+ * on the screen (its top left drawable pixel).
+ *
+ * Works the same without a graphics server.
+ */
+bool windowResize(Window* win, uint width, uint height) @nogc nothrow
+{
+    if (win.id == 0 || width == 0 || height == 0)
+        return false;
+    if (cast(uint)win.canvas.width == width && cast(uint)win.canvas.height == height)
+        return true;
+
+    GfxInfo info;
+    if (ugfxInfo(&info) != 0 || (info.flags & GFX_INFO_RESIZE) == 0)
+        return false;
+
+    GfxSurfaceDesc d;
+    d.id = 0;
+    d.width = width;
+    d.height = height;
+    d.stride = 0;
+    d.pixels = null;
+    d.owner = 0;
+    d.replaces = win.id;
+    if (ugfxSurfaceCreate(&d) != 0)
+        return false;
+
+    Canvas next;
+    next.pixels = d.pixels;
+    next.width = cast(int)d.width;
+    next.height = cast(int)d.height;
+    next.stride = cast(int)(d.stride / 4);
+    next.blit(&win.canvas, 0, 0);
+
+    uint old = win.id;
+    win.id = d.id;
+    win.canvas = next;
+    windowCommit(win);                  // the server swaps surfaces when this arrives
+    ugfxSurfaceDestroy(old);
+    return true;
+}
+
 /// Tells the server that all of the window changed.
 void windowCommit(Window* win) @nogc nothrow
 {
@@ -174,22 +290,51 @@ void windowCommitRect(Window* win, int x, int y, int w, int h) @nogc nothrow
 }
 
 /**
+ * The window library's part of an event, for programs that get their events from ugfxPoll() themselves
+ * (several windows: call it for the Window the event is about, `ev.surface == win.id`).
+ * windowPoll() calls it for every event. It
+ *   - keeps `win.serverRunning` up to date (GFX_EV_SERVER) and repeats the hints when a server starts,
+ *   - resizes the window when the window manager asks for it (GFX_EV_RESIZE): afterwards `win.canvas`
+ *     has the new size, and ev.a, ev.b are the size the window really has (the program is free to
+ *     take another size than the one asked for, or to refuse: then it is the old one).
+ */
+void windowHandleEvent(Window* win, GfxEvent* ev) @nogc nothrow
+{
+    if (ev.type == GFX_EV_SERVER)
+    {
+        win.serverRunning = ev.a != 0;
+        // A server that starts knows nothing about us yet (hints sent before it were dropped)
+        if (ev.a != 0)
+        {
+            if (win.flags != 0)
+                windowSendHints(win);
+            if (win.minW != 0 || win.minH != 0 || win.maxW != 0 || win.maxH != 0)
+                windowSendLimits(win);
+        }
+    }
+    else if (ev.type == GFX_EV_RESIZE && ev.surface == win.id)
+    {
+        bool took = (ev.a != win.canvas.width || ev.b != win.canvas.height)
+                    && windowResize(win, cast(uint)ev.a, cast(uint)ev.b);
+        if (!took)
+            windowSendResizeRefused(win, ev.a, ev.b);   // so that the server does not wait for an answer
+        ev.a = win.canvas.width;
+        ev.b = win.canvas.height;
+    }
+}
+
+/**
  * The next event for this program (see GFX_EV_*). Waits up to `timeoutMs`: 0 = do not wait,
  * negative = for as long as it takes. False if there was none.
  * Typical events for a window: GFX_EV_KEY, GFX_EV_MOUSE (coordinates relative to the
- * window), GFX_EV_FOCUS, GFX_EV_CLOSE; and GFX_EV_SERVER (a server started or stopped).
+ * window), GFX_EV_FOCUS, GFX_EV_CLOSE; GFX_EV_SERVER (a server started or stopped) and, for a
+ * window that is resizable, GFX_EV_RESIZE (a, b = the new size, `win.canvas` has been replaced already).
  */
 bool windowPoll(Window* win, GfxEvent* ev, long timeoutMs) @nogc nothrow
 {
     if (ugfxPoll(ev, timeoutMs) != 1)
         return false;
-    if (ev.type == GFX_EV_SERVER)
-    {
-        win.serverRunning = ev.a != 0;
-        // A server that starts knows nothing about us yet (hints sent before it were dropped)
-        if (ev.a != 0 && win.flags != 0)
-            windowSendHints(win);
-    }
+    windowHandleEvent(win, ev);
     return true;
 }
 

@@ -61,7 +61,7 @@ enum ulong SYS_GFX_POLL            = SYS_GFX + 10;
 enum uint GFX_EV_NONE           = 0;
 
 // kernel -> server
-enum uint GFX_EV_SURFACE_NEW    = 1;    // surface; a = width, b = height, c = owner task id
+enum uint GFX_EV_SURFACE_NEW    = 1;    // surface; a = width, b = height, c = owner task id, d = id of the surface it replaces (0: none)
 enum uint GFX_EV_SURFACE_DAMAGE = 2;    // surface; a, b, c, d = x, y, w, h that changed (merged)
 enum uint GFX_EV_SURFACE_GONE   = 3;    // surface; the owner is gone. Drop it, then ugfxServerUnmap() it
 enum uint GFX_EV_VISIBLE        = 4;    // a = 1: you own the screen now (repaint ALL), 0: you lost it
@@ -74,6 +74,7 @@ enum uint GFX_EV_SERVER         = 32;   // surface; a = 1: a server is running n
 // server -> client: conventions only, the kernel passes them on untouched
 enum uint GFX_EV_FOCUS          = 33;   // a = 1 gained, 0 lost keyboard focus
 enum uint GFX_EV_CLOSE          = 34;   // the user asked to close the window
+enum uint GFX_EV_RESIZE         = 35;   // a, b = width, height the window manager wants for the drawable area (see below)
 
 // From here on: free for you. Clients may only send these (to the server); the server may send anything.
 enum uint GFX_EV_USER           = 0x1000;
@@ -81,6 +82,8 @@ enum uint GFX_EV_USER           = 0x1000;
 // client -> server: requests to the window manager of gfxd (the kernel passes them on untouched).
 // 0x1000 .. 0x10FF is reserved for these; use GFX_EV_USER + 0x100 or above for your own events.
 enum uint GFX_EV_WM_HINTS       = GFX_EV_USER + 0;  // surface; a = GFX_WIN_* flags, b, c = x, y (only with GFX_WIN_POSITION)
+enum uint GFX_EV_WM_LIMITS      = GFX_EV_USER + 1;  // surface; a, b = smallest width, height the user may resize it to, c, d = largest (0: no limit)
+enum uint GFX_EV_WM_RESIZE_REFUSED = GFX_EV_USER + 2;   // surface; a, b = the size from a GFX_EV_RESIZE that the client did not take
 
 // GfxEvent.a of GFX_EV_WM_HINTS: how the window manager treats the window. The flags are independent.
 enum uint GFX_WIN_BORDERLESS = 1;       // no frame, no title bar, no close button: the window is just its drawable area
@@ -88,13 +91,35 @@ enum uint GFX_WIN_FIXED      = 2;       // the user cannot move it (it still can
 enum uint GFX_WIN_BOTTOM     = 4;       // always below all other windows; clicking it does not raise it above them
 enum uint GFX_WIN_POSITION   = 8;       // b, c are the screen position of the top left corner of the drawable area
 enum uint GFX_WIN_TOP        = 16;      // always above all other windows (popup menus, tooltips). Wins over GFX_WIN_BOTTOM
-enum uint GFX_WIN_ALL        = 31;
+enum uint GFX_WIN_RESIZABLE  = 32;      // the user can drag its edges and corners; the client gets GFX_EV_RESIZE (ignored with GFX_WIN_BORDERLESS)
+enum uint GFX_WIN_ALL        = 63;
 
 // Desktop shell windows (a desktop background, taskbar, widgets) are BORDERLESS | FIXED | BOTTOM | POSITION.
 enum uint GFX_WIN_DESKTOP    = GFX_WIN_BORDERLESS | GFX_WIN_FIXED | GFX_WIN_BOTTOM | GFX_WIN_POSITION;
 
 // A popup menu or a tooltip is BORDERLESS | FIXED | TOP | POSITION.
 enum uint GFX_WIN_POPUP      = GFX_WIN_BORDERLESS | GFX_WIN_FIXED | GFX_WIN_TOP | GFX_WIN_POSITION;
+
+/*
+ * Resizing. A surface has a fixed size, so a window is resized by replacing its surface:
+ *
+ *   1. The client creates a new surface of the new size and says which one it replaces
+ *      (GfxSurfaceDesc.replaces). The server gets GFX_EV_SURFACE_NEW with `d` = the old id.
+ *   2. The client puts its picture into the new surface, commits it and destroys the old one.
+ *   3. The server keeps showing the old surface until the new one is committed for the first time,
+ *      then swaps them: same window, same place, no flicker. The old surface is unmapped.
+ *
+ * Anybody can do step 1 - windowResize() in ulib.gfx.window is a program resizing its own window.
+ * When the USER drags an edge of a GFX_WIN_RESIZABLE window, gfxd asks the client with GFX_EV_RESIZE
+ * (a, b = the size it wants; sent for the surface that is current; at most one request at a time).
+ * The client answers by doing steps 1 to 2 - windowPoll() does that by itself - or with
+ * GFX_EV_WM_RESIZE_REFUSED if it cannot or does not want to. A client may answer with another size
+ * than it was asked for (a terminal rounding to whole characters): the window gets what it made.
+ */
+
+// Limits of the kernel for a surface (gfx_surface_create fails above them)
+enum uint  GFX_MAX_SIDE          = 4096;                        // pixels, width and height
+enum ulong GFX_MAX_SURFACE_BYTES = 32UL * 1024 * 1024;
 
 // GfxEvent.c of GFX_EV_KEY
 enum uint GFX_MOD_SHIFT = 1;
@@ -110,6 +135,7 @@ enum uint GFX_BTN_MIDDLE = 4;
 // GfxInfo.flags
 enum uint GFX_INFO_SERVER  = 1;         // a server is running
 enum uint GFX_INFO_VISIBLE = 2;         // ... and it has the screen
+enum uint GFX_INFO_RESIZE  = 4;         // the kernel supports replacing a surface (GfxSurfaceDesc.replaces); without it no resizing
 
 struct GfxInfo
 {
@@ -132,7 +158,7 @@ struct GfxSurfaceDesc
     uint stride;        // out: bytes per row
     uint* pixels;       // out: first pixel, in the address space of the caller
     uint owner;         // server map: out: task id of the owner
-    uint reserved;
+    uint replaces;      // create: in: id of one of your surfaces that this one takes over from (0: none), see "Resizing". 0 on output
 }
 
 struct GfxEvent

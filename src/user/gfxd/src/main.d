@@ -31,7 +31,9 @@ module main;
  *
  * Everything it does is a reaction to events from ugfxPoll():
  *   GFX_EV_SURFACE_NEW / _DAMAGE / _GONE   programs and their drawable areas   -> wm.d
- *   GFX_EV_WM_HINTS                         a program asks for special treatment of its window -> wm.d
+ *                                           (a NEW with `d` != 0 is a program resizing its window)
+ *   GFX_EV_WM_HINTS / _LIMITS / _RESIZE_REFUSED   a program asks for special treatment of its window,
+ *                                           for limits to its size, or says no to a resize request -> wm.d
  *   GFX_EV_VISIBLE                          the screen was given / taken away
  *   GFX_EV_KEY / GFX_EV_MOUSE               input, only while we have the screen -> wm.d
  * and then, when something changed, a new picture is composed (render.d) and presented.
@@ -53,7 +55,9 @@ void handleEvent(const(GfxEvent)* ev)
     switch (ev.type)
     {
         case GFX_EV_SURFACE_NEW:
-            wmAdd(ev.surface, cast(uint)ev.c);
+            // ev.d: the surface of the same program that this one replaces (it was resized), 0 for a new window
+            if (ev.d == 0 || !wmReplace(cast(uint)ev.d, ev.surface))
+                wmAdd(ev.surface, cast(uint)ev.c);
             break;
 
         case GFX_EV_SURFACE_DAMAGE:
@@ -62,6 +66,8 @@ void handleEvent(const(GfxEvent)* ev)
             int idx = wmFind(ev.surface);
             if (idx >= 0)
                 renderAddDamage(wmWindows[idx].x + ev.a, wmWindows[idx].y + ev.b, ev.c, ev.d);
+            else
+                wmSurfaceCommitted(ev.surface);     // the first picture of a resized window: it is shown now
             break;
         }
 
@@ -72,11 +78,25 @@ void handleEvent(const(GfxEvent)* ev)
         case GFX_EV_WM_HINTS:
             // From a client: ev.a = GFX_WIN_* flags, ev.b, ev.c = position (with GFX_WIN_POSITION)
         {
-            int idx = wmFind(ev.surface);
+            int idx = wmFindAny(ev.surface);
             if (idx >= 0)
                 wmSetHints(idx, cast(uint)ev.a, ev.b, ev.c);
             break;
         }
+
+        case GFX_EV_WM_LIMITS:
+            // From a client: ev.a, ev.b = smallest width, height, ev.c, ev.d = largest (0: none)
+        {
+            int idx = wmFindAny(ev.surface);
+            if (idx >= 0)
+                wmSetLimits(idx, ev.a, ev.b, ev.c, ev.d);
+            break;
+        }
+
+        case GFX_EV_WM_RESIZE_REFUSED:
+            // From a client: ev.a, ev.b = the size that it did not take
+            wmResizeRefused(ev.surface, ev.a, ev.b);
+            break;
 
         case GFX_EV_VISIBLE:
             renderVisible = ev.a != 0;
@@ -114,6 +134,9 @@ int main(string[] args)
         return 1;
     }
     wmInit(cast(int)info.width, cast(int)info.height);
+    wmResizeSupported = (info.flags & GFX_INFO_RESIZE) != 0;
+    if (!wmResizeSupported)
+        uprintf("gfxd: the kernel cannot replace surfaces (it is older than this gfxd): windows will not be resizable\n");
 
     // From here on we own the screen. Programs that are already running are announced
     // as GFX_EV_SURFACE_NEW, the first event is for them.
