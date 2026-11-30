@@ -697,6 +697,36 @@ real rintl(real arg) pure nothrow @nogc
     return _rintImpl(arg);
 }
 
+// TODO
+//float frexpf(float arg, c_int* exp)
+//double frexp(double arg, c_int* exp)
+//real frexpl(real arg, c_int* exp)
+
+// TODO
+//float ldexpf(float arg, int exp)
+//double ldexp(double arg, int exp)
+//real ldexpl(real arg, int exp)
+
+/*
+ * Decomposes given floating-point value arg into integral and fractional parts,
+ * each having the same type and sign as arg. The integral part is stored
+ * in the object pointed to by iptr.
+ */
+float modff(float arg, float* iptr) pure nothrow @nogc
+{
+    return _modfImpl(arg, iptr);
+}
+
+double modf(double arg, double* iptr) pure nothrow @nogc
+{
+    return _modfImpl(arg, iptr);
+}
+
+real modfl(real arg, real* iptr) pure nothrow @nogc
+{
+    return _modfImpl(arg, iptr);
+}
+
 /*
  * Composes a floating-point value with the magnitude of x and the sign of y.
  */

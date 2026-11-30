@@ -100,6 +100,18 @@ c_longlong llroundf(float arg)
 c_longlong llround(float arg)
 c_longlong llroundl(real arg)
 
+float nearbyintf(float arg)
+double nearbyint(double arg)
+real nearbyintl(real arg)
+
+float rintf(float arg)
+double rint(double arg)
+real rintl(real arg)
+
+float modff(float arg, float* iptr)
+double modf(double arg, double* iptr)
+real modfl(real arg, real* iptr)
+
 float copysignf(float x, float y)
 double copysign(double x, double y)
 real copysignl(real x, real y)

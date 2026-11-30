@@ -51,6 +51,7 @@ public
     import ulib.math.impl_floor;
     import ulib.math.impl_round;
     import ulib.math.impl_rint;
+    import ulib.math.impl_modf;
 }
 
 alias signbit = _signbitImpl;
@@ -86,3 +87,4 @@ alias trunc = _truncImpl;
 alias round = _roundImpl;
 alias nearbyint = _rintImpl;
 alias rint = _rintImpl;
+alias modf = _modfImpl;
