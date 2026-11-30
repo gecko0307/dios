@@ -46,6 +46,7 @@ public
     import ulib.math.impl_fdim;
     import ulib.math.impl_sqrt;
     import ulib.math.impl_cbrt;
+    import ulib.math.impl_hypot;
     import ulib.math.impl_trig;
     import ulib.math.impl_trunc;
     import ulib.math.impl_ceil;
@@ -74,6 +75,7 @@ alias fmin = _fminImpl;
 alias fdim = _fdimImpl;
 alias sqrt = _sqrtImpl;
 alias cbrt = _cbrtImpl;
+alias hypot = _hypotImpl;
 alias sin = _sinImpl;
 alias cos = _cosImpl;
 alias tan = _tanImpl;

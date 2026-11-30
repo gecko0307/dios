@@ -52,6 +52,9 @@ double sqrt(double arg)
 float cbrtf(float arg)
 double cbrt(double arg)
 
+float hypotf(float x, float y)
+double hypot(double x, double y)
+
 float sinf(float arg)
 double sin(double arg)
 real sinl(real arg)

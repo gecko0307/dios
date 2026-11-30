@@ -335,10 +335,21 @@ double cbrt(double arg) pure nothrow @nogc
 // TODO
 //real cbrtl(real arg) pure nothrow @nogc
 
+/*
+ * Computes square root of the sum of the squares of x and y.
+ */
+float hypotf(float x, float y) pure nothrow @nogc
+{
+    return _hypotImpl(x, y);
+}
+
+double hypot(double x, double y) pure nothrow @nogc
+{
+    return _hypotImpl(x, y);
+}
+
 // TODO
-//float hypotf(float x, float y)
-//double hypot(double x, double y)
-//real hypotl(real x, real y)
+//real hypotl(real x, real y) pure nothrow @nogc
 
 // TODO
 //float powf(float base, float exponent)
