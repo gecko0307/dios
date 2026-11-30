@@ -491,6 +491,56 @@ double atan2(double y, double x) pure nothrow @nogc
 // TODO
 //real atan2l(real y, real x) pure nothrow @nogc
 
+// TODO
+//float sinhf(float arg)
+//double sinh(double arg)
+//real sinhl(real arg)
+
+// TODO
+//float coshf(float arg)
+//double cosh(double arg)
+//real coshl(real arg)
+
+// TODO
+//float tanhf(float arg)
+//double tanh(double arg)
+//real tanhl(real arg)
+
+// TODO
+//float asinhf(float arg)
+//double asinh(double arg)
+//real asinhl(real arg)
+
+// TODO
+//float acoshf(float arg)
+//double acosh(double arg)
+//real acoshl(real arg)
+
+// TODO
+//float atanhf(float arg)
+//double atanh(double arg)
+//real atanhl(real arg)
+
+// TODO
+//float erff(float arg)
+//double erf(double arg)
+//real erfl(real arg)
+
+// TODO
+//float erfcf(float arg)
+//double erfc(double arg)
+//real erfcl(real arg)
+
+// TODO
+//float lgammaf(float arg)
+//double lgamma(double arg)
+//real lgammal(real arg)
+
+// TODO
+//float tgammaf(float arg)
+//double tgamma(double arg)
+//real tgammal(real arg)
+
 /*
  * Composes a floating-point value with the magnitude of x and the sign of y.
  */
