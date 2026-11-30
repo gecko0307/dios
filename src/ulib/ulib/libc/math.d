@@ -582,6 +582,27 @@ real floorl(real arg) pure nothrow @nogc
 }
 
 /*
+ * Computes the nearest integer not greater in magnitude than arg.
+ */
+// since C99
+float truncf(float arg) pure nothrow @nogc
+{
+    return _truncImpl(arg);
+}
+
+// since C99
+double trunc(double arg) pure nothrow @nogc
+{
+    return _truncImpl(arg);
+}
+
+// since C99
+real truncl(real arg) pure nothrow @nogc
+{
+    return _truncImpl(arg);
+}
+
+/*
  * Composes a floating-point value with the magnitude of x and the sign of y.
  */
 // since C99

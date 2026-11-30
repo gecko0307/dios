@@ -84,6 +84,10 @@ float floorf(float arg)
 double floor(double arg)
 real floorl(real arg)
 
+float truncf(float arg)
+double trunc(double arg)
+real truncl(real arg)
+
 float copysignf(float x, float y)
 double copysign(double x, double y)
 real copysignl(real x, real y)
