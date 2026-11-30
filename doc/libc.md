@@ -76,6 +76,14 @@ double atan(double arg)
 float atan2f(float y, float x)
 double atan2(double y, double x)
 
+float ceilf(float arg)
+double ceil(double arg)
+real ceill(real arg)
+
+float floorf(float arg)
+double floor(double arg)
+real floorl(real arg)
+
 float copysignf(float x, float y)
 double copysign(double x, double y)
 real copysignl(real x, real y)

@@ -542,6 +542,46 @@ double atan2(double y, double x) pure nothrow @nogc
 //real tgammal(real arg)
 
 /*
+ * Computes the smallest integer value not less than arg.
+ */
+// since C99
+float ceilf(float arg) pure nothrow @nogc
+{
+    return _ceilImpl(arg);
+}
+
+double ceil(double arg) pure nothrow @nogc
+{
+    return _ceilImpl(arg);
+}
+
+// since C99
+real ceill(real arg) pure nothrow @nogc
+{
+    return _ceilImpl(arg);
+}
+
+/*
+ * Computes the largest integer value not greater than arg.
+ */
+// since C99
+float floorf(float arg) pure nothrow @nogc
+{
+    return _floorImpl(arg);
+}
+
+double floor(double arg) pure nothrow @nogc
+{
+    return _floorImpl(arg);
+}
+
+// since C99
+real floorl(real arg) pure nothrow @nogc
+{
+    return _floorImpl(arg);
+}
+
+/*
  * Composes a floating-point value with the magnitude of x and the sign of y.
  */
 // since C99
@@ -560,26 +600,6 @@ double copysign(double x, double y) pure nothrow @nogc
 real copysignl(real x, real y) pure nothrow @nogc
 {
     return _copysignImpl(x, y);
-}
-
-/*
- * Computes the smallest integer value not less than arg.
- */
-// since C99
-float ceilf(float arg) pure nothrow @nogc
-{
-    return _ceilImpl(arg);
-}
-
-double ceil(double arg) pure nothrow @nogc
-{
-    return _ceilImpl(arg);
-}
-
-// since C99
-real ceill(real arg) pure nothrow @nogc
-{
-    return _ceilImpl(arg);
 }
 
 alias signbit = ulib.math.base.signbit;
