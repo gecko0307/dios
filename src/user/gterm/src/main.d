@@ -304,6 +304,11 @@ void render() @nogc nothrow
     windowCommit(&win);
 }
 
+void resize(uint w, uint h) @nogc nothrow
+{
+    // TODO
+}
+
 // Channel
 
 /// Moves what the programs wrote into the grid. True when the channel is empty afterwards.
@@ -523,6 +528,8 @@ void handleEvent(const(GfxEvent)* ev) @nogc nothrow
         handleKey(ev);
     else if (ev.type == GFX_EV_CLOSE)
         running = false;
+    else if (ev.type == GFX_EV_RESIZE)
+        resize(ev.a, ev.b);
 }
 
 /// Once a frame: bring in the output; when the program has ended and everything it wrote is shown, new prompt.
