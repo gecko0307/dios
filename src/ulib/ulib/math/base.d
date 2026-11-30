@@ -53,41 +53,58 @@ int isInfinity(T)(T x) pure nothrow @nogc
     return !isNaN(x) && isNaN(x - x);
 }
 
-private template SignLayout(T)
+private
 {
-    static if (T.mant_dig == 24) // IEEE binary32
+    template SignLayout(T)
     {
-        alias Word = uint;
-        enum size_t index = 0;
-        enum Word mask = 0x8000_0000;
+        static if (T.mant_dig == 24) // IEEE binary32
+        {
+            alias Word = uint;
+            enum size_t index = 0;
+            enum Word mask = 0x8000_0000;
+        }
+        else static if (T.mant_dig == 53) // IEEE binary64
+        {
+            alias Word = ulong;
+            enum size_t index = 0;
+            enum Word mask = 0x8000_0000_0000_0000;
+        }
+        else static if (T.mant_dig == 64) // x87 80-bit extended (always little-endian)
+        {
+            alias Word = ushort; // sign lives in the top bit of bytes 8..9
+            enum size_t index = 4;
+            enum Word mask = 0x8000;
+        }
+        else static if (T.mant_dig == 113) // IEEE binary128
+        {
+            alias Word = ushort;
+            version (LittleEndian) enum size_t index = 7;
+            else                   enum size_t index = 0;
+            enum Word mask = 0x8000;
+        }
+        else
+            static assert(0, "copysign: unsupported floating-point format " ~ T.stringof);
     }
-    else static if (T.mant_dig == 53) // IEEE binary64
-    {
-        alias Word = ulong;
-        enum size_t index = 0;
-        enum Word mask = 0x8000_0000_0000_0000;
-    }
-    else static if (T.mant_dig == 64) // x87 80-bit extended (always little-endian)
-    {
-        alias Word = ushort; // sign lives in the top bit of bytes 8..9
-        enum size_t index = 4;
-        enum Word mask = 0x8000;
-    }
-    else static if (T.mant_dig == 113) // IEEE binary128
-    {
-        alias Word = ushort;
-        version (LittleEndian) enum size_t index = 7;
-        else                   enum size_t index = 0;
-        enum Word mask = 0x8000;
-    }
-    else
-        static assert(0, "copysign: unsupported floating-point format " ~ T.stringof);
-}
 
-private union Bits(T)
-{
-    T value;
-    SignLayout!T.Word[T.sizeof / SignLayout!T.Word.sizeof] word;
+    union Bits(T)
+    {
+        T value;
+        SignLayout!T.Word[T.sizeof / SignLayout!T.Word.sizeof] word;
+    }
+
+    SignLayout!T.Word getBits(T)(T x) pure nothrow @nogc
+    {
+        Bits!T b;
+        b.value = x;
+        return b.word[SignLayout!T.index];
+    }
+
+    T fromBits(T)(SignLayout!T.Word bits) pure nothrow @nogc
+    {
+        Bits!T b;
+        b.word[SignLayout!T.index] = bits;
+        return b.value;
+    }
 }
 
 pragma(inline, true)
@@ -123,21 +140,34 @@ T copysign(T, R)(T mag, R sgn) pure nothrow @nogc
 }
 
 pragma(inline, true)
-T abs(T)(T v) pure nothrow @nogc
+T _absImpl(T)(T x) pure nothrow @nogc
 {
-    return (v > 0.0)? v : -v;
+    return (x > 0.0) ? x : -x;
+}
+
+pragma(inline, true)
+T abs(T)(T n) pure nothrow @nogc
+{
+    return _absImpl(x);
+}
+
+pragma(inline, true)
+T _fabsImpl(T)(T x) pure nothrow @nogc
+{
+    if (__ctfe)
+        return signbit(x) ? -x : x;
+
+    alias L = SignLayout!(typeof(x));
+    Bits!(typeof(x)) b;
+    b.value = x;
+    b.word[L.index] &= cast(L.Word) ~L.mask;
+    return b.value;
 }
 
 T fabs(T)(T x) pure nothrow @nogc
     if (isFloatingPoint!T)
 {
-    if (__ctfe)
-        return signbit(x) ? -x : x;
-    alias L = SignLayout!T;
-    Bits!T b;
-    b.value = x;
-    b.word[L.index] &= cast(L.Word) ~L.mask;
-    return b.value;
+    return _fabsImpl(x);
 }
 
 T fmax(T)(T x, T y) pure nothrow @nogc
@@ -156,6 +186,128 @@ T fmin(T)(T x, T y) pure nothrow @nogc
     if (y != y) return x;
     if (x == y) return signbit(x) ? x : y;
     return x < y ? x : y;
+}
+
+pragma(inline, true)
+T _fmodImpl(T)(T x, T y) pure nothrow @nogc
+{
+    static assert(T.mant_dig == 24 || T.mant_dig == 53,
+        "fmod: unsupported floating-point format " ~ T.stringof);
+
+    alias U = SignLayout!T.Word;
+
+    enum int fracBits = T.mant_dig - 1;
+    enum int bias = T.max_exp - 1;
+    enum int minExp = 1 - bias;
+    enum int wordBits = U.sizeof * 8;
+
+    enum U SIGN_MASK = cast(U)1 << (wordBits - 1);
+    enum U EXP_MASK  = ((cast(U)1 << (wordBits - fracBits - 1)) - 1) << fracBits;
+    enum U FRAC_MASK = (cast(U)1 << fracBits) - 1;
+    enum U HIDDEN    = cast(U)1 << fracBits;
+    enum U QNAN      = EXP_MASK | (HIDDEN >> 1);
+
+    U ix = getBits(x);
+    U iy = getBits(y);
+
+    U sign = ix & SIGN_MASK;
+
+    ix &= ~SIGN_MASK;
+    iy &= ~SIGN_MASK;
+
+    // NaN, infinity dividend or zero divisor.
+    if (ix >= EXP_MASK || iy == 0 || iy > EXP_MASK)
+        return fromBits!T(QNAN);
+
+    // Infinite divisor.
+    if (iy == EXP_MASK)
+        return x;
+
+    // Zero dividend or |x| < |y|.
+    if (ix < iy)
+        return x;
+
+    // Equal magnitudes: return signed zero.
+    if (ix == iy)
+        return fromBits!T(sign);
+
+    int ex;
+    int ey;
+
+    // Normalize x.
+    if (ix < HIDDEN)
+    {
+        ex = minExp;
+        while ((ix & HIDDEN) == 0)
+        {
+            ix <<= 1;
+            ex--;
+        }
+    }
+    else
+    {
+        ex = cast(int)(ix >> fracBits) - bias;
+    }
+
+    ix = (ix & FRAC_MASK) | HIDDEN;
+
+    // Normalize y.
+    if (iy < HIDDEN)
+    {
+        ey = minExp;
+        while ((iy & HIDDEN) == 0)
+        {
+            iy <<= 1;
+            ey--;
+        }
+    }
+    else
+    {
+        ey = cast(int)(iy >> fracBits) - bias;
+    }
+
+    iy = (iy & FRAC_MASK) | HIDDEN;
+
+    // Binary long division.
+    for (; ex > ey; ex--)
+    {
+        if (ix >= iy)
+        {
+            ix -= iy;
+            if (ix == 0)
+                return fromBits!T(sign);
+        }
+        ix <<= 1;
+    }
+
+    if (ix >= iy)
+    {
+        ix -= iy;
+        if (ix == 0)
+            return fromBits!T(sign);
+    }
+
+    // Normalize remainder.
+    while ((ix & HIDDEN) == 0)
+    {
+        ix <<= 1;
+        ex--;
+    }
+
+    // Reconstruct IEEE 754 representation.
+    if (ex > minExp)
+    {
+        ix = (ix & FRAC_MASK) |
+             (cast(U)(ex + bias) << fracBits);
+    }
+    else
+    {
+        ix >>= cast(uint)(minExp - ex);
+    }
+
+    ix |= sign;
+
+    return fromBits!T(ix);
 }
 
 // Current rounding mode (round-half-even by default).
