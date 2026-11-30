@@ -44,6 +44,7 @@ public
     import ulib.math.impl_fmaxmin;
     import ulib.math.impl_fdim;
     import ulib.math.impl_sqrt;
+    import ulib.math.impl_cbrt;
 }
 
 alias signbit = _signbitImpl;
@@ -64,23 +65,7 @@ alias fmax = _fmaxImpl;
 alias fmin = _fminImpl;
 alias fdim = _fdimImpl;
 alias sqrt = _sqrtImpl;
-
-T cbrt(T)(T x) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    enum OneOverThree = 1.0 / 3.0;
-    if (x < 0) return -cbrt(-x);
-    if (isNaN(x) || isInfinity(x)) return x;
-    if (x == 0) return 0;
-    T a = sqrt(x);
-    T b = T.infinity;
-    while (a < b)
-    {
-        b = a;
-        a = (2.0 * a + (x / (b * b))) * OneOverThree;
-    }
-    return a;
-}
+alias cbrt = _cbrtImpl;
 
 // Current rounding mode (round-half-even by default).
 T rint(T)(T x) pure nothrow @nogc

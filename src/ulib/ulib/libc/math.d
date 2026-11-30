@@ -332,7 +332,25 @@ double sqrt(double arg) pure nothrow @nogc
 }
 
 // TODO
-// real sqrtl(real arg) pure nothrow @nogc
+//real sqrtl(real arg) pure nothrow @nogc
+
+/*
+ * Computes the cube root of arg.
+ */
+// since C99
+float cbrtf(float arg) pure nothrow @nogc
+{
+    return _cbrtImpl(arg);
+}
+
+// since C99
+double cbrt(double arg) pure nothrow @nogc
+{
+    return _cbrtImpl(arg);
+}
+
+// TODO
+//real cbrtl(real arg) pure nothrow @nogc
 
 /*
  * Composes a floating-point value with the magnitude of x and the sign of y.

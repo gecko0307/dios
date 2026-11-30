@@ -49,6 +49,9 @@ real fdiml(real x, real y)
 float sqrtf(float arg)
 double sqrt(double arg)
 
+float cbrtf(float arg)
+double cbrt(double arg)
+
 float copysignf(float x, float y)
 double copysign(double x, double y)
 real copysignl(real x, real y)
