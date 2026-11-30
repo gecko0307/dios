@@ -352,6 +352,42 @@ T remquo(T)(T x, T y, int* quo) pure nothrow @nogc
     return _remquoImpl(x, y, quo);
 }
 
+private struct UInt128
+{
+    ulong hi;
+    ulong lo;
+}
+
+private pragma(inline, true)
+UInt128 _fmaMul64(ulong x, ulong y) pure nothrow @nogc
+{
+    enum ulong MASK32 = 0xFFFFFFFFUL;
+
+    ulong x0 = x & MASK32;
+    ulong x1 = x >> 32;
+
+    ulong y0 = y & MASK32;
+    ulong y1 = y >> 32;
+
+    ulong p00 = x0 * y0;
+    ulong p01 = x0 * y1;
+    ulong p10 = x1 * y0;
+    ulong p11 = x1 * y1;
+
+    ulong middle =
+        (p00 >> 32) +
+        (p01 & MASK32) +
+        (p10 & MASK32);
+
+    UInt128 result;
+
+    result.lo = (p00 & MASK32) | (middle << 32);
+    result.hi = p11 + (p01 >> 32) + (p10 >> 32) +
+                (middle >> 32);
+
+    return result;
+}
+
 // Current rounding mode (round-half-even by default).
 T rint(T)(T x) pure nothrow @nogc
     if (isFloatingPoint!T)
