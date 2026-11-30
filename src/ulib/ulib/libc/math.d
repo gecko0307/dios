@@ -135,6 +135,7 @@ imaxdiv_t imaxdiv(intmax_t x, intmax_t y) pure nothrow @nogc
 /*
  * Computes the floating-point remainder of the division operation x / y.
  */
+// since C99
 float fmodf(float x, float y) pure nothrow @nogc
 {
     return _fmodImpl(x, y);
@@ -147,6 +148,44 @@ double fmod(double x, double y) pure nothrow @nogc
 
 // TODO
 //real fmodl(real x, real y);
+
+/*
+ *  Computes the IEEE remainder of the floating-point division operation x / y.
+ */
+// since C99
+float remainderf(float x, float y) pure nothrow @nogc
+{
+    return _remainderImpl(x, y);
+}
+
+// since C99
+double remainder(double x, double y) pure nothrow @nogc
+{
+    return _remainderImpl(x, y);
+}
+
+// TODO
+//real remainderl(real x, real y);
+
+/*
+ * Computes the floating-point remainder of the division operation x/y as the `remainder` function does.
+ * Additionally, the sign and at least the three of the last bits of x/y will be stored in quo,
+ * sufficient to determine the octant of the result within a period.
+ */
+// since C99
+float remquof(float x, float y, int* quo) pure nothrow @nogc
+{
+    return _remquoImpl(x, y, quo);
+}
+
+// since C99
+double remquo(double x, double y, int* quo) pure nothrow @nogc
+{
+    return _remquoImpl(x, y, quo);
+}
+
+// TODO
+//real remquol(real x, real y, int *quo) pure nothrow @nogc
 
 /*
  * Composes a floating-point value with the magnitude of x and the sign of y.

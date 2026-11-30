@@ -160,6 +160,7 @@ T abs(T)(T n) pure nothrow @nogc
 
 pragma(inline, true)
 T _fabsImpl(T)(T x) pure nothrow @nogc
+    if (isFloatingPoint!T)
 {
     if (__ctfe)
         return signbit(x) ? -x : x;
@@ -196,7 +197,9 @@ T fmin(T)(T x, T y) pure nothrow @nogc
 }
 
 pragma(inline, true)
-T _fmodImpl(T)(T x, T y) pure nothrow @nogc
+T _fmodImpl(T)(T x, T y, int* quotient = null)
+    pure nothrow @nogc
+    if (isFloatingPoint!T)
 {
     static assert(T.mant_dig == 24 || T.mant_dig == 53,
         "fmod: unsupported floating-point format " ~ T.stringof);
@@ -209,15 +212,20 @@ T _fmodImpl(T)(T x, T y) pure nothrow @nogc
     enum int wordBits = U.sizeof * 8;
 
     enum U SIGN_MASK = cast(U)1 << (wordBits - 1);
-    enum U EXP_MASK  = ((cast(U)1 << (wordBits - fracBits - 1)) - 1) << fracBits;
+    enum U EXP_MASK =
+        ((cast(U)1 << (wordBits - fracBits - 1)) - 1) << fracBits;
     enum U FRAC_MASK = (cast(U)1 << fracBits) - 1;
-    enum U HIDDEN    = cast(U)1 << fracBits;
-    enum U QNAN      = EXP_MASK | (HIDDEN >> 1);
+    enum U HIDDEN = cast(U)1 << fracBits;
+    enum U QNAN = EXP_MASK | (HIDDEN >> 1);
 
     U ix = getBits(x);
     U iy = getBits(y);
 
-    U sign = ix & SIGN_MASK;
+    U signX = ix & SIGN_MASK;
+    U signY = iy & SIGN_MASK;
+
+    if (quotient !is null)
+        *quotient = 0;
 
     ix &= ~SIGN_MASK;
     iy &= ~SIGN_MASK;
@@ -234,17 +242,25 @@ T _fmodImpl(T)(T x, T y) pure nothrow @nogc
     if (ix < iy)
         return x;
 
-    // Equal magnitudes: return signed zero.
+    bool negativeQuotient = signX != signY;
+
+    // Equal magnitudes.
     if (ix == iy)
-        return fromBits!T(sign);
+    {
+        if (quotient !is null)
+            *quotient = negativeQuotient ? -1 : 1;
+
+        return fromBits!T(signX);
+    }
 
     int ex;
     int ey;
 
-    // Normalize x.
+    // Normalize dividend.
     if (ix < HIDDEN)
     {
         ex = minExp;
+
         while ((ix & HIDDEN) == 0)
         {
             ix <<= 1;
@@ -258,10 +274,11 @@ T _fmodImpl(T)(T x, T y) pure nothrow @nogc
 
     ix = (ix & FRAC_MASK) | HIDDEN;
 
-    // Normalize y.
+    // Normalize divisor.
     if (iy < HIDDEN)
     {
         ey = minExp;
+
         while ((iy & HIDDEN) == 0)
         {
             iy <<= 1;
@@ -276,23 +293,36 @@ T _fmodImpl(T)(T x, T y) pure nothrow @nogc
     iy = (iy & FRAC_MASK) | HIDDEN;
 
     // Binary long division.
-    for (; ex > ey; ex--)
+    // Only the lowest three quotient bits are accumulated.
+    int q = 0;
+
+    while (ex > ey)
     {
-        if (ix >= iy)
-        {
+        bool bit = ix >= iy;
+
+        if (bit)
             ix -= iy;
-            if (ix == 0)
-                return fromBits!T(sign);
-        }
+
+        q = ((q << 1) | cast(int)bit) & 7;
+
         ix <<= 1;
+        ex--;
     }
 
-    if (ix >= iy)
-    {
+    // Final quotient bit.
+    bool bit = ix >= iy;
+
+    if (bit)
         ix -= iy;
-        if (ix == 0)
-            return fromBits!T(sign);
-    }
+
+    q = ((q << 1) | cast(int)bit) & 7;
+
+    if (quotient !is null)
+        *quotient = negativeQuotient ? -q : q;
+
+    // Exact division.
+    if (ix == 0)
+        return fromBits!T(signX);
 
     // Normalize remainder.
     while ((ix & HIDDEN) == 0)
@@ -312,9 +342,83 @@ T _fmodImpl(T)(T x, T y) pure nothrow @nogc
         ix >>= cast(uint)(minExp - ex);
     }
 
-    ix |= sign;
+    ix |= signX;
 
     return fromBits!T(ix);
+}
+
+T fmod(T)(T x, T y) pure nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    return _fmodImpl(x, y);
+}
+
+pragma(inline, true)
+T _remainderImpl(T)(T x, T y) pure nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    return _remquoImpl!T(x, y, null);
+}
+
+T remainder(T)(T x, T y) pure nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    return _remainderImpl(x, y);
+}
+
+pragma(inline, true)
+T _remquoImpl(T)(T x, T y, int* quo) pure nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    int q;
+    T r = _fmodImpl(x, y, &q);
+
+    if (quo !is null)
+        *quo = q;
+
+    // NaN, infinity, zero remainder.
+    alias U = SignLayout!T.Word;
+
+    enum int wordBits = U.sizeof * 8;
+    enum U SIGN_MASK = cast(U)1 << (wordBits - 1);
+
+    U ir = getBits(r);
+    U iy = getBits(y) & ~SIGN_MASK;
+
+    if ((ir & ~SIGN_MASK) == 0 ||
+        (ir & ~SIGN_MASK) >=
+            (((cast(U)1 << (wordBits - T.mant_dig)) - 1)
+                << (T.mant_dig - 1)))
+        return r;
+
+    T ar = fromBits!T(ir & ~SIGN_MASK);
+    T ay = fromBits!T(iy);
+
+    T twice = ar + ar;
+
+    bool quotientOdd = (q & 1) != 0;
+
+    if (twice > ay || (twice == ay && quotientOdd))
+    {
+        bool negative =
+            ((getBits(x) ^ getBits(y)) & SIGN_MASK) != 0;
+
+        if (quo !is null)
+            *quo += negative ? -1 : 1;
+
+        if (ir & SIGN_MASK)
+            return r + ay;
+
+        return r - ay;
+    }
+
+    return r;
+}
+
+T remquo(T)(T x, T y, int* quo) pure nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    return _remquoImpl(x, y, quo);
 }
 
 // Current rounding mode (round-half-even by default).
@@ -323,8 +427,8 @@ T rint(T)(T x) pure nothrow @nogc
 {
     enum T M = 1 / T.epsilon;
     if (!(fabs(x) < M)) return x;
-    T r = (x >= 0) ? (x + M) - M : (x - M) + M;   // signed, so directed modes work
-    return copysign(r, x);            // keeps -0.0
+    T r = (x >= 0) ? (x + M) - M : (x - M) + M; // signed, so directed modes work
+    return copysign(r, x); // keeps -0.0
 }
 
 T sqrt(T)(T x) pure nothrow @nogc

@@ -47,10 +47,8 @@ private void check(bool condition, const(char)* name)
     }
 }
 
-// libc math tests
-void main(string[] args)
+void test_fabs()
 {
-    // fabs
     check(libc.fabs(3.0) == 3.0, "fabs positive");
     check(libc.fabs(-3.0) == 3.0, "fabs negative");
     check(libc.fabs(0.0) == 0.0 && !libc.signbit(fabs(0.0)), "fabs +zero");
@@ -60,14 +58,18 @@ void main(string[] args)
     check(libc.fabsl(3.0L) == 3.0L, "fabsl positive");
     check(libc.fabsl(-3.0L) == 3.0L, "fabsl negative");
     check(!libc.signbit(libc.fabsl(-0.0L)), "fabsl -zero");
-    
-    // signbit
+}
+
+void test_signbit()
+{
     check(!libc.signbit(1.0), "signbit positive");
     check(libc.signbit(-1.0), "signbit negative");
     check(!libc.signbit(0.0), "signbit +zero");
     check(libc.signbit(-0.0), "signbit -zero");
-    
-    // copysign
+}
+
+void test_copysign()
+{
     check(libc.copysign(3.0, -1.0) == -3.0, "copysign negative sign");
     check(libc.copysign(-3.0, 1.0) == 3.0, "copysign positive sign");
     check(libc.signbit(libc.copysign(3.0, -0.0)), "copysign from -zero");
@@ -77,8 +79,10 @@ void main(string[] args)
     check(libc.copysign(-3.0L, 1.0L) == 3.0L, "copysign long double positive");
     check(libc.copysign(3.0L, -1.0) == -3.0L, "copysign long double / double");
     check(libc.copysign(3.0, -1.0f) == -3.0, "copysign double / float");
-    
-    // div
+}
+
+void test_div()
+{
     auto d1 = libc.div(10, 3);
     check(d1.quot == 3 && d1.rem == 1, "div positive");
     auto d2 = libc.div(-10, 3);
@@ -93,8 +97,10 @@ void main(string[] args)
     check(d6.quot == 0 && d6.rem == 0, "div zero numerator");
     auto d7 = libc.div(1, 2);
     check(d7.quot == 0 && d7.rem == 1, "div quotient zero");
-    
-    // fmod
+}
+
+void test_fmod()
+{
     check(libc.fmod(5.5f, 2.0f) == 1.5f, "fmodf positive");
     check(libc.fmod(-5.5f, 2.0f) == -1.5f, "fmodf negative numerator");
     check(libc.fmod(5.5f, -2.0f) == 1.5f, "fmodf negative denominator");
@@ -109,6 +115,108 @@ void main(string[] args)
     check(libc.fmod(6.0, 3.0) == 0.0, "fmod exact");
     check(libc.fmod(1.0, 2.0) == 1.0, "fmod abs(x) < abs(y)");
     check(libc.fmod(-0.0, 2.0) == 0.0 && libc.signbit(libc.fmod(-0.0, 2.0)), "fmod negative zero");
+}
 
+void test_remainder()
+{
+    check(libc.remainderf(5.0f, 2.0f) == 1.0f, "remainderf: 5 / 2");
+    check(libc.remainderf(7.0f, 2.0f) == -1.0f, "remainderf: 7 / 2 (tie to even)");
+    check(libc.remainderf(9.0f, 2.0f) == 1.0f, "remainderf: 9 / 2 (tie to even)");
+    check(libc.remainderf(11.0f, 2.0f) == -1.0f, "remainderf: 11 / 2");
+    check(libc.remainderf(-7.0f, 2.0f) == 1.0f, "remainderf: -7 / 2");
+    check(libc.remainderf(5.5f, 2.0f) == -0.5f, "remainderf: 5.5 / 2");
+    check(libc.remainderf(6.5f, 2.0f) == 0.5f, "remainderf: 6.5 / 2");
+    check(libc.remainder(-7.0, 2.0) == 1.0, "remainder: -7 / 2");
+    check(libc.remainder(5.5, 2.0) == -0.5, "remainder: 5.5 / 2");
+}
+
+void test_remquo()
+{
+    int q;
+    float rf;
+    // Basic positive values.
+    q = 0;
+    rf = libc.remquo(7.0f, 2.0f, &q);
+    check(rf == -1.0f && q == 4, "remquo: 7 / 2");
+
+    q = 0;
+    rf = libc.remquo(9.0f, 2.0f, &q);
+    check(rf == 1.0f && q == 4, "remquo: 9 / 2");
+
+    q = 0;
+    rf = libc.remquo(11.0f, 2.0f, &q);
+    check(rf == -1.0f && q == 6, "remquo: 11 / 2");
+
+    // Negative dividend.
+    q = 0;
+    rf = libc.remquo(-7.0f, 2.0f, &q);
+    check(rf == 1.0f && q == -4, "remquo: -7 / 2");
+
+    // Negative divisor.
+    q = 0;
+    rf = libc.remquo(7.0f, -2.0f, &q);
+    check(rf == -1.0f && q == -4, "remquo: 7 / -2");
+
+    // Both operands negative.
+    q = 0;
+    rf = libc.remquo(-7.0f, -2.0f, &q);
+    check(rf == 1.0f && q == 4, "remquo: -7 / -2");
+
+    // Ties-to-even.
+    q = 0;
+    rf = libc.remquo(5.0f, 2.0f, &q);
+    check(rf == 1.0f && q == 2, "remquo: 5 / 2");
+
+    q = 0;
+    rf = libc.remquo(7.0f, 2.0f, &q);
+    check(rf == -1.0f && q == 4, "remquo: 7 / 2 tie");
+
+    q = 0;
+    rf = libc.remquo(9.0f, 2.0f, &q);
+    check(rf == 1.0f && q == 4, "remquo: 9 / 2 tie");
+
+    // Quotient low bits.
+    q = 0;
+    rf = libc.remquo(17.0f, 2.0f, &q);
+    check(rf == 1.0f && (q & 7) == 0, "remquo: quotient 8");
+
+    q = 0;
+    rf = libc.remquo(19.0f, 2.0f, &q);
+    check(rf == -1.0f && (q & 7) == 2, "remquo: quotient 10");
+
+    q = 0;
+    rf = libc.remquo(31.0f, 2.0f, &q);
+    check(rf == -1.0f && (q & 7) == 0, "remquo: quotient 16");
+
+    // Exact division.
+    q = 0;
+    rf = libc.remquo(12.0f, 3.0f, &q);
+    check(rf == 0.0f && q == 4, "remquo: exact division");
+
+    // Zero numerator.
+    q = 123;
+    rf = libc.remquo(0.0f, 2.0f, &q);
+    check(rf == 0.0f && q == 0, "remquo: zero numerator");
+
+    // Fractional values.
+    q = 0;
+    rf = libc.remquo(5.5f, 2.0f, &q);
+    check(rf == -0.5f && q == 3, "remquo: fractional dividend");
+
+    q = 0;
+    rf = libc.remquo(6.5f, 2.0f, &q);
+    check(rf == 0.5f && q == 3, "remquo: fractional dividend 2");
+}
+
+// libc math tests
+void main(string[] args)
+{
+    test_fabs();
+    test_signbit();
+    test_copysign();
+    test_div();
+    test_fmod();
+    test_remainder();
+    test_remquo();
     uprintf("\nResults: %d passed, %d failed\n", passed, failed);
 }
