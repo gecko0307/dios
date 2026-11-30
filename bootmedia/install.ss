@@ -1,14 +1,15 @@
 echo "----------------------"
 echo "|   DIOS Installer   |"
 echo "----------------------"
-echo "This script will install the system on a disk."
+echo "This script will install the system to disk."
+echo "This is not recommended if you are just starting out with DIOS!"
 confirm -d n "Continue?"
 echo "----------------------"
 
 echo "Available SATA disks:"
 disk sata
 echo "----------------------"
-read -d "${1:-sata0}" DISK "Which disk do you want to install the system on?"
+read -d "${1:-sata0}" DISK "On which disk do you want to install the system?"
 if "${DISK}" !startswith "sata" echo "Only SATA disks can be used for installation."
 if "${DISK}" !startswith "sata" exit
 echo "This will ERASE disk ${DISK}."
