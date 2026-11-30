@@ -1,7 +1,9 @@
 DIOS 0.12.0 - TBD
 -----------------
 - **Kernel**:
-  - Shell script interpreter improvements.
+  - Shell script interpreter improvements
+- **ulib**:
+  - Begin C standard library implementation in ulib.
 
 DIOS 0.11.0 - 29 Nov, 2026
 --------------------------
