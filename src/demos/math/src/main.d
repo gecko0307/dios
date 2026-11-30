@@ -263,4 +263,17 @@ void main(string[] args)
     test_fma();
     
     uprintf("\nResults: %d passed, %d failed\n", passed, failed);
+    
+    float f1 = libc.nanf("");
+    float f2 = libc.nanf("42");
+    float f3 = libc.nanf("0x1234");
+
+    uint b1, b2, b3;
+    memcpy(&b1, &f1, uint.sizeof);
+    memcpy(&b2, &f2, uint.sizeof);
+    memcpy(&b3, &f3, uint.sizeof);
+
+    uprintf("nanf(\"\")       = %x\n", b1); // 0x7FC00000
+    uprintf("nanf(\"42\")     = %x\n", b2); // 0x7FC0002A (0x2A == 42)
+    uprintf("nanf(\"0x1234\") = %x\n", b3); // 0x7FC01234
 }

@@ -46,6 +46,8 @@ float fdimf(float x, float y)
 double fdim(double x, double y)
 real fdiml(real x, real y)
 
+float nanf(const(char)* arg)
+
 float sqrtf(float arg)
 double sqrt(double arg)
 
