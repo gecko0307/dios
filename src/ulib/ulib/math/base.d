@@ -70,13 +70,7 @@ alias sqrt = _sqrtImpl;
 alias cbrt = _cbrtImpl;
 alias sin = _sinImpl;
 alias cos = _cosImpl;
-
-pragma(inline, true)
-T tan(T)(T x) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    return sin(x) / cos(x);
-}
+alias tan = _tanImpl;
 
 pragma(inline, true)
 T asin(T)(T x) pure nothrow @nogc

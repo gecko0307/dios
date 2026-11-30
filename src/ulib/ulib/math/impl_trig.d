@@ -131,3 +131,12 @@ T _cosImpl(T)(T x) pure nothrow @nogc
         default: return cast(T)  _sinKernel(y0, y1);
     }
 }
+
+pragma(inline, true)
+T _tanImpl(T)(T x) pure nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    auto s = _sinImpl(x);
+    auto c = _cosImpl(x);
+    return s / c;
+}

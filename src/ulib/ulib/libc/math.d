@@ -365,6 +365,7 @@ double cbrt(double arg) pure nothrow @nogc
 /*
  * Computes the sine of arg (measured in radians).
  */
+// since C99
 float sinf(float arg) pure nothrow @nogc
 {
     return _sinImpl(arg);
@@ -384,6 +385,7 @@ real sinl(real arg) pure nothrow @nogc
 /*
  * Computes the cosine of arg (measured in radians).
  */
+// since C99
 float cosf(float arg) pure nothrow @nogc
 {
     return _cosImpl(arg);
@@ -398,6 +400,26 @@ double cos(double arg) pure nothrow @nogc
 real cosl(real arg) pure nothrow @nogc
 {
     return _cosImpl(arg);
+}
+
+/*
+ * Computes the tangent of arg (measured in radians).
+ */
+// since C99
+float tanf(float arg) pure nothrow @nogc
+{
+    return _tanImpl(arg);
+}
+
+double tan(double arg) pure nothrow @nogc
+{
+    return _tanImpl(arg);
+}
+
+// WARNING: maximum precision is double
+real tanl(real arg) pure nothrow @nogc
+{
+    return _tanImpl(arg);
 }
 
 /*

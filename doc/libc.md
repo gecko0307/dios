@@ -60,6 +60,10 @@ float cosf(float arg)
 double cos(double arg)
 real cosl(real arg)
 
+float tanf(float arg)
+double tan(double arg)
+real tanl(real arg)
+
 float copysignf(float x, float y)
 double copysign(double x, double y)
 real copysignl(real x, real y)
