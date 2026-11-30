@@ -32,55 +32,20 @@ import ulib.dios.sys;
 extern(C) double _fmaImplSimd(double x, double y, double z) pure nothrow @nogc;
 extern(C) float _fmafImplSimd(float x, float y, float z) pure nothrow @nogc;
 
-private
-{
-    // 2Sum: s + e == a + b exactly (e is the rounding error), no branching.
-    pragma(inline, true)
-    void twoSum(T)(T a, T b, out T s, out T e) pure nothrow @nogc
-    {
-        s = a + b;
-        T bb = s - a;
-        e = (a - (s - bb)) + (b - bb);
-    }
-
-    // 2Prod via FMA if available, else Dekker's splitting (Veltkamp).
-    pragma(inline, true)
-    void twoProd(T)(T a, T b, out T p, out T e) pure nothrow @nogc
-    {
-        p = a * b;
-        // Veltkamp split, 27 bits for double (53 = 27 + 26).
-        enum T splitter = 134217729.0; // 2^27 + 1
-        T ca = splitter * a;
-        T ah = ca - (ca - a);
-        T al = a - ah;
-        T cb = splitter * b;
-        T bh = cb - (cb - b);
-        T bl = b - bh;
-        e = ((ah * bh - p) + ah * bl + al * bh) + al * bl;
-    }
-}
-
+/*
+ * Software fallback for `fma`.
+ * The `double` path is not fused: it is plain `x*y+z`, so
+ * callers must not rely on single-rounding semantics. A hardware FMA3 path
+ * (`_fmaImplSimd` / `_fmafImplSimd`) is available in the tree but is not
+ * dispatched to, because enabling AVX requires the kernel's context switch
+ * to use XSAVE/XRSTOR instead of FXSAVE.
+ */
 pragma(inline, true)
 T _fmaImpl(T)(T x, T y, T z) pure nothrow @nogc
     if (isFloatingPoint!T)
 {
-    // TODO: a ucpuinfo syscall to retrieve CPU extensions
-    // and use _fmaImplSimd/_fmafImplSimd if FMA3 is supported.
-    // This will require modifications in context switching in the kernel.
-    
     static if (is(T == float))
         return cast(float)(cast(double)x * cast(double)y + cast(double)z);
-    else static if (is(T == double))
-    {
-        // Exact product as a double-double (p, e).
-        T p, e;
-        twoProd(x, y, p, e);
-        // Add z to the double-double (p, e) with TwoSum.
-        T s, t;
-        twoSum(p, z, s, t);
-        // Renormalise (s, t + e) and round to nearest double.
-        return s + (t + e);
-    }
     else
         return x * y + z;
 }
