@@ -121,7 +121,8 @@ bool signbit(T)(T x) pure nothrow @nogc
     return (b.word[L.index] & L.mask) != 0;
 }
 
-T copysign(T, R)(T mag, R sgn) pure nothrow @nogc
+pragma(inline, true)
+T _copysignImpl(T, R)(T mag, R sgn) pure nothrow @nogc
     if (isFloatingPoint!T && isFloatingPoint!R)
 {
     immutable(bool) neg = signbit(sgn);
@@ -137,6 +138,12 @@ T copysign(T, R)(T mag, R sgn) pure nothrow @nogc
     else
         b.word[L.index] &= cast(L.Word) ~L.mask;
     return b.value;
+}
+
+T copysign(T, R)(T mag, R sgn) pure nothrow @nogc
+    if (isFloatingPoint!T && isFloatingPoint!R)
+{
+    return _copysignImpl(mag, sgn);
 }
 
 pragma(inline, true)

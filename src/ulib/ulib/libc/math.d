@@ -148,3 +148,22 @@ double fmod(double x, double y) pure nothrow @nogc
 // TODO
 //real fmodl(real x, real y);
 
+/*
+ * Composes a floating-point value with the magnitude of x and the sign of y.
+ */
+float copysignf(float x, float y) pure nothrow @nogc
+{
+    return _copysignImpl(x, y);
+}
+
+double copysign(double x, double y) pure nothrow @nogc
+{
+    return _copysignImpl(x, y);
+}
+
+real copysignl(real x, real y) pure nothrow @nogc
+{
+    return _copysignImpl(x, y);
+}
+
+alias signbit = ulib.math.base.signbit;
