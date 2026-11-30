@@ -1,0 +1,30 @@
+# C Standard Library
+
+ulib partially implements C99 standard library functions.
+
+## Implemented functions
+
+### Math
+
+```c
+c_int abs(c_int n)
+c_long labs(c_long n)
+c_longlong llabs(c_longlong n)
+intmax_t imaxabs(intmax_t n)
+float fabsf(float arg)
+double fabs(double arg)
+real fabsl(real arg)
+div_t div(c_int x, c_int y)
+ldiv_t ldiv(c_long x, c_long y)
+lldiv_t lldiv(c_longlong x, c_longlong y)
+imaxdiv_t imaxdiv(intmax_t x, intmax_t y)
+float fmodf(float x, float y)
+double fmod(double x, double y)
+float remainderf(float x, float y)
+double remainder(double x, double y)
+float remquof(float x, float y, c_int* quo)
+double remquo(double x, double y, c_int* quo)
+float copysignf(float x, float y)
+double copysign(double x, double y)
+real copysignl(real x, real y)
+```

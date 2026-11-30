@@ -173,13 +173,13 @@ double remainder(double x, double y) pure nothrow @nogc
  * sufficient to determine the octant of the result within a period.
  */
 // since C99
-float remquof(float x, float y, int* quo) pure nothrow @nogc
+float remquof(float x, float y, c_int* quo) pure nothrow @nogc
 {
     return _remquoImpl(x, y, quo);
 }
 
 // since C99
-double remquo(double x, double y, int* quo) pure nothrow @nogc
+double remquo(double x, double y, c_int* quo) pure nothrow @nogc
 {
     return _remquoImpl(x, y, quo);
 }
