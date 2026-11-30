@@ -9,6 +9,10 @@ global sseEnable
 global gdtFlush
 global idtLoad
 global tssLoad
+global cpuReadCR4
+global cpuWriteCR4
+global cpuXgetbv0
+global cpuXsetbv0
 global cpuReadMsr
 global cpuWriteMsr
 global cpuCpuid
@@ -216,6 +220,33 @@ taskTrampolineAddress:
 tssLoad:
     mov ax, di
     ltr ax
+    ret
+
+; ulong cpuReadCR4()
+cpuReadCR4:
+    mov rax, cr4
+    ret
+
+; void cpuWriteCR4(ulong value)
+cpuWriteCR4:
+    mov cr4, rdi
+    ret
+
+; ulong cpuXgetbv0()
+cpuXgetbv0:
+    xor ecx, ecx
+    xgetbv
+    shl rdx, 32
+    or rax, rdx
+    ret
+
+; void cpuXsetbv0(ulong value)
+cpuXsetbv0:
+    xor ecx, ecx
+    mov rax, rdi
+    mov rdx, rdi
+    shr rdx, 32
+    xsetbv
     ret
 
 ; ulong cpuReadMsr(uint msr)

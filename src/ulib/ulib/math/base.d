@@ -39,7 +39,6 @@ public
     import ulib.math.impl_fabs;
     import ulib.math.impl_fmod;
     import ulib.math.impl_remquo;
-    import ulib.math.impl_fma;
 }
 
 version(X86)
@@ -112,6 +111,9 @@ T remquo(T)(T x, T y, int* quo) pure nothrow @nogc
 {
     return _remquoImpl(x, y, quo);
 }
+
+extern(C) double fma(double x, double y, double z) @nogc nothrow;
+extern(C) float fmaf(float x, float y, float z) @nogc nothrow;
 
 // Current rounding mode (round-half-even by default).
 T rint(T)(T x) pure nothrow @nogc

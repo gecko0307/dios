@@ -31,9 +31,90 @@ extern(C):
 
 void sseEnable() @nogc nothrow;
 
+enum: uint
+{
+    SIMD_SSE2 = 1u << 0,
+    SIMD_AVX  = 1u << 1,
+    SIMD_FMA3 = 1u << 2
+}
+
+enum: uint
+{
+    CPUID_SSE2    = 1u << 26, // EDX
+    CPUID_XSAVE   = 1u << 26, // ECX
+    CPUID_OSXSAVE = 1u << 27, // ECX
+    CPUID_AVX     = 1u << 28, // ECX
+    CPUID_FMA     = 1u << 12  // ECX
+}
+
+__gshared uint simdFeatures;
+
+uint simdInit() @nogc nothrow
+{
+    sseEnable();
+
+    uint[4] r;
+    uint features;
+
+    cpuCpuid(1, 0, r.ptr);
+
+    if ((r[3] & CPUID_SSE2) != 0)
+        features |= SIMD_SSE2;
+
+    if ((r[2] & (CPUID_XSAVE | CPUID_AVX)) != (CPUID_XSAVE | CPUID_AVX))
+    {
+        simdFeatures = features;
+        return features;
+    }
+
+    cpuCpuid(0xD, 0, r.ptr);
+
+    if ((r[0] & 0x6) != 0x6)
+    {
+        simdFeatures = features;
+        return features;
+    }
+
+    ulong cr4 = cpuReadCR4();
+    cr4 |= 1UL << 18; // OSXSAVE
+    cpuWriteCR4(cr4);
+
+    cpuCpuid(1, 0, r.ptr);
+
+    if ((r[2] & CPUID_OSXSAVE) == 0)
+    {
+        simdFeatures = features;
+        return features;
+    }
+
+    cpuXsetbv0(7);
+
+    ulong xcr0 = cpuXgetbv0();
+
+    if ((xcr0 & 0x6) != 0x6)
+    {
+        simdFeatures = features;
+        return features;
+    }
+
+    features |= SIMD_AVX;
+
+    if ((r[2] & CPUID_FMA) != 0)
+        features |= SIMD_FMA3;
+
+    simdFeatures = features;
+    return features;
+}
+
 void gdtFlush(const(void)* gdtr) @nogc nothrow;
 void idtLoad(const(void)* idtr) @nogc nothrow;
 void tssLoad(ushort selector) @nogc nothrow;
+
+ulong cpuReadCR4() @nogc nothrow;
+void cpuWriteCR4(ulong value) @nogc nothrow;
+
+ulong cpuXgetbv0() @nogc nothrow;
+void cpuXsetbv0(ulong value) @nogc nothrow;
 
 ulong cpuReadMsr(uint msr) @nogc nothrow;
 void cpuWriteMsr(uint msr, ulong value) @nogc nothrow;

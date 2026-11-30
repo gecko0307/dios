@@ -82,8 +82,8 @@ extern(C):
 /// Kernel entry point. Early init
 void kmain() @nogc nothrow
 {
-    // The bootloader does not guarantee that SSE is enabled
-    sseEnable();
+    // DIOS requires SSE2.
+    simdInit();
 
     // Every Limine response can be null (request not understood)
     if (hhdmRequest.response is null ||
