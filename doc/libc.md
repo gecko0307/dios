@@ -73,6 +73,9 @@ double acos(double arg)
 float atanf(float arg)
 double atan(double arg)
 
+float atan2f(float y, float x)
+double atan2(double y, double x)
+
 float copysignf(float x, float y)
 double copysign(double x, double y)
 real copysignl(real x, real y)

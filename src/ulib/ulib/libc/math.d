@@ -463,16 +463,33 @@ double acos(double arg) pure nothrow @nogc
 // Since C99
 float atanf(float arg) pure nothrow @nogc
 {
-    return _acosImpl(arg);
+    return _atanImpl(arg);
 }
 
 double atan(double arg) pure nothrow @nogc
 {
-    return _acosImpl(arg);
+    return _atanImpl(arg);
 }
 
 // TODO
 //real atanl(real arg) pure nothrow @nogc
+
+/*
+ * Computes the arc tangent of y / x using the signs of arguments to determine the correct quadrant.
+ */
+// Since C99
+float atan2f(float y, float x) pure nothrow @nogc
+{
+    return _atan2Impl(y, x);
+}
+
+double atan2(double y, double x) pure nothrow @nogc
+{
+    return _atan2Impl(y, x);
+}
+
+// TODO
+//real atan2l(real y, real x) pure nothrow @nogc
 
 /*
  * Composes a floating-point value with the magnitude of x and the sign of y.
