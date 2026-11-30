@@ -224,14 +224,12 @@ void test_fma()
     check(d == 0.0, "fma: cancellation");
 
     // Verify single-rounding semantics.
-    /*
     d = libc.fma(
         1.0 + 0x1p-27,
         1.0 - 0x1p-27,
         -1.0
     );
     check(d == -0x1p-54, "fma: fused precision");
-    */
     
     // Basic single precision.
     f = libc.fmaf(2.0f, 3.0f, 4.0f);
@@ -244,14 +242,12 @@ void test_fma()
     check(f == 0.0f, "fmaf: cancellation");
 
     // Verify single-rounding semantics.
-    /*
     f = libc.fmaf(
         1.0f + 0x1p-13f,
         1.0f - 0x1p-13f,
         -1.0f
     );
     check(f == -0x1p-26f, "fmaf: fused precision");
-    */
 }
 
 // libc math tests

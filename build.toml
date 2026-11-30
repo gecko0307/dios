@@ -27,6 +27,8 @@ d_base = [
     "--use-ctors=0",
     "--fno-exceptions",
     "--nogc",
+    "-mcpu=x86-64",
+    "-mattr=-avx,-avx2,-fma",
 ]
 d_release = ["-release", "-O3"]
 d_debug = ["-O0", "-g", "-d-debug"]

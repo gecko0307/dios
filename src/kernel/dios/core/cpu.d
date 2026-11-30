@@ -49,6 +49,9 @@ enum: uint
 
 __gshared uint simdFeatures;
 
+/**
+ * Enable SSE at the CPU level and record the features we are willing to use.
+ */
 uint simdInit() @nogc nothrow
 {
     sseEnable();
@@ -60,47 +63,6 @@ uint simdInit() @nogc nothrow
 
     if ((r[3] & CPUID_SSE2) != 0)
         features |= SIMD_SSE2;
-
-    if ((r[2] & (CPUID_XSAVE | CPUID_AVX)) != (CPUID_XSAVE | CPUID_AVX))
-    {
-        simdFeatures = features;
-        return features;
-    }
-
-    cpuCpuid(0xD, 0, r.ptr);
-
-    if ((r[0] & 0x6) != 0x6)
-    {
-        simdFeatures = features;
-        return features;
-    }
-
-    ulong cr4 = cpuReadCR4();
-    cr4 |= 1UL << 18; // OSXSAVE
-    cpuWriteCR4(cr4);
-
-    cpuCpuid(1, 0, r.ptr);
-
-    if ((r[2] & CPUID_OSXSAVE) == 0)
-    {
-        simdFeatures = features;
-        return features;
-    }
-
-    cpuXsetbv0(7);
-
-    ulong xcr0 = cpuXgetbv0();
-
-    if ((xcr0 & 0x6) != 0x6)
-    {
-        simdFeatures = features;
-        return features;
-    }
-
-    features |= SIMD_AVX;
-
-    if ((r[2] & CPUID_FMA) != 0)
-        features |= SIMD_FMA3;
 
     simdFeatures = features;
     return features;
