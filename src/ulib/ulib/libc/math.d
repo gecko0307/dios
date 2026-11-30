@@ -67,13 +67,11 @@ c_long labs(c_long n) pure nothrow @nogc
     return _absImpl(n);
 }
 
-// Since C99
 c_longlong llabs(c_longlong n) pure nothrow @nogc
 {
     return _absImpl(n);
 }
 
-// Since C99
 intmax_t imaxabs(intmax_t n) pure nothrow @nogc
 {
     return _absImpl(n);
@@ -82,7 +80,6 @@ intmax_t imaxabs(intmax_t n) pure nothrow @nogc
 /*
  * Computes the absolute value of a floating-point value arg.
  */
-// Since C99
 float fabsf(float arg) pure nothrow @nogc
 {
     return _fabsImpl(arg);
@@ -93,7 +90,6 @@ double fabs(double arg) pure nothrow @nogc
     return _fabsImpl(arg);
 }
 
-// Since C99
 real fabsl(real arg) pure nothrow @nogc
 {
     return _fabsImpl(arg);
@@ -113,13 +109,11 @@ ldiv_t ldiv(c_long x, c_long y) pure nothrow @nogc
     return ldiv_t(x / y, x % y);
 }
 
-// Since C99
 lldiv_t lldiv(c_longlong x, c_longlong y) pure nothrow @nogc
 {
     return lldiv_t(x / y, x % y);
 }
 
-// Since C99
 imaxdiv_t imaxdiv(intmax_t x, intmax_t y) pure nothrow @nogc
 {
     return imaxdiv_t(x / y, x % y);
@@ -128,7 +122,6 @@ imaxdiv_t imaxdiv(intmax_t x, intmax_t y) pure nothrow @nogc
 /*
  * Computes the floating-point remainder of the division operation x / y.
  */
-// since C99
 float fmodf(float x, float y) pure nothrow @nogc
 {
     return _fmodImpl(x, y);
@@ -145,13 +138,11 @@ double fmod(double x, double y) pure nothrow @nogc
 /*
  *  Computes the IEEE remainder of the floating-point division operation x / y.
  */
-// since C99
 float remainderf(float x, float y) pure nothrow @nogc
 {
     return _remquoImpl(x, y, null);
 }
 
-// since C99
 double remainder(double x, double y) pure nothrow @nogc
 {
     return _remquoImpl(x, y, null);
@@ -165,13 +156,11 @@ double remainder(double x, double y) pure nothrow @nogc
  * Additionally, the sign and at least the three of the last bits of x/y will be stored in quo,
  * sufficient to determine the octant of the result within a period.
  */
-// since C99
 float remquof(float x, float y, c_int* quo) pure nothrow @nogc
 {
     return _remquoImpl(x, y, quo);
 }
 
-// since C99
 double remquo(double x, double y, c_int* quo) pure nothrow @nogc
 {
     return _remquoImpl(x, y, quo);
@@ -184,19 +173,16 @@ double remquo(double x, double y, c_int* quo) pure nothrow @nogc
  * Computes (x * y) + z.
  * These are currently equivalent to (x * y) + z.
  */
-// since C99
 double fma(double x, double y, double z) pure nothrow @nogc
 {
     return _fmaImpl(x, y, z);
 }
 
-// since C99
 float fmaf(float x, float y, float z) pure nothrow @nogc
 {
     return _fmaImpl(x, y, z);
 }
 
-// since C99
 real fmal(real x, real y, real z) pure nothrow @nogc
 {
     return _fmaImpl(x, y, z);
@@ -207,19 +193,16 @@ real fmal(real x, real y, real z) pure nothrow @nogc
  * treating NaNs as missing data (between a NaN and a numeric value,
  * the numeric value is chosen).
  */
-// since C99
 float fmaxf(float x, float y) pure nothrow @nogc
 {
     return _fmaxImpl(x, y);
 }
 
-// since C99
 double fmax(double x, double y) pure nothrow @nogc
 {
     return _fmaxImpl(x, y);
 }
 
-// since C99
 real fmaxl(real x, real y) pure nothrow @nogc
 {
     return _fmaxImpl(x, y);
@@ -235,13 +218,11 @@ float fminf(float x, float y) pure nothrow @nogc
     return _fminImpl(x, y);
 }
 
-// since C99
 double fmin(double x, double y) pure nothrow @nogc
 {
     return _fminImpl(x, y);
 }
 
-// since C99
 real fminl(real x, real y) pure nothrow @nogc
 {
     return _fminImpl(x, y);
@@ -251,7 +232,6 @@ real fminl(real x, real y) pure nothrow @nogc
  * Returns the positive difference between x and y:
  * if x > y, returns x-y, otherwise (if x <= y), returns +0.
  */
-// since C99
 float fdimf(float x, float y) pure nothrow @nogc
 {
     return _fdimImpl(x, y);
@@ -320,7 +300,6 @@ real fdiml(real x, real y) pure nothrow @nogc
 /*
  * Computes square root of arg.
  */
-// since C99
 float sqrtf(float arg) pure nothrow @nogc
 {
     return _sqrtImpl(arg);
@@ -337,13 +316,11 @@ double sqrt(double arg) pure nothrow @nogc
 /*
  * Computes the cube root of arg.
  */
-// since C99
 float cbrtf(float arg) pure nothrow @nogc
 {
     return _cbrtImpl(arg);
 }
 
-// since C99
 double cbrt(double arg) pure nothrow @nogc
 {
     return _cbrtImpl(arg);
@@ -365,7 +342,6 @@ double cbrt(double arg) pure nothrow @nogc
 /*
  * Computes the sine of arg (measured in radians).
  */
-// since C99
 float sinf(float arg) pure nothrow @nogc
 {
     return _sinImpl(arg);
@@ -385,7 +361,6 @@ real sinl(real arg) pure nothrow @nogc
 /*
  * Computes the cosine of arg (measured in radians).
  */
-// since C99
 float cosf(float arg) pure nothrow @nogc
 {
     return _cosImpl(arg);
@@ -405,7 +380,6 @@ real cosl(real arg) pure nothrow @nogc
 /*
  * Computes the tangent of arg (measured in radians).
  */
-// since C99
 float tanf(float arg) pure nothrow @nogc
 {
     return _tanImpl(arg);
@@ -416,7 +390,6 @@ double tan(double arg) pure nothrow @nogc
     return _tanImpl(arg);
 }
 
-// since C99
 // WARNING: maximum precision is double
 real tanl(real arg) pure nothrow @nogc
 {
@@ -426,7 +399,6 @@ real tanl(real arg) pure nothrow @nogc
 /*
  * Computes the principal values of the arc sine of arg.
  */
-// Since C99
 float asinf(float arg) pure nothrow @nogc
 {
     return _asinImpl(arg);
@@ -443,7 +415,6 @@ double asin(double arg) pure nothrow @nogc
 /*
  * Computes the principal values of the arc cosine of arg.
  */
-// Since C99
 float acosf(float arg) pure nothrow @nogc
 {
     return _acosImpl(arg);
@@ -460,7 +431,6 @@ double acos(double arg) pure nothrow @nogc
 /*
  * Computes the principal value of the arc tangent of arg.
  */
-// Since C99
 float atanf(float arg) pure nothrow @nogc
 {
     return _atanImpl(arg);
@@ -477,7 +447,6 @@ double atan(double arg) pure nothrow @nogc
 /*
  * Computes the arc tangent of y / x using the signs of arguments to determine the correct quadrant.
  */
-// Since C99
 float atan2f(float y, float x) pure nothrow @nogc
 {
     return _atan2Impl(y, x);
@@ -544,7 +513,6 @@ double atan2(double y, double x) pure nothrow @nogc
 /*
  * Computes the smallest integer value not less than arg.
  */
-// since C99
 float ceilf(float arg) pure nothrow @nogc
 {
     return _ceilImpl(arg);
@@ -555,7 +523,6 @@ double ceil(double arg) pure nothrow @nogc
     return _ceilImpl(arg);
 }
 
-// since C99
 real ceill(real arg) pure nothrow @nogc
 {
     return _ceilImpl(arg);
@@ -564,7 +531,6 @@ real ceill(real arg) pure nothrow @nogc
 /*
  * Computes the largest integer value not greater than arg.
  */
-// since C99
 float floorf(float arg) pure nothrow @nogc
 {
     return _floorImpl(arg);
@@ -575,7 +541,6 @@ double floor(double arg) pure nothrow @nogc
     return _floorImpl(arg);
 }
 
-// since C99
 real floorl(real arg) pure nothrow @nogc
 {
     return _floorImpl(arg);
@@ -584,19 +549,16 @@ real floorl(real arg) pure nothrow @nogc
 /*
  * Computes the nearest integer not greater in magnitude than arg.
  */
-// since C99
 float truncf(float arg) pure nothrow @nogc
 {
     return _truncImpl(arg);
 }
 
-// since C99
 double trunc(double arg) pure nothrow @nogc
 {
     return _truncImpl(arg);
 }
 
-// since C99
 real truncl(real arg) pure nothrow @nogc
 {
     return _truncImpl(arg);
@@ -605,55 +567,46 @@ real truncl(real arg) pure nothrow @nogc
 /*
  * Computes the nearest integer value to arg.
  */
-// since C99
 float roundf(float arg) pure nothrow @nogc
 {
     return _roundImpl(arg);
 }
 
-// since C99
 double round(double arg) pure nothrow @nogc
 {
     return _roundImpl(arg);
 }
 
-// since C99
 real roundl(real arg) pure nothrow @nogc
 {
     return _roundImpl(arg);
 }
 
-// since C99
 c_long lroundf(float arg) pure nothrow @nogc
 {
     return cast(c_long)_roundImpl(arg);
 }
 
-// since C99
 c_long lround(double arg) pure nothrow @nogc
 {
     return cast(c_long)_roundImpl(arg);
 }
 
-// since C99
 c_long lroundl(real arg) pure nothrow @nogc
 {
     return cast(c_long)_roundImpl(arg);
 }
 
-// since C99
 c_longlong llroundf(float arg) pure nothrow @nogc
 {
     return cast(c_longlong)_roundImpl(arg);
 }
 
-// since C99
 c_longlong llround(float arg) pure nothrow @nogc
 {
     return cast(c_longlong)_roundImpl(arg);
 }
 
-// since C99
 c_longlong llroundl(real arg) pure nothrow @nogc
 {
     return cast(c_longlong)_roundImpl(arg);
@@ -727,22 +680,39 @@ real modfl(real arg, real* iptr) pure nothrow @nogc
     return _modfImpl(arg, iptr);
 }
 
+// TODO
+//float scalbnf(float arg, int exp)
+//double scalbn(double arg, int exp)
+//real scalbnl(real arg, int exp)
+
+// TODO
+//float scalblnf(float arg, long exp)
+//double scalbln(double arg, long exp)
+//real scalblnl(real arg, long exp)
+
+// TODO
+//float nextafterf(float from, float to)
+//double nextafter(double from, double to)
+//real nextafterl(real from, real to)
+
+// TODO
+//float nexttowardf(float from, real to)
+//double nexttoward(double from, real to)
+//real nexttowardl(real from, real to)
+
 /*
  * Composes a floating-point value with the magnitude of x and the sign of y.
  */
-// since C99
 float copysignf(float x, float y) pure nothrow @nogc
 {
     return _copysignImpl(x, y);
 }
 
-// since C99
 double copysign(double x, double y) pure nothrow @nogc
 {
     return _copysignImpl(x, y);
 }
 
-// since C99
 real copysignl(real x, real y) pure nothrow @nogc
 {
     return _copysignImpl(x, y);
