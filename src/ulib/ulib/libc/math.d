@@ -426,7 +426,7 @@ real tanl(real arg) pure nothrow @nogc
 /*
  * Computes the principal values of the arc sine of arg.
  */
-// since C99
+// Since C99
 float asinf(float arg) pure nothrow @nogc
 {
     return _asinImpl(arg);
@@ -438,7 +438,24 @@ double asin(double arg) pure nothrow @nogc
 }
 
 // TODO
-//real asin(real arg) pure nothrow @nogc
+//real asinl(real arg) pure nothrow @nogc
+
+/*
+ * Computes the principal values of the arc cosine of arg.
+ */
+// Since C99
+float acosf(float arg) pure nothrow @nogc
+{
+    return _acosImpl(arg);
+}
+
+double acos(double arg) pure nothrow @nogc
+{
+    return _acosImpl(arg);
+}
+
+// TODO
+//real acosl(real arg) pure nothrow @nogc
 
 /*
  * Composes a floating-point value with the magnitude of x and the sign of y.
