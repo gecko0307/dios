@@ -4,9 +4,10 @@
 *.bin
 *.elf
 *.a
+*.tar
 *.iso
 *.img
-*.tar
+*.vdi
 *.bat
 OVMF.fd
 disk
