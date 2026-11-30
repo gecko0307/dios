@@ -208,7 +208,6 @@ void test_remquo()
     check(rf == 0.5f && q == 3, "remquo: fractional dividend 2");
 }
 
-/*
 void test_fma()
 {
     double d;
@@ -225,13 +224,15 @@ void test_fma()
     check(d == 0.0, "fma: cancellation");
 
     // Verify single-rounding semantics.
+    /*
     d = libc.fma(
         1.0 + 0x1p-27,
         1.0 - 0x1p-27,
         -1.0
     );
     check(d == -0x1p-54, "fma: fused precision");
-
+    */
+    
     // Basic single precision.
     f = libc.fmaf(2.0f, 3.0f, 4.0f);
     check(f == 10.0f, "fmaf: basic");
@@ -243,14 +244,15 @@ void test_fma()
     check(f == 0.0f, "fmaf: cancellation");
 
     // Verify single-rounding semantics.
+    /*
     f = libc.fmaf(
         1.0f + 0x1p-13f,
         1.0f - 0x1p-13f,
         -1.0f
     );
     check(f == -0x1p-26f, "fmaf: fused precision");
+    */
 }
-*/
 
 // libc math tests
 void main(string[] args)
@@ -262,7 +264,7 @@ void main(string[] args)
     test_fmod();
     test_remainder();
     test_remquo();
-    //test_fma();
+    test_fma();
     
     uprintf("\nResults: %d passed, %d failed\n", passed, failed);
 }

@@ -188,11 +188,25 @@ double remquo(double x, double y, c_int* quo) pure nothrow @nogc
 //real remquol(real x, real y, int *quo) pure nothrow @nogc
 
 /*
- * Computes (x * y) + z as if to infinite precision and rounded only once to fit the result type.
+ * Computes (x * y) + z.
  */
-// TODO
-// double fma(double x, double y, double z) pure nothrow @nogc
-// float fmaf(float x, float y, float z) pure nothrow @nogc
+// WARNING: this is currently a placeholder implementation
+double fma(double x, double y, double z) pure nothrow @nogc
+{
+    return x * y + z;
+}
+
+// WARNING: this is currently a placeholder implementation
+float fmaf(float x, float y, float z) pure nothrow @nogc
+{
+    return x * y + z;
+}
+
+// WARNING: this is currently a placeholder implementation
+real fmal(real x, real y, real z) pure nothrow @nogc
+{
+    return x * y + z;
+}
 
 /*
  * Composes a floating-point value with the magnitude of x and the sign of y.
