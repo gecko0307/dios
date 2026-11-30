@@ -45,11 +45,6 @@ void exit(int code) nothrow @nogc
 // long a64l(const(char)*);
 // void abort();
 
-int abs(int v) nothrow @nogc
-{
-    return _absImpl(v);
-}
-
 // TODO
 // int atexit(void function() callback);
 
