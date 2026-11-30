@@ -458,6 +458,23 @@ double acos(double arg) pure nothrow @nogc
 //real acosl(real arg) pure nothrow @nogc
 
 /*
+ * Computes the principal value of the arc tangent of arg.
+ */
+// Since C99
+float atanf(float arg) pure nothrow @nogc
+{
+    return _acosImpl(arg);
+}
+
+double atan(double arg) pure nothrow @nogc
+{
+    return _acosImpl(arg);
+}
+
+// TODO
+//real atanl(real arg) pure nothrow @nogc
+
+/*
  * Composes a floating-point value with the magnitude of x and the sign of y.
  */
 // since C99
