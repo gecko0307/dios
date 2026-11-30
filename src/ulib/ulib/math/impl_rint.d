@@ -29,7 +29,6 @@ import ulib.core.traits;
 import ulib.math.impl_copysign;
 import ulib.math.impl_fabs;
 
-// Current rounding mode (round-half-even by default).
 pragma(inline, true)
 T _rintImpl(T)(T x) pure nothrow @nogc
     if (isFloatingPoint!T)
