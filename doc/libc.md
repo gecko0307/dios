@@ -52,6 +52,10 @@ double sqrt(double arg)
 float cbrtf(float arg)
 double cbrt(double arg)
 
+float sinf(float arg)
+double sin(double arg)
+real sinl(real arg)
+
 float copysignf(float x, float y)
 double copysign(double x, double y)
 real copysignl(real x, real y)

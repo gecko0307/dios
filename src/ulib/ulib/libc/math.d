@@ -352,6 +352,35 @@ double cbrt(double arg) pure nothrow @nogc
 // TODO
 //real cbrtl(real arg) pure nothrow @nogc
 
+// TODO
+//float hypotf(float x, float y)
+//double hypot(double x, double y)
+//real hypotl(real x, real y)
+
+// TODO
+//float powf(float base, float exponent)
+//double pow(double base, double exponent)
+//real powl(real base, real exponent)
+
+/*
+ * Computes the sine of arg (measured in radians).
+ */
+float sinf(float arg) pure nothrow @nogc
+{
+    return _sinImpl(arg);
+}
+
+double sin(double arg) pure nothrow @nogc
+{
+    return _sinImpl(arg);
+}
+
+// WARNING: maximum precision is double
+real sinl(real arg) pure nothrow @nogc
+{
+    return _sinImpl(arg);
+}
+
 /*
  * Composes a floating-point value with the magnitude of x and the sign of y.
  */
