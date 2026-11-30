@@ -663,13 +663,24 @@ c_longlong llroundl(real arg) pure nothrow @nogc
  * Rounds the floating-point argument arg to an integer value,
  * using the current rounding mode.
  */
-//TODO
-// float nearbyintf(float arg) pure nothrow @nogc
-// double nearbyint(double arg) pure nothrow @nogc
-// real nearbyintl(real arg) pure nothrow @nogc
+float nearbyintf(float arg) pure nothrow @nogc
+{
+    return _rintImpl(arg);
+}
+
+double nearbyint(double arg) pure nothrow @nogc
+{
+    return _rintImpl(arg);
+}
+
+real nearbyintl(real arg) pure nothrow @nogc
+{
+    return _rintImpl(arg);
+}
 
 /*
- * Rounds the floating-point argument arg to an integer value in floating-point format, using the current rounding mode.
+ * Rounds the floating-point argument arg to an integer value,
+ * using the current rounding mode.
  */
 float rintf(float arg) pure nothrow @nogc
 {

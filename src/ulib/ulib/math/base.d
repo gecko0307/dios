@@ -84,4 +84,5 @@ alias ceil = _ceilImpl;
 alias floor = _floorImpl;
 alias trunc = _truncImpl;
 alias round = _roundImpl;
+alias nearbyint = _rintImpl;
 alias rint = _rintImpl;
