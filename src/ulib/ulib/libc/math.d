@@ -382,6 +382,25 @@ real sinl(real arg) pure nothrow @nogc
 }
 
 /*
+ * Computes the cosine of arg (measured in radians).
+ */
+float cosf(float arg) pure nothrow @nogc
+{
+    return _cosImpl(arg);
+}
+
+double cos(double arg) pure nothrow @nogc
+{
+    return _cosImpl(arg);
+}
+
+// WARNING: maximum precision is double
+real cosl(real arg) pure nothrow @nogc
+{
+    return _cosImpl(arg);
+}
+
+/*
  * Composes a floating-point value with the magnitude of x and the sign of y.
  */
 // since C99

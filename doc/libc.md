@@ -56,6 +56,10 @@ float sinf(float arg)
 double sin(double arg)
 real sinl(real arg)
 
+float cosf(float arg)
+double cos(double arg)
+real cosl(real arg)
+
 float copysignf(float x, float y)
 double copysign(double x, double y)
 real copysignl(real x, real y)
