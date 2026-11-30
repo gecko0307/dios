@@ -51,8 +51,8 @@ void test_fabs()
 {
     check(libc.fabs(3.0) == 3.0, "fabs positive");
     check(libc.fabs(-3.0) == 3.0, "fabs negative");
-    check(libc.fabs(0.0) == 0.0 && !libc.signbit(fabs(0.0)), "fabs +zero");
-    check(libc.fabs(-0.0) == 0.0 && !libc.signbit(fabs(-0.0)), "fabs -zero");
+    check(libc.fabs(0.0) == 0.0 && !libc.signbit(libc.fabs(0.0)), "fabs +zero");
+    check(libc.fabs(-0.0) == 0.0 && !libc.signbit(libc.fabs(-0.0)), "fabs -zero");
     check(libc.fabs(3.0f) == 3.0f, "fabsf positive");
     check(libc.fabs(-3.0f) == 3.0f, "fabsf negative");
     check(libc.fabsl(3.0L) == 3.0L, "fabsl positive");

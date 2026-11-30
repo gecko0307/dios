@@ -32,43 +32,25 @@ module ulib.math.base;
 import ulib.core.traits;
 import ulib.math.constants;
 import ulib.math.ieee;
+public
+{
+    import ulib.math.impl_signbit;
+    import ulib.math.impl_copysign;
+    import ulib.math.impl_fabs;
+    import ulib.math.impl_fmod;
+    import ulib.math.impl_remquo;
+    import ulib.math.impl_fma;
+}
 
 version(X86)
     version = UseX87Math;
 version(X86_64)
     version = UseX87Math;
 
-pragma(inline, true)
 bool signbit(T)(T x) pure nothrow @nogc
     if (isFloatingPoint!T)
 {
-    if (__ctfe)
-        // NaN sign isn't observable at CTFE
-        return x < 0 || (x == 0 && 1 / x < 0);
-
-    alias L = SignLayout!T;
-    Bits!T b;
-    b.value = x;
-    return (b.word[L.index] & L.mask) != 0;
-}
-
-pragma(inline, true)
-T _copysignImpl(T, R)(T mag, R sgn) pure nothrow @nogc
-    if (isFloatingPoint!T && isFloatingPoint!R)
-{
-    immutable(bool) neg = signbit(sgn);
-
-    if (__ctfe)
-        return signbit(mag) == neg ? mag : -mag;
-
-    alias L = SignLayout!T;
-    Bits!T b;
-    b.value = mag;
-    if (neg)
-        b.word[L.index] |= L.mask;
-    else
-        b.word[L.index] &= cast(L.Word) ~L.mask;
-    return b.value;
+    return _signbitImpl(x);
 }
 
 T copysign(T, R)(T mag, R sgn) pure nothrow @nogc
@@ -87,20 +69,6 @@ pragma(inline, true)
 T abs(T)(T n) pure nothrow @nogc
 {
     return _absImpl(x);
-}
-
-pragma(inline, true)
-T _fabsImpl(T)(T x) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    if (__ctfe)
-        return signbit(x) ? -x : x;
-
-    alias L = SignLayout!(typeof(x));
-    Bits!(typeof(x)) b;
-    b.value = x;
-    b.word[L.index] &= cast(L.Word) ~L.mask;
-    return b.value;
 }
 
 T fabs(T)(T x) pure nothrow @nogc
@@ -127,265 +95,22 @@ T fmin(T)(T x, T y) pure nothrow @nogc
     return x < y ? x : y;
 }
 
-pragma(inline, true)
-T _fmodImpl(T)(T x, T y, int* quotient = null)
-    pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    static assert(T.mant_dig == 24 || T.mant_dig == 53,
-        "fmod: unsupported floating-point format " ~ T.stringof);
-
-    alias U = SignLayout!T.Word;
-
-    enum int fracBits = T.mant_dig - 1;
-    enum int bias = T.max_exp - 1;
-    enum int minExp = 1 - bias;
-    enum int wordBits = U.sizeof * 8;
-
-    enum U SIGN_MASK = cast(U)1 << (wordBits - 1);
-    enum U EXP_MASK =
-        ((cast(U)1 << (wordBits - fracBits - 1)) - 1) << fracBits;
-    enum U FRAC_MASK = (cast(U)1 << fracBits) - 1;
-    enum U HIDDEN = cast(U)1 << fracBits;
-    enum U QNAN = EXP_MASK | (HIDDEN >> 1);
-
-    U ix = getBits(x);
-    U iy = getBits(y);
-
-    U signX = ix & SIGN_MASK;
-    U signY = iy & SIGN_MASK;
-
-    if (quotient !is null)
-        *quotient = 0;
-
-    ix &= ~SIGN_MASK;
-    iy &= ~SIGN_MASK;
-
-    // NaN, infinity dividend or zero divisor.
-    if (ix >= EXP_MASK || iy == 0 || iy > EXP_MASK)
-        return fromBits!T(QNAN);
-
-    // Infinite divisor.
-    if (iy == EXP_MASK)
-        return x;
-
-    // Zero dividend or |x| < |y|.
-    if (ix < iy)
-        return x;
-
-    bool negativeQuotient = signX != signY;
-
-    // Equal magnitudes.
-    if (ix == iy)
-    {
-        if (quotient !is null)
-            *quotient = negativeQuotient ? -1 : 1;
-
-        return fromBits!T(signX);
-    }
-
-    int ex;
-    int ey;
-
-    // Normalize dividend.
-    if (ix < HIDDEN)
-    {
-        ex = minExp;
-
-        while ((ix & HIDDEN) == 0)
-        {
-            ix <<= 1;
-            ex--;
-        }
-    }
-    else
-    {
-        ex = cast(int)(ix >> fracBits) - bias;
-    }
-
-    ix = (ix & FRAC_MASK) | HIDDEN;
-
-    // Normalize divisor.
-    if (iy < HIDDEN)
-    {
-        ey = minExp;
-
-        while ((iy & HIDDEN) == 0)
-        {
-            iy <<= 1;
-            ey--;
-        }
-    }
-    else
-    {
-        ey = cast(int)(iy >> fracBits) - bias;
-    }
-
-    iy = (iy & FRAC_MASK) | HIDDEN;
-
-    // Binary long division.
-    // Only the lowest three quotient bits are accumulated.
-    int q = 0;
-
-    while (ex > ey)
-    {
-        bool bit = ix >= iy;
-
-        if (bit)
-            ix -= iy;
-
-        q = ((q << 1) | cast(int)bit) & 7;
-
-        ix <<= 1;
-        ex--;
-    }
-
-    // Final quotient bit.
-    bool bit = ix >= iy;
-
-    if (bit)
-        ix -= iy;
-
-    q = ((q << 1) | cast(int)bit) & 7;
-
-    if (quotient !is null)
-        *quotient = negativeQuotient ? -q : q;
-
-    // Exact division.
-    if (ix == 0)
-        return fromBits!T(signX);
-
-    // Normalize remainder.
-    while ((ix & HIDDEN) == 0)
-    {
-        ix <<= 1;
-        ex--;
-    }
-
-    // Reconstruct IEEE 754 representation.
-    if (ex > minExp)
-    {
-        ix = (ix & FRAC_MASK) |
-             (cast(U)(ex + bias) << fracBits);
-    }
-    else
-    {
-        ix >>= cast(uint)(minExp - ex);
-    }
-
-    ix |= signX;
-
-    return fromBits!T(ix);
-}
-
 T fmod(T)(T x, T y) pure nothrow @nogc
     if (isFloatingPoint!T)
 {
     return _fmodImpl(x, y);
 }
 
-pragma(inline, true)
-T _remainderImpl(T)(T x, T y) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    return _remquoImpl!T(x, y, null);
-}
-
 T remainder(T)(T x, T y) pure nothrow @nogc
     if (isFloatingPoint!T)
 {
-    return _remainderImpl(x, y);
-}
-
-pragma(inline, true)
-T _remquoImpl(T)(T x, T y, int* quo) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    int q;
-    T r = _fmodImpl(x, y, &q);
-
-    if (quo !is null)
-        *quo = q;
-
-    // NaN, infinity, zero remainder.
-    alias U = SignLayout!T.Word;
-
-    enum int wordBits = U.sizeof * 8;
-    enum U SIGN_MASK = cast(U)1 << (wordBits - 1);
-
-    U ir = getBits(r);
-    U iy = getBits(y) & ~SIGN_MASK;
-
-    if ((ir & ~SIGN_MASK) == 0 ||
-        (ir & ~SIGN_MASK) >=
-            (((cast(U)1 << (wordBits - T.mant_dig)) - 1)
-                << (T.mant_dig - 1)))
-        return r;
-
-    T ar = fromBits!T(ir & ~SIGN_MASK);
-    T ay = fromBits!T(iy);
-
-    T twice = ar + ar;
-
-    bool quotientOdd = (q & 1) != 0;
-
-    if (twice > ay || (twice == ay && quotientOdd))
-    {
-        bool negative =
-            ((getBits(x) ^ getBits(y)) & SIGN_MASK) != 0;
-
-        if (quo !is null)
-            *quo += negative ? -1 : 1;
-
-        if (ir & SIGN_MASK)
-            return r + ay;
-
-        return r - ay;
-    }
-
-    return r;
+    return _remquoImpl(x, y, null);
 }
 
 T remquo(T)(T x, T y, int* quo) pure nothrow @nogc
     if (isFloatingPoint!T)
 {
     return _remquoImpl(x, y, quo);
-}
-
-private struct UInt128
-{
-    ulong hi;
-    ulong lo;
-}
-
-private pragma(inline, true)
-UInt128 _fmaMul64(ulong x, ulong y) pure nothrow @nogc
-{
-    enum ulong MASK32 = 0xFFFFFFFFUL;
-
-    ulong x0 = x & MASK32;
-    ulong x1 = x >> 32;
-
-    ulong y0 = y & MASK32;
-    ulong y1 = y >> 32;
-
-    ulong p00 = x0 * y0;
-    ulong p01 = x0 * y1;
-    ulong p10 = x1 * y0;
-    ulong p11 = x1 * y1;
-
-    ulong middle =
-        (p00 >> 32) +
-        (p01 & MASK32) +
-        (p10 & MASK32);
-
-    UInt128 result;
-
-    result.lo = (p00 & MASK32) | (middle << 32);
-    result.hi = p11 + (p01 >> 32) + (p10 >> 32) +
-                (middle >> 32);
-
-    return result;
 }
 
 // Current rounding mode (round-half-even by default).

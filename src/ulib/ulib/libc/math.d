@@ -155,13 +155,13 @@ double fmod(double x, double y) pure nothrow @nogc
 // since C99
 float remainderf(float x, float y) pure nothrow @nogc
 {
-    return _remainderImpl(x, y);
+    return _remquoImpl(x, y, null);
 }
 
 // since C99
 double remainder(double x, double y) pure nothrow @nogc
 {
-    return _remainderImpl(x, y);
+    return _remquoImpl(x, y, null);
 }
 
 // TODO
