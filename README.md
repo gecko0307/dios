@@ -41,6 +41,7 @@ You can use DIOS as a basis for creating your own operating system! PRs implemen
 - RAM filesystem image loaded from a TAR archive (`rootfs.tar`) provided by the bootloader
 - SATA disk partitioning and FAT32 formatting
 - Standard output channels
+- Work-in-progress libc
 - Userspace graphics server (GFXD), windowed applications
 - Work-in-progress desktop manager
 - A number of basic built-in applications.
