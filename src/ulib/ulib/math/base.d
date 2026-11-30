@@ -31,9 +31,10 @@ module ulib.math.base;
 
 import ulib.core.traits;
 import ulib.math.constants;
-import ulib.math.ieee;
 public
 {
+    import ulib.math.ieee;
+    
     import ulib.math.impl_signbit;
     import ulib.math.impl_copysign;
     import ulib.math.impl_abs;

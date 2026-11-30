@@ -44,6 +44,37 @@ int isInfinity(T)(T x) pure nothrow @nogc
 }
 
 /// 
+pragma(inline, true)
+int isFinite(T)(T x) pure nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    return !isNaN(x) && !isNaN(x - x);
+}
+
+///
+pragma(inline, true)
+bool isSubnormal(T)(T x) @nogc nothrow
+{
+    static if (is(T == float))
+    {
+        uint bits = *cast(uint*)&x;
+        return (bits & 0x7F800000u) == 0 &&
+               (bits & 0x007FFFFFu) != 0;
+    }
+    else if (is(T == double))
+    {
+        ulong bits = *cast(ulong*)&x;
+        return (bits & 0x7FF0000000000000UL) == 0 &&
+               (bits & 0x000FFFFFFFFFFFFFUL) != 0;
+    }
+    else if (is(T == real))
+    {
+        // TODO
+        return false;
+    }
+}
+
+/// 
 template SignLayout(T)
 {
     static if (T.mant_dig == 24) // IEEE binary32

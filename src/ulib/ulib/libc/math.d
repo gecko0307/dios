@@ -28,6 +28,12 @@ module ulib.libc.math;
 import ulib.libc.stdint;
 import ulib.math.base;
 
+enum FP_NAN = 0;       // not a number
+enum FP_INFINITE = 1;  // +infinity / -infinity
+enum FP_ZERO = 2;      // +0.0 / -0.0
+enum FP_SUBNORMAL = 3; // denormalized number
+enum FP_NORMAL = 4;    // normal, finite, non-zero number
+
 struct div_t
 {
     c_int quot;
@@ -716,6 +722,26 @@ double copysign(double x, double y) pure nothrow @nogc
 real copysignl(real x, real y) pure nothrow @nogc
 {
     return _copysignImpl(x, y);
+}
+
+pragma(inline, true)
+auto fpclassify(T)(T x) @nogc nothrow
+{
+    if (isNaN(x))        return FP_NAN;
+    if (isInfinity(x))   return FP_INFINITE;
+    if (x == cast(T)0.0) return FP_ZERO;
+    if (isSubnormal(x))  return FP_SUBNORMAL;
+    return FP_NORMAL;
+}
+
+alias isfinite = ulib.math.ieee.isFinite;
+alias isinf = ulib.math.ieee.isInfinity;
+alias isnan = ulib.math.ieee.isNaN;
+
+pragma(inline, true)
+bool isnormal(T)(T x) @nogc nothrow
+{
+    return fpclassify(x) == FP_NORMAL;
 }
 
 alias signbit = ulib.math.base.signbit;
