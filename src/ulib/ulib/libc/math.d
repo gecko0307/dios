@@ -562,4 +562,24 @@ real copysignl(real x, real y) pure nothrow @nogc
     return _copysignImpl(x, y);
 }
 
+/*
+ * Computes the smallest integer value not less than arg.
+ */
+// since C99
+float ceilf(float arg) pure nothrow @nogc
+{
+    return _ceilImpl(arg);
+}
+
+double ceil(double arg) pure nothrow @nogc
+{
+    return _ceilImpl(arg);
+}
+
+// since C99
+real ceill(real arg) pure nothrow @nogc
+{
+    return _ceilImpl(arg);
+}
+
 alias signbit = ulib.math.base.signbit;
