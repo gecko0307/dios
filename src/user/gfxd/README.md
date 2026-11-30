@@ -76,3 +76,16 @@ A client may answer with another size than it was asked for (a terminal that rou
 Handles are the frame's outline and border plus `WM_GRIP_OUT` pixels outside of it, in `wm.d`. Windows with `GFX_WIN_FIXED` can only be resized from the right and bottom edges, since the others would move them. Borderless windows (desktop shells) have no handles but can still call `windowResize()`.
 
 The kernel must support surface replacement (`GFX_INFO_RESIZE` in `ugfxInfo()`); GFXD checks this and disables resizing with a message if it is run on an older kernel.
+
+### Resize cursors
+
+Optional pictures for the mouse cursor over a resize handle and while dragging one: 32 bit TGAs with alpha, like `cursor.tga`, in `/etc/gfxd/`:
+
+| File | Edges |
+|---|---|
+| `cursor-ew.tga` | left, right |
+| `cursor-ns.tga` | top, bottom |
+| `cursor-nwse.tga` | top left, bottom right (arrow along `\`) |
+| `cursor-nesw.tga` | top right, bottom left (arrow along `/`) |
+
+The point that counts is the middle of the picture (the arrow in `cursor.tga` has it in the top left pixel). Any file that is missing is replaced by the arrow.

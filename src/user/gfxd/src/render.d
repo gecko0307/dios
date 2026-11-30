@@ -67,8 +67,10 @@ __gshared Canvas renderScene;       // desktop and windows, no cursor
 __gshared Canvas renderScreen;      // scene + cursor: what is presented
 __gshared bool renderVisible;       // does the server have the screen? (GFX_EV_VISIBLE)
 __gshared bool renderCursorDrawn;   // is there a cursor in renderScreen, and where:
-__gshared int renderCursorX;
+__gshared int renderCursorX;       // ... the rectangle it covers on the screen (clipped to it)
 __gshared int renderCursorY;
+__gshared int renderCursorW;
+__gshared int renderCursorH;
 
 // Pending damage: bounding box in screen coordinates, half open [x0, x1) x [y0, y1)
 __gshared bool renderHasDamage;
@@ -188,23 +190,47 @@ private void renderBlendImage(Canvas* c, const(uint)* img, int iw, int ih, int x
     }
 }
 
-// Draws the cursor into renderScreen: clip once, then walk rows (no per-pixel checks).
+// Which cursor the mouse has now: the arrow, or a resize arrow over a resize handle or while resizing.
+private int renderCursorKind()
+{
+    int e = wmCursorEdges();
+    if (e == 0)
+        return CURSOR_ARROW;
+    if (e == WM_EDGE_L || e == WM_EDGE_R)
+        return CURSOR_EW;
+    if (e == WM_EDGE_T || e == WM_EDGE_B)
+        return CURSOR_NS;
+    if (e == (WM_EDGE_L | WM_EDGE_T) || e == (WM_EDGE_R | WM_EDGE_B))
+        return CURSOR_NWSE;
+    return CURSOR_NESW;
+}
+
+// Draws the cursor for a mouse at mx, my into renderScreen: clip once, then walk rows (no per-pixel checks).
 // Pixels are alpha blended over the scene: alpha 0 leaves the screen alone, 255 replaces it,
 // anything in between (anti-aliased edges, shadows) mixes the two.
-private void renderCursorDraw(int x, int y)
+// Remembers what it covered (renderCursor*), because the picture it draws changes with the kind of cursor.
+private void renderCursorDraw(int mx, int my)
 {
-    if (!haveCursor)
+    renderCursorDrawn = false;
+    const(CursorImage)* img = cursorFor(renderCursorKind());
+    if (img is null)
         // TODO: draw a fallback cursor
         return;
-    
+
+    int w = cast(int)img.width;
+    int h = cast(int)img.height;
+    int x = mx - img.hotX;
+    int y = my - img.hotY;
     int cx0 = (x < 0) ? -x : 0;
     int cy0 = (y < 0) ? -y : 0;
-    int cx1 = (x + CURSOR_WIDTH > renderScreen.width) ? renderScreen.width - x : CURSOR_WIDTH;
-    int cy1 = (y + CURSOR_HEIGHT > renderScreen.height) ? renderScreen.height - y : CURSOR_HEIGHT;
+    int cx1 = (x + w > renderScreen.width) ? renderScreen.width - x : w;
+    int cy1 = (y + h > renderScreen.height) ? renderScreen.height - y : h;
+    if (cx1 <= cx0 || cy1 <= cy0)
+        return;                             // all of it is off the screen
 
     for (int cy = cy0; cy < cy1; cy++)
     {
-        const(uint)* src = CURSOR.ptr + cy * CURSOR_WIDTH;
+        const(uint)* src = img.pixels.ptr + cy * w;
         uint* dst = renderScreen.pixels + cast(size_t)(y + cy) * cast(size_t)renderScreen.stride + x;
         for (int cx = cx0; cx < cx1; cx++)
         {
@@ -216,8 +242,10 @@ private void renderCursorDraw(int x, int y)
         }
     }
     renderCursorDrawn = true;
-    renderCursorX = x;
-    renderCursorY = y;
+    renderCursorX = x + cx0;
+    renderCursorY = y + cy0;
+    renderCursorW = cx1 - cx0;
+    renderCursorH = cy1 - cy0;
 }
 
 // Copies a rectangle of renderScreen to the screen. (Does nothing while the shell has it.)
@@ -336,9 +364,9 @@ void renderFlushDamage()
 
     // The copy wiped the cursor if it was in there: put it back where it was drawn (a pending
     // mouse move is renderCursorMove's business)
-    if (renderCursorDrawn && renderCursorX < x + w && renderCursorX + CURSOR_WIDTH > x
-        && renderCursorY < y + h && renderCursorY + CURSOR_HEIGHT > y)
-        renderCursorDraw(renderCursorX, renderCursorY);
+    if (renderCursorDrawn && renderCursorX < x + w && renderCursorX + renderCursorW > x
+        && renderCursorY < y + h && renderCursorY + renderCursorH > y)
+        renderCursorDraw(wmMouseX, wmMouseY);
 
     renderPresentRect(x, y, w, h);
 }
@@ -352,11 +380,14 @@ void renderCursorMove()
         // erase: put the scene back under the old cursor
         int ox = renderCursorX;
         int oy = renderCursorY;
-        renderScreen.blitRect(&renderScene, ox, oy, CURSOR_WIDTH, CURSOR_HEIGHT, ox, oy);
+        int ow = renderCursorW;
+        int oh = renderCursorH;
+        renderScreen.blitRect(&renderScene, ox, oy, ow, oh, ox, oy);
         renderCursorDraw(wmMouseX, wmMouseY);
-        renderPresentRect(ox, oy, CURSOR_WIDTH, CURSOR_HEIGHT);
+        renderPresentRect(ox, oy, ow, oh);
     }
     else
         renderCursorDraw(wmMouseX, wmMouseY);
-    renderPresentRect(wmMouseX, wmMouseY, CURSOR_WIDTH, CURSOR_HEIGHT);
+    if (renderCursorDrawn)
+        renderPresentRect(renderCursorX, renderCursorY, renderCursorW, renderCursorH);
 }

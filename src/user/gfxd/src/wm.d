@@ -68,7 +68,7 @@ module wm;
  * This module only decides; drawing is render.d. Changes to what is on screen are reported as
  * damage rectangles (wmTakeDamage), so that render.d redraws just those.
  *
- * Ideas to continue: resize cursors, snapping of resized edges, maximize, minimize, a taskbar,
+ * Ideas to continue: snapping of resized edges, maximize, minimize, a taskbar,
  * keyboard shortcuts (Alt+Tab needs a modifier the kernel does not report yet).
  */
 
@@ -278,6 +278,18 @@ int wmEdgesAt(const(WmWindow)* w, int px, int py)
     if (wmIsFixed(w))
         e &= WM_EDGE_R | WM_EDGE_B;
     return e;
+}
+
+/// The edges (WM_EDGE_*) that the mouse cursor is on or is dragging, for the cursor picture: while
+/// resizing the ones being dragged, not while another drag or a click that belongs to a window is going on.
+int wmCursorEdges()
+{
+    if (wmResize >= 0)
+        return wmResizeEdges;
+    if (wmGrab >= 0)
+        return 0;
+    int hit = wmWindowAt(wmMouseX, wmMouseY);
+    return (hit >= 0) ? wmEdgesAt(&wmWindows[hit], wmMouseX, wmMouseY) : 0;
 }
 
 /// The part of window `idx` at a screen position.

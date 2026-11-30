@@ -29,55 +29,126 @@ import ulib.dios;
 import ulib.gfx;
 import tgafile;
 
-__gshared uint CURSOR_WIDTH;
-__gshared uint CURSOR_HEIGHT;
-__gshared uint[] CURSOR;
+/**
+ * Mouse cursors. The arrow is /etc/gfxd/cursor.tga; its top left pixel is the point that clicks.
+ * The resize cursors are optional (without a file, the arrow is shown there as well); their point is
+ * the middle of the picture:
+ *
+ *   /etc/gfxd/cursor-ew.tga     left-right arrow:   left and right edges
+ *   /etc/gfxd/cursor-ns.tga     up-down arrow:      top and bottom edges
+ *   /etc/gfxd/cursor-nwse.tga   diagonal \ arrow:   top left and bottom right corners
+ *   /etc/gfxd/cursor-nesw.tga   diagonal / arrow:   top right and bottom left corners
+ *
+ * All of them are 0xAARRGGBB with straight (not premultiplied) alpha: what a 32 bit TGA with an alpha
+ * channel holds. Anti-aliased cursors are just that.
+ */
+enum int CURSOR_ARROW = 0;
+enum int CURSOR_EW    = 1;
+enum int CURSOR_NS    = 2;
+enum int CURSOR_NWSE  = 3;
+enum int CURSOR_NESW  = 4;
+enum int CURSOR_KINDS = 5;
 
+struct CursorImage
+{
+    uint width;
+    uint height;
+    uint[] pixels;      // empty: there is no such cursor
+    int hotX;           // the pixel of the picture that is at the mouse position
+    int hotY;
+}
+
+__gshared CursorImage[CURSOR_KINDS] cursors;
+
+private __gshared const(char)*[CURSOR_KINDS] cursorFiles = [
+    "/etc/gfxd/cursor.tga".ptr,
+    "/etc/gfxd/cursor-ew.tga".ptr,
+    "/etc/gfxd/cursor-ns.tga".ptr,
+    "/etc/gfxd/cursor-nwse.tga".ptr,
+    "/etc/gfxd/cursor-nesw.tga".ptr,
+];
+
+private bool loadCursorImage(int kind, bool colorKeyed)
+{
+    ImageBGRA img;
+    // The arrow is not optional: a missing file is an error. The others are
+    if (!loadTGAFile(cursorFiles[kind], &img, kind == CURSOR_ARROW))
+        return false;
+    if (img.width == 0 || img.height == 0 || img.data.length < cast(size_t)img.width * img.height * 4)
+    {
+        ufree(img.data.ptr);
+        return false;
+    }
+
+    CursorImage* c = &cursors[kind];
+    c.width = cast(ushort)img.width;
+    c.height = cast(ushort)img.height;
+
+    // TODO: array cast in object.d
+    c.pixels = (cast(uint*)img.data.ptr)[0..img.data.length / uint.sizeof];
+
+    if (kind == CURSOR_ARROW)
+    {
+        c.hotX = 0;
+        c.hotY = 0;
+        if (colorKeyed)
+            convertColorKeyCursor(c);
+    }
+    else
+    {
+        c.hotX = cast(int)(c.width / 2);
+        c.hotY = cast(int)(c.height / 2);
+    }
+    return true;
+}
+
+/// Loads the arrow and whichever resize cursors there are. False if there is no arrow.
 bool loadCursor(bool colorKeyed = false)
 {
     deleteCursor();
 
-    ImageBGRA img;
-    if (!loadTGAFile("/etc/gfxd/cursor.tga".ptr, &img))
-        return false;
+    bool arrow = loadCursorImage(CURSOR_ARROW, colorKeyed);
+    for (int kind = CURSOR_EW; kind < CURSOR_KINDS; kind++)
+        loadCursorImage(kind, colorKeyed);
+    return arrow;
+}
 
-    CURSOR_WIDTH = cast(ushort)img.width;
-    CURSOR_HEIGHT = cast(ushort)img.height;
-
-    // TODO: array cast in object.d
-    CURSOR = (cast(uint*)img.data.ptr)[0..img.data.length / uint.sizeof];
-
-    if (colorKeyed)
-        convertColorKeyCursor();
-    return true;
+/// The picture to show for a kind of cursor: its own, else the arrow. null if there is nothing to show.
+const(CursorImage)* cursorFor(int kind)
+{
+    if (kind > 0 && kind < CURSOR_KINDS && cursors[kind].pixels.length != 0)
+        return &cursors[kind];
+    if (cursors[CURSOR_ARROW].pixels.length != 0)
+        return &cursors[CURSOR_ARROW];
+    return null;
 }
 
 /**
- * CURSOR is 0xAARRGGBB with straight (not premultiplied) alpha: what a 32 bit TGA with an alpha
- * channel holds. Anti-aliased cursors are just that.
  * Cursors of the old kind have no alpha at all (a TGA without alpha loads as fully opaque) and use
  * magenta (FF00FF) for "transparent". They are recognized by not having a single pixel that is not
  * opaque, and magenta is made transparent in them. A cursor with a real alpha channel is left alone.
  */
-private void convertColorKeyCursor()
+private void convertColorKeyCursor(CursorImage* c)
 {
-    for (size_t i = 0; i < CURSOR.length; i++)
+    for (size_t i = 0; i < c.pixels.length; i++)
     {
-        if ((CURSOR[i] >> 24) != 255)
+        if ((c.pixels[i] >> 24) != 255)
             return;
     }
-    for (size_t i = 0; i < CURSOR.length; i++)
+    for (size_t i = 0; i < c.pixels.length; i++)
     {
-        if ((CURSOR[i] & 0x00FFFFFF) == 0x00FF00FF)
-            CURSOR[i] = 0x00FF00FF;         // alpha 0
+        if ((c.pixels[i] & 0x00FFFFFF) == 0x00FF00FF)
+            c.pixels[i] = 0x00FF00FF;       // alpha 0
     }
 }
 
 void deleteCursor()
 {
-    if (CURSOR.length)
-        ufree(CURSOR.ptr);
-    CURSOR = null;                          // not freed twice if called again
-    CURSOR_WIDTH = 0;
-    CURSOR_HEIGHT = 0;
+    for (int kind = 0; kind < CURSOR_KINDS; kind++)
+    {
+        CursorImage* c = &cursors[kind];
+        if (c.pixels.length)
+            ufree(c.pixels.ptr);
+        *c = CursorImage.init;              // not freed twice if called again
+    }
 }
