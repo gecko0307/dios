@@ -30,6 +30,10 @@ double remainder(double x, double y)
 float remquof(float x, float y, c_int* quo)
 double remquo(double x, double y, c_int* quo)
 
+double fma(double x, double y, double z)
+float fmaf(float x, float y, float z)
+real fmal(real x, real y, real z)
+
 float copysignf(float x, float y)
 double copysign(double x, double y)
 real copysignl(real x, real y)

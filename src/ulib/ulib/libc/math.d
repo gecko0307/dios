@@ -207,6 +207,26 @@ real fmal(real x, real y, real z) pure nothrow @nogc
 }
 
 /*
+ * Returns the larger of two floating-point arguments,
+ * treating NaNs as missing data (between a NaN and a numeric value,
+ * the numeric value is chosen).
+ */
+float fmaxf(float x, float y) pure nothrow @nogc
+{
+    return _fmaxImpl(x, y);
+}
+
+double fmax(double x, double y) pure nothrow @nogc
+{
+    return _fmaxImpl(x, y);
+}
+
+real fmaxl(real x, real y) pure nothrow @nogc
+{
+    return _fmaxImpl(x, y);
+}
+
+/*
  * Composes a floating-point value with the magnitude of x and the sign of y.
  */
 float copysignf(float x, float y) pure nothrow @nogc

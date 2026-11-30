@@ -36,10 +36,12 @@ public
 {
     import ulib.math.impl_signbit;
     import ulib.math.impl_copysign;
+    import ulib.math.impl_abs;
     import ulib.math.impl_fabs;
     import ulib.math.impl_fmod;
     import ulib.math.impl_remquo;
     import ulib.math.impl_fma;
+    import ulib.math.impl_fmaxmin;
 }
 
 version(X86)
@@ -60,12 +62,6 @@ T copysign(T, R)(T mag, R sgn) pure nothrow @nogc
 }
 
 pragma(inline, true)
-T _absImpl(T)(T x) pure nothrow @nogc
-{
-    return (x > 0.0) ? x : -x;
-}
-
-pragma(inline, true)
 T abs(T)(T n) pure nothrow @nogc
 {
     return _absImpl(x);
@@ -75,24 +71,6 @@ T fabs(T)(T x) pure nothrow @nogc
     if (isFloatingPoint!T)
 {
     return _fabsImpl(x);
-}
-
-T fmax(T)(T x, T y) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    if (x != x) return y;
-    if (y != y) return x;
-    if (x == y) return signbit(x) ? y : x;
-    return x > y ? x : y;
-}
-
-T fmin(T)(T x, T y) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    if (x != x) return y;
-    if (y != y) return x;
-    if (x == y) return signbit(x) ? x : y;
-    return x < y ? x : y;
 }
 
 T fmod(T)(T x, T y) pure nothrow @nogc
@@ -117,6 +95,18 @@ T fma(T)(T x, T y, T z) pure nothrow @nogc
     if (isFloatingPoint!T)
 {
     return _fmaImpl(x, y, z);
+}
+
+T fmax(T)(T x, T y) pure nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    return _fmaxImpl(x, y);
+}
+
+T fmin(T)(T x, T y) pure nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    return _fminImpl(x, y);
 }
 
 // Current rounding mode (round-half-even by default).
