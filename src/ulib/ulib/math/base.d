@@ -49,6 +49,7 @@ public
     import ulib.math.impl_trunc;
     import ulib.math.impl_ceil;
     import ulib.math.impl_floor;
+    import ulib.math.impl_round;
     import ulib.math.impl_rint;
 }
 
@@ -81,5 +82,7 @@ alias atan2 = _atan2Impl;
 alias trunc = _truncImpl;
 alias ceil = _ceilImpl;
 alias floor = _floorImpl;
+alias trunc = _truncImpl;
+alias round = _roundImpl;
 
 alias rint = _rintImpl;

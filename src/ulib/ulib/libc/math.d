@@ -603,6 +603,27 @@ real truncl(real arg) pure nothrow @nogc
 }
 
 /*
+ * Computes the nearest integer value to arg.
+ */
+// since C99
+float roundf(float arg) pure nothrow @nogc
+{
+    return _roundImpl(arg);
+}
+
+// since C99
+double round(double arg) pure nothrow @nogc
+{
+    return _roundImpl(arg);
+}
+
+// since C99
+real roundl(real arg) pure nothrow @nogc
+{
+    return _roundImpl(arg);
+}
+
+/*
  * Composes a floating-point value with the magnitude of x and the sign of y.
  */
 // since C99
