@@ -42,42 +42,15 @@ public
     import ulib.math.impl_remquo;
     import ulib.math.impl_fma;
     import ulib.math.impl_fmaxmin;
+    import ulib.math.impl_fdim;
+    import ulib.math.impl_sqrt;
 }
 
-version(X86)
-    version = UseX87Math;
-version(X86_64)
-    version = UseX87Math;
-
-bool signbit(T)(T x) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    return _signbitImpl(x);
-}
-
-T copysign(T, R)(T mag, R sgn) pure nothrow @nogc
-    if (isFloatingPoint!T && isFloatingPoint!R)
-{
-    return _copysignImpl(mag, sgn);
-}
-
-pragma(inline, true)
-T abs(T)(T n) pure nothrow @nogc
-{
-    return _absImpl(x);
-}
-
-T fabs(T)(T x) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    return _fabsImpl(x);
-}
-
-T fmod(T)(T x, T y) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    return _fmodImpl(x, y);
-}
+alias signbit = _signbitImpl;
+alias copysign = _copysignImpl;
+alias abs = _absImpl;
+alias fabs = _fabsImpl;
+alias fmod = _fmodImpl;
 
 T remainder(T)(T x, T y) pure nothrow @nogc
     if (isFloatingPoint!T)
@@ -85,93 +58,12 @@ T remainder(T)(T x, T y) pure nothrow @nogc
     return _remquoImpl(x, y, null);
 }
 
-T remquo(T)(T x, T y, int* quo) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    return _remquoImpl(x, y, quo);
-}
-
-T fma(T)(T x, T y, T z) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    return _fmaImpl(x, y, z);
-}
-
-T fmax(T)(T x, T y) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    return _fmaxImpl(x, y);
-}
-
-T fmin(T)(T x, T y) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    return _fminImpl(x, y);
-}
-
-pragma(inline, true)
-T _fdimImpl(T)(T x, T y) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    if (x != x || y != y)
-        return T.nan;
-    return (x > y) ? (x - y) : 0.0;
-}
-
-T fdim(T)(T x, T y) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    return _fdimImpl(x, y);
-}
-
-// Current rounding mode (round-half-even by default).
-T rint(T)(T x) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    enum T M = 1 / T.epsilon;
-    if (!(fabs(x) < M)) return x;
-    T r = (x >= 0) ? (x + M) - M : (x - M) + M; // signed, so directed modes work
-    return copysign(r, x); // keeps -0.0
-}
-
-T sqrt(T)(T x) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    version(UseX87Math)
-    {
-        T result;
-        
-        static if (isSingleFloat!T)
-        {
-            asm pure nothrow @nogc
-            {
-                fld dword ptr x;
-                fsqrt;
-                fstp dword ptr result;
-            }
-        }
-        else
-        {
-            asm pure nothrow @nogc
-            {
-                fld qword ptr x;
-                fsqrt;
-                fstp qword ptr result;
-            }
-        }
-        
-        return result;
-    }
-    else
-    {
-        double z = cast(double)(x > 1.0) ? x * 0.5 : x + 1.0;
-        for (uint i = 1; i <= 10; i++)
-        {
-            z -= (z * z - x) / (2.0 * z);
-        }
-        return cast(T)z;
-    }
-}
+alias remquo = _remquoImpl;
+alias fma = _fmaImpl;
+alias fmax = _fmaxImpl;
+alias fmin = _fminImpl;
+alias fdim = _fdimImpl;
+alias sqrt = _sqrtImpl;
 
 T cbrt(T)(T x) pure nothrow @nogc
     if (isFloatingPoint!T)
@@ -188,6 +80,16 @@ T cbrt(T)(T x) pure nothrow @nogc
         a = (2.0 * a + (x / (b * b))) * OneOverThree;
     }
     return a;
+}
+
+// Current rounding mode (round-half-even by default).
+T rint(T)(T x) pure nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    enum T M = 1 / T.epsilon;
+    if (!(fabs(x) < M)) return x;
+    T r = (x >= 0) ? (x + M) - M : (x - M) + M; // signed, so directed modes work
+    return copysign(r, x); // keeps -0.0
 }
 
 // x = n*pi/2 + (y0 + y1), |y0| <= pi/4. Returns n mod 4.

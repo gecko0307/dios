@@ -287,6 +287,53 @@ real fdiml(real x, real y) pure nothrow @nogc
 //double expm1(double arg)
 //real expm1l(real arg)
 
+//TODO
+//float logf(float arg)
+//double log(double arg)
+//real logl(real arg)
+
+//TODO
+//float log2f(float arg)
+//double log2(double arg)
+//real log2l(real arg)
+
+//TODO
+//float log10f(float arg)
+//double log10(double arg)
+//real log10l(real arg)
+
+//TODO
+//float log1pf(float arg)
+//double log1p(double arg)
+//real log1pl(real arg)
+
+//TODO
+//c_int ilogbf(float arg)
+//c_int ilogb(double arg)
+//c_int ilogbl(real arg)
+
+//TODO
+//float logbf(float arg)
+//double logb(double arg)
+//real logbl(real arg)
+
+/*
+ * Computes square root of arg.
+ */
+// since C99
+float sqrtf(float arg) pure nothrow @nogc
+{
+    return _sqrtImpl(arg);
+}
+
+double sqrt(double arg) pure nothrow @nogc
+{
+    return _sqrtImpl(arg);
+}
+
+// TODO
+// real sqrtl(real arg) pure nothrow @nogc
+
 /*
  * Composes a floating-point value with the magnitude of x and the sign of y.
  */
