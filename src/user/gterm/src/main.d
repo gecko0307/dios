@@ -46,12 +46,18 @@ module main;
  * Resizing: the grid gets as many columns and rows as fit in the window. The text stays where it is
  * (cut off at the right and bottom of a smaller window; if the cursor would be below it, the top lines
  * go instead), except for the command being typed, which is put back below the output at the new width.
- * Lines that were wrapped are not joined again, and there is no scrollback to bring back what was cut off.
+ * Lines that were wrapped are not joined again.
+ *
+ * Scrollback: the lines that scroll off the top (or are dropped by making the window smaller) are kept,
+ * the last SB_LINES of them. The mouse wheel, or Shift+PageUp / Shift+PageDown / Shift+Home / Shift+End,
+ * shows them; typing, or the next command, brings the view back to the bottom. Output that arrives
+ * meanwhile does not move the view. Making the window taller takes lines back from the scrollback.
+ * "clear" empties it. Lines are kept at their width when they scrolled off, cut at SB_W columns,
+ * which is also the widest the window can be made.
  *
  * Not yet implemented:
  *  - input for the programs (they cannot read keys),
- *  - a way to stop a running program
- *  - scrollback.
+ *  - a way to stop a running program.
  */
 
 import ulib.dios;
@@ -71,6 +77,10 @@ enum uint WIN_W = INIT_COLS * CELL_W + PAD_W;
 enum uint WIN_H = INIT_ROWS * CELL_H + PAD_H;
 enum uint MIN_COLS = 20; // the user cannot make the window smaller than this
 enum uint MIN_ROWS = 4;
+enum uint SB_LINES = 1000; // lines of scrollback
+enum uint SB_W = 512;      // columns kept per line; the window cannot be wider than this
+enum int WHEEL_LINES = 3;  // lines per notch of the mouse wheel
+enum uint COLOR_SCROLLBAR = 0x00806090;
 
 enum uint COLOR_BG     = 0x003a004d; //0x00101820;
 enum uint COLOR_FG     = 0x00FFFFFF; //0x00C8D0D8;
@@ -96,6 +106,11 @@ __gshared uint rows;
 __gshared uint curX;
 __gshared uint curY;
 
+__gshared char* sb;     // SB_LINES x SB_W characters, a ring (null: no memory, no scrollback)
+__gshared uint sbHead;  // where the next line goes
+__gshared uint sbCount; // how many lines are kept
+__gshared uint viewOff; // how many lines the view is scrolled back: 0 is the live screen
+
 __gshared char[LINE_MAX] line;
 __gshared uint lineLen;
 
@@ -110,8 +125,58 @@ __gshared ulong blinkPhase;
 
 // Screen grid
 
+/// The scrollback line `age` lines ago (0 = the newest). age < sbCount.
+const(char)* sbLine(uint age) @nogc nothrow
+{
+    return sb + cast(size_t)((sbHead + SB_LINES - 1 - age) % SB_LINES) * SB_W;
+}
+
+/// Keeps a row of n characters as the newest line.
+void sbPush(const(char)* row, uint n) @nogc nothrow
+{
+    if (sb is null)
+        return;
+    char* dst = sb + cast(size_t)sbHead * SB_W;
+    uint k = n < SB_W ? n : SB_W;
+    for (uint i = 0; i < k; i++)
+        dst[i] = row[i];
+    for (uint i = k; i < SB_W; i++)
+        dst[i] = ' ';
+    sbHead = (sbHead + 1) % SB_LINES;
+    if (sbCount < SB_LINES)
+        sbCount++;
+}
+
+/// Takes the newest line out of the scrollback into dst (n characters). The line must exist.
+void sbPop(char* dst, uint n) @nogc nothrow
+{
+    const(char)* src = sbLine(0);
+    for (uint i = 0; i < n; i++)
+        dst[i] = i < SB_W ? src[i] : ' ';
+    sbHead = (sbHead + SB_LINES - 1) % SB_LINES;
+    sbCount--;
+}
+
+/// Moves the view up (positive) or down by `lines`, to as far as there is something to see.
+void scrollView(int lines) @nogc nothrow
+{
+    int v = cast(int)viewOff + lines;
+    if (v < 0)
+        v = 0;
+    if (v > cast(int)sbCount)
+        v = cast(int)sbCount;
+    if (cast(uint)v != viewOff)
+    {
+        viewOff = cast(uint)v;
+        dirty = true;
+    }
+}
+
 void termClear() @nogc nothrow
 {
+    sbCount = 0;
+    sbHead = 0;
+    viewOff = 0;
     for (uint i = 0; i < cols * rows; i++)
         cells[i] = ' ';
     curX = 0;
@@ -122,6 +187,14 @@ void termClear() @nogc nothrow
 
 void termScroll() @nogc nothrow
 {
+    sbPush(cells, cols);
+    if (viewOff > 0)
+    {
+        // the view stays on what it shows: the lines move up by one
+        viewOff++;
+        if (viewOff > sbCount)
+            viewOff = sbCount;
+    }
     memmove(cells, cells + cols, cols * (rows - 1));
     if (promptY > 0)
         promptY--;
@@ -133,6 +206,8 @@ void termScroll() @nogc nothrow
 uint colsFor(int w) @nogc nothrow
 {
     int c = (w - PAD_W) / CELL_W;
+    if (c > cast(int)SB_W)
+        c = SB_W;
     return c < 1 ? 1 : cast(uint)c;
 }
 
@@ -143,7 +218,8 @@ uint rowsFor(int h) @nogc nothrow
 }
 
 /// Makes the grid newCols x newRows. What is on it stays at its place from the top left; but if the cursor
-/// would be below the new bottom, the lines at the top are dropped instead so that it stays in sight.
+/// would be below the new bottom, the lines at the top go to the scrollback so that it stays in sight.
+/// When the grid gets taller, lines come back from the scrollback to fill the top.
 /// Does nothing if there is no memory.
 void termResize(uint newCols, uint newRows) @nogc nothrow
 {
@@ -160,16 +236,31 @@ void termResize(uint newCols, uint newRows) @nogc nothrow
     if (keepRows > newRows)
         keepRows = newRows;
     uint keepCols = (cols < newCols) ? cols : newCols;
+
+    for (uint r = 0; r < drop && r < rows; r++)
+        sbPush(cells + r * cols, cols);
+
+    uint pull = 0;
+    if (newRows > rows)
+    {
+        pull = newRows - rows;
+        if (pull > sbCount)
+            pull = sbCount;
+        for (uint k = 0; k < pull; k++)
+            sbPop(fresh + (pull - 1 - k) * newCols, newCols);   // the newest line goes lowest
+    }
+
     for (uint r = 0; r < keepRows; r++)
         for (uint c = 0; c < keepCols; c++)
-            fresh[r * newCols + c] = cells[(r + drop) * cols + c];
+            fresh[(r + pull) * newCols + c] = cells[(r + drop) * cols + c];
 
     ufree(cells);
     cells = fresh;
     cols = newCols;
     rows = newRows;
-    curY -= drop;
-    promptY = (promptY > drop) ? promptY - drop : 0;
+    curY = curY - drop + pull;
+    promptY = ((promptY > drop) ? promptY - drop : 0) + pull;
+    viewOff = 0;
     if (curX >= cols)
         curX = cols - 1;
     dirty = true;
@@ -345,19 +436,33 @@ void render() @nogc nothrow
     win.canvas.clear(COLOR_BG);
     for (uint row = 0; row < rows; row++)
     {
+        // the view starts viewOff lines above the grid: its first rows are scrollback lines
+        const(char)* text = (row >= viewOff) ? cells + (row - viewOff) * cols
+                                             : sbLine(viewOff - row - 1);
         for (uint col = 0; col < cols; col++)
         {
-            char c = cells[row * cols + col];
+            char c = text[col];
             if (c != ' ')
                 drawGlyph(c,
                           MARGIN + cast(int)(col * CELL_W),
                           MARGIN + cast(int)(row * CELL_H));
         }
     }
-    if (!busy && (blinkPhase & 1) == 0)
+    if (!busy && (blinkPhase & 1) == 0 && curY + viewOff < rows)
         win.canvas.fillRect(MARGIN + cast(int)(curX * CELL_W),
-                            MARGIN + cast(int)(curY * CELL_H + CELL_H - 3),
+                            MARGIN + cast(int)((curY + viewOff) * CELL_H + CELL_H - 3),
                             CELL_W, 2, COLOR_CURSOR);
+    if (viewOff > 0)
+    {
+        // a thin bar at the right edge: where the view is in the scrollback and the screen
+        int h = win.canvas.height - 2 * MARGIN;
+        uint total = sbCount + rows;
+        int th = cast(int)(cast(ulong)h * rows / total);
+        if (th < 4)
+            th = 4;
+        int ty = cast(int)(cast(ulong)(h - th) * (sbCount - viewOff) / sbCount);
+        win.canvas.fillRect(win.canvas.width - 4, MARGIN + ty, 2, th, COLOR_SCROLLBAR);
+    }
     windowCommit(&win);
 }
 
@@ -552,10 +657,33 @@ void runLine() @nogc nothrow
 
 // Events
 
+enum int SC_HOME = 0x47; // set-1 scancodes of the keys that scroll
+enum int SC_PGUP = 0x49;
+enum int SC_END  = 0x4F;
+enum int SC_PGDN = 0x51;
+
 void handleKey(const(GfxEvent)* ev) @nogc nothrow
 {
+    if ((ev.c & GFX_MOD_SHIFT) != 0 && (ev.c & GFX_MOD_EXT) != 0)
+    {
+        int page = cast(int)rows - 1;
+        if (ev.a == SC_PGUP)
+            scrollView(page);
+        else if (ev.a == SC_PGDN)
+            scrollView(-page);
+        else if (ev.a == SC_HOME)
+            scrollView(cast(int)sbCount);
+        else if (ev.a == SC_END)
+            scrollView(-cast(int)sbCount);
+        return;
+    }
     if (busy || (ev.c & (GFX_MOD_CTRL | GFX_MOD_EXT)) != 0)
         return;
+    if (viewOff != 0)
+    {
+        viewOff = 0;                    // typing shows the command line
+        dirty = true;
+    }
     int c = ev.b;
     if (c == 10 || c == 13)
         runLine();
@@ -580,6 +708,11 @@ void handleEvent(const(GfxEvent)* ev) @nogc nothrow
         handleKey(ev);
     else if (ev.type == GFX_EV_CLOSE)
         running = false;
+    else if (ev.type == GFX_EV_MOUSE)
+    {
+        if (ev.d != 0)
+            scrollView(cast(int)ev.d * WHEEL_LINES);    // wheel up (positive) goes back in time
+    }
     else if (ev.type == GFX_EV_RESIZE)
     {
         // windowPoll() has given the window its new canvas already: ev.a x ev.b is its size
@@ -672,7 +805,8 @@ int main(string[] args)
 
     // The user can resize the window, down to a few characters
     windowSetResizable(&win, true);
-    windowSetSizeLimits(&win, MIN_COLS * CELL_W + PAD_W, MIN_ROWS * CELL_H + PAD_H, 0, 0);
+    windowSetSizeLimits(&win, MIN_COLS * CELL_W + PAD_W, MIN_ROWS * CELL_H + PAD_H,
+                        SB_W * CELL_W + PAD_W, 0);
 
     tty = chCreate();
     if (tty < 0)
@@ -693,6 +827,7 @@ int main(string[] args)
         return 1;
     }
 
+    sb = cast(char*)umalloc(cast(size_t)SB_LINES * SB_W);   // if this fails there is no scrollback
     termClear();
     termPutString("DIOS Terminal\n");
     termPutString("Enter 'help' to list the built-in commands.\n");
@@ -718,6 +853,8 @@ int main(string[] args)
     chClose(tty); // programs still running lose their output
     windowClose(&win);
     ufree(cells);
+    if (sb !is null)
+        ufree(sb);
     if (fontImage.data.length > 0)
         ufree(fontImage.data.ptr);
     return 0;
