@@ -68,8 +68,9 @@ module wm;
  * This module only decides; drawing is render.d. Changes to what is on screen are reported as
  * damage rectangles (wmTakeDamage), so that render.d redraws just those.
  *
- * Ideas to continue: snapping of resized edges, maximize, minimize, a taskbar,
- * keyboard shortcuts (Alt+Tab needs a modifier the kernel does not report yet).
+ * Minimized windows are kept mapped but removed from the visible stacking order. The desktop
+ * taskbar receives window state through the graphics event protocol and asks us to activate one.
+ * Keyboard shortcuts (Alt+Tab needs a modifier the kernel does not report yet) remain future work.
  */
 
 import ulib.dios;
@@ -109,6 +110,8 @@ enum int WM_EDGE_B = 8;
 struct WmWindow
 {
     bool used;
+    bool minimized;
+    uint taskId;        // stable for this window, including when its surface is replaced
     uint surface;       // kernel surface id
     uint owner;         // task id of the program that owns it (see `ps` in the shell)
     int x, y;           // screen position of the top left corner of the drawable area
@@ -163,8 +166,10 @@ __gshared int wmResizeRight;
 __gshared int wmResizeBottom;
 __gshared bool wmResizeSupported;           // does the kernel do surface replacement? (set from GFX_INFO_RESIZE; without it no resizing)
 __gshared int wmCascade;                    // where the next window goes
+__gshared uint wmNextTaskId = 1;
 __gshared int wmMouseX;
 __gshared int wmMouseY;
+__gshared int wmMouseOver = -1;             // client window whose drawable area is under the pointer
 __gshared uint wmButtons;
 __gshared int wmScreenW;
 __gshared int wmScreenH;
@@ -188,6 +193,8 @@ void wmInit(int screenW, int screenH)
     wmCloseArmed = -1;
     wmResize = -1;
     wmCascade = 0;
+    wmNextTaskId = 1;
+    wmMouseOver = -1;
     wmScreenW = screenW;
     wmScreenH = screenH;
     wmSnapEnabled = WM_SNAP_DEFAULT;
@@ -199,6 +206,7 @@ void wmInit(int screenW, int screenH)
 /// Does the window have a frame (border, title bar, close button)? Borderless ones do not.
 bool wmDecorated(const(WmWindow)* w) { return (w.flags & GFX_WIN_BORDERLESS) == 0; }
 bool wmIsBottom(const(WmWindow)* w) { return (w.flags & GFX_WIN_BOTTOM) != 0; }
+bool wmNoFocus(const(WmWindow)* w) { return (w.flags & GFX_WIN_NOFOCUS) != 0; }
 
 /// The stacking layer of a set of flags: 0 = BOTTOM, 1 = ordinary, 2 = TOP. wmOrder is sorted by layer.
 int wmLayerOfFlags(uint flags)
@@ -439,11 +447,165 @@ private void wmSendClose(int idx)
     ugfxSend(wmTarget(&wmWindows[idx]), &e);
 }
 
+private void wmSendMouseLeave(int idx)
+{
+    GfxEvent e;
+    e.type = GFX_EV_MOUSE_LEAVE;
+    if (ugfxSend(wmTarget(&wmWindows[idx]), &e) != 0)
+        uprintf("gfxd: could not notify a client that the pointer left its window\n");
+}
+
+private bool wmHasTaskButton(const(WmWindow)* w)
+{
+    return w.used && wmLayer(w) == 1;
+}
+
+private int wmDesktopWindow()
+{
+    for (int i = 0; i < WM_MAX_WINDOWS; i++)
+        if (wmWindows[i].used && (wmWindows[i].flags & GFX_WIN_DESKTOP) == GFX_WIN_DESKTOP)
+            return i;
+    return -1;
+}
+
+private void wmNotifyTaskbar(uint taskId, uint owner, int state, bool present)
+{
+    int desktop = wmDesktopWindow();
+    if (desktop < 0)
+        return;
+
+    GfxEvent e;
+    e.type = GFX_EV_WM_TASK_STATE;
+    e.a = cast(int)taskId;
+    e.b = cast(int)owner;
+    e.c = state;
+    e.d = present ? 1 : 0;
+    if (ugfxSend(wmTarget(&wmWindows[desktop]), &e) != 0)
+        uprintf("gfxd: could not notify the desktop taskbar\n");
+}
+
+private void wmNotifyTaskbar(int idx)
+{
+    WmWindow* w = &wmWindows[idx];
+    if (wmHasTaskButton(w))
+    {
+        int state = 0;
+        if (w.minimized)
+            state |= GFX_TASK_MINIMIZED;
+        if (idx == wmFocus)
+            state |= GFX_TASK_FOCUSED;
+        wmNotifyTaskbar(w.taskId, w.owner, state, true);
+    }
+}
+
+private void wmNotifyTaskbarSnapshot()
+{
+    int desktop = wmDesktopWindow();
+    if (desktop < 0)
+        return;
+
+    GfxEvent reset;
+    reset.type = GFX_EV_WM_TASK_RESET;
+    if (ugfxSend(wmTarget(&wmWindows[desktop]), &reset) != 0)
+    {
+        uprintf("gfxd: could not reset the desktop taskbar\n");
+        return;
+    }
+    for (int i = 0; i < WM_MAX_WINDOWS; i++)
+        wmNotifyTaskbar(i);
+}
+
+private int wmNextFocusable(int exclude)
+{
+    for (int i = wmCount - 1; i >= 0; i--)
+    {
+        int idx = wmOrder[i];
+        if (idx != exclude && !wmNoFocus(&wmWindows[idx]))
+            return idx;
+    }
+    return -1;
+}
+
+private int wmNextAboveBottom(int exclude)
+{
+    for (int i = wmCount - 1; i >= 0; i--)
+    {
+        int idx = wmOrder[i];
+        if (idx != exclude && !wmIsBottom(&wmWindows[idx]) && !wmNoFocus(&wmWindows[idx]))
+            return idx;
+    }
+    return -1;
+}
+
+private int wmFindTask(uint taskId)
+{
+    for (int i = 0; i < WM_MAX_WINDOWS; i++)
+        if (wmWindows[i].used && wmWindows[i].taskId == taskId)
+            return i;
+    return -1;
+}
+
+private void wmRemoveFromOrder(int idx)
+{
+    int j = 0;
+    for (int i = 0; i < wmCount; i++)
+        if (wmOrder[i] != idx)
+            wmOrder[j++] = wmOrder[i];
+    wmCount = j;
+}
+
+/// A taskbar click minimizes the focused window, or restores and focuses any other window.
+void wmTaskbarAction(uint sourceSurface, uint taskId)
+{
+    int source = wmFind(sourceSurface);
+    int desktop = wmDesktopWindow();
+    int idx = wmFindTask(taskId);
+    if (source < 0 || desktop < 0 || idx < 0 ||
+        wmWindows[source].owner != wmWindows[desktop].owner ||
+        !wmHasTaskButton(&wmWindows[idx]))
+        return;
+
+    WmWindow* w = &wmWindows[idx];
+    if (w.minimized)
+    {
+        w.minimized = false;
+        wmRestack(idx);
+        wmDamageFrame(idx);
+        wmSetFocus(idx);
+        return;
+    }
+
+    if (wmFocus != idx)
+    {
+        wmRaise(idx);
+        wmSetFocus(idx);
+        return;
+    }
+
+    wmDamageFrame(idx);
+    w.minimized = true;
+    wmRemoveFromOrder(idx);
+    if (wmGrab == idx)
+        wmGrab = -1;
+    if (wmDrag == idx)
+        wmDrag = -1;
+    if (wmResize == idx)
+        wmResize = -1;
+    if (wmCloseArmed == idx)
+        wmCloseArmed = -1;
+    if (wmMouseOver == idx)
+        wmMouseOver = -1;
+    wmSetFocus(wmNextFocusable(-1));
+}
+
 /// Gives the keyboard to window `idx` (-1: nobody). The windows are told, the frames redrawn.
 void wmSetFocus(int idx)
 {
+    if (idx >= 0 && (wmWindows[idx].minimized || wmNoFocus(&wmWindows[idx])))
+        idx = -1;
     if (idx == wmFocus)
         return;
+    int old = wmFocus;
     if (wmFocus >= 0)
     {
         wmSendFocus(wmFocus, 0);
@@ -455,6 +617,10 @@ void wmSetFocus(int idx)
         wmSendFocus(idx, 1);
         wmDamageFrame(idx);
     }
+    if (old >= 0)
+        wmNotifyTaskbar(old);
+    if (idx >= 0)
+        wmNotifyTaskbar(idx);
 }
 
 /// Puts window `idx` at the front of its layer: wmOrder is sorted by layer (BOTTOM, ordinary, TOP),
@@ -481,6 +647,8 @@ private void wmRestack(int idx)
 /// Moves window `idx` in front of all others of its layer (see wmRestack).
 void wmRaise(int idx)
 {
+    if (wmWindows[idx].minimized)
+        return;
     // Already in front? Then it is the last window that is not in a higher layer.
     int layer = wmLayer(&wmWindows[idx]);
     int last = -1;
@@ -626,6 +794,9 @@ int wmAdd(uint surface, uint owner)
     WmWindow* w = &wmWindows[slot];
     *w = WmWindow.init;                     // no leftovers of a window that used this slot before
     w.used = true;
+    w.taskId = wmNextTaskId++;
+    if (wmNextTaskId == 0)
+        wmNextTaskId = 1;
     w.surface = surface;
     w.owner = owner;
     w.canvas.pixels = d.pixels;
@@ -651,6 +822,7 @@ int wmAdd(uint surface, uint owner)
 void wmSetHints(int idx, uint flags, int x, int y)
 {
     WmWindow* w = &wmWindows[idx];
+    bool wasTask = wmHasTaskButton(w);
     flags &= GFX_WIN_ALL;
     if ((flags & GFX_WIN_TOP) != 0)
         flags &= ~GFX_WIN_BOTTOM;           // both do not make sense: TOP wins
@@ -675,22 +847,30 @@ void wmSetHints(int idx, uint flags, int x, int y)
     if (wmResize == idx && !wmResizable(w))
         wmResize = -1;
 
-    if (layerChanged)
+    if (layerChanged && !w.minimized)
         wmRestack(idx);                     // otherwise it keeps its place among the windows
 
     // A shell window should not keep the keyboard it got as a new window if someone else can have it
-    if (wmFocus == idx && wmIsBottom(w))
+    if (wmFocus == idx)
     {
-        for (int i = wmCount - 1; i >= 0; i--)
+        if (wmNoFocus(w))
+            wmSetFocus(wmNextFocusable(idx));
+        else if (wmIsBottom(w))
         {
-            if (!wmIsBottom(&wmWindows[wmOrder[i]]))
-            {
-                wmSetFocus(wmOrder[i]);
-                break;
-            }
+            int next = wmNextAboveBottom(idx);
+            if (next >= 0)
+                wmSetFocus(next);
         }
     }
     wmDamageFrame(idx);                     // the frame as it is now
+
+    bool isTask = wmHasTaskButton(w);
+    if (wasTask && !isTask)
+        wmNotifyTaskbar(w.taskId, w.owner, 0, false);
+    else if (isTask)
+        wmNotifyTaskbar(idx);
+    if ((w.flags & GFX_WIN_DESKTOP) == GFX_WIN_DESKTOP)
+        wmNotifyTaskbarSnapshot();
 }
 
 /// The window `idx` ceases to exist: it is forgotten, the place it leaves is redrawn, the keyboard goes to the next one.
@@ -698,6 +878,9 @@ void wmSetHints(int idx, uint flags, int x, int y)
 private void wmDestroy(int idx)
 {
     WmWindow* w = &wmWindows[idx];
+    uint taskId = w.taskId;
+    uint owner = w.owner;
+    bool hadTaskButton = wmHasTaskButton(w);
     uint surface = w.surface;
     uint next = w.nextSurface;
 
@@ -724,6 +907,8 @@ private void wmDestroy(int idx)
         wmResize = -1;
     if (wmCloseArmed == idx)
         wmCloseArmed = -1;
+    if (wmMouseOver == idx)
+        wmMouseOver = -1;
     if (wmFocus == idx)
     {
         wmFocus = -1;                       // the window is gone, no FOCUS event for it
@@ -734,6 +919,8 @@ private void wmDestroy(int idx)
     ugfxServerUnmap(surface);
     if (next != 0)
         ugfxServerUnmap(next);
+    if (hadTaskButton)
+        wmNotifyTaskbar(taskId, owner, 0, false);
 }
 
 /// The program that owned the surface is gone (GFX_EV_SURFACE_GONE).
@@ -1091,6 +1278,14 @@ void wmHandleMouse(const(GfxEvent)* ev)
 
     int hit = wmWindowAt(wmMouseX, wmMouseY);
     int part = (hit >= 0) ? wmHitPart(hit, wmMouseX, wmMouseY) : WM_PART_NONE;
+    int over = (part == WM_PART_CLIENT) ? hit : -1;
+    if (over != wmMouseOver)
+    {
+        int previous = wmMouseOver;
+        wmMouseOver = over;
+        if (previous >= 0 && wmWindows[previous].used)
+            wmSendMouseLeave(previous);
+    }
 
     // A click brings the window to the front and gives it the keyboard. From then on, until
     // all buttons are up, the mouse belongs to that window (so dragging out of it works).
@@ -1099,7 +1294,8 @@ void wmHandleMouse(const(GfxEvent)* ev)
         if (hit >= 0)
         {
             wmRaise(hit);
-            wmSetFocus(hit);
+            if (!wmNoFocus(&wmWindows[hit]))
+                wmSetFocus(hit);
         }
         else
             wmSetFocus(-1);

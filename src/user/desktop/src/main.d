@@ -135,10 +135,25 @@ int main(string[] args)
 
     Canvas* canv = &desktop.canvas;
     
-    // Draw desktop background
+    // The background stays below application windows; a separate top-layer surface keeps the
+    // taskbar visible and clickable even when an application covers the bottom of the screen.
     wallpaperDraw(canv);
+    windowCommit(&desktop);
 
-    taskbarDraw(&taskbar, canv);
+    uint barHeight = taskbarHeight < gfxInfo.height ? taskbarHeight : gfxInfo.height;
+    int barY = cast(int)(gfxInfo.height - barHeight);
+    Window taskbarWindow;
+    if (!windowCreate(&taskbarWindow, gfxInfo.width, barHeight))
+    {
+        uprintf("Error: could not create the taskbar window\n");
+        windowClose(&desktop);
+        return 1;
+    }
+    windowSetHints(&taskbarWindow,
+        GFX_WIN_BORDERLESS | GFX_WIN_FIXED | GFX_WIN_TOP | GFX_WIN_POSITION | GFX_WIN_NOFOCUS,
+        0, barY);
+    taskbarDraw(&taskbar, &taskbarWindow.canvas, menuFontPresent ? &menuFont : null);
+    windowCommit(&taskbarWindow);
     
     // TODO: make configurable
     int imageViewerId = uspawn("/bin/image.elf", "/etc/desktop/splash.tga", STDOUT_INHERIT);
@@ -153,25 +168,39 @@ int main(string[] args)
     bool mouseDown = false;
     bool clicked = false;
     bool hoverChanged = false;
+    bool taskbarChanged = false;
+    uint clickedSurface = 0;
 
     while(running)
     {
         bool menuWasOpen = menuIsOpen(&menu);
         clicked = false;
         hoverChanged = false;
+        taskbarChanged = false;
+        clickedSurface = 0;
         MenuAction selectedAction = MenuAction.none;
         
         GfxEvent event;
         int got = ugfxPoll(&event, 16);
         while(got == 1)
         {
-            windowHandleEvent(&desktop, &event);
-            if (menuIsOpen(&menu))
+            if (event.surface == desktop.id)
+                windowHandleEvent(&desktop, &event);
+            else if (event.surface == taskbarWindow.id)
+                windowHandleEvent(&taskbarWindow, &event);
+            if (menuIsOpen(&menu) && event.surface == menu.window.id)
                 windowHandleEvent(&menu.window, &event);
 
             if (event.surface == desktop.id && event.type == GFX_EV_CLOSE)
                 running = false;
-            else if (event.surface == desktop.id && event.type == GFX_EV_MOUSE)
+            else if (event.surface == desktop.id && event.type == GFX_EV_WM_TASK_RESET)
+                taskbarChanged = taskbarResetTasks(&taskbar) || taskbarChanged;
+            else if (event.surface == desktop.id && event.type == GFX_EV_WM_TASK_STATE)
+                taskbarChanged = taskbarSetTask(&taskbar, cast(uint)event.a, cast(uint)event.b,
+                                                event.c, event.d != 0) || taskbarChanged;
+            else if (event.surface == taskbarWindow.id && event.type == GFX_EV_MOUSE_LEAVE)
+                hoverChanged = taskbarUpdateHover(&taskbar, -1, -1) || hoverChanged;
+            else if (event.surface == taskbarWindow.id && event.type == GFX_EV_MOUSE)
             {
                 // event.a, event.b: position inside the window
                 // event.c: buttons
@@ -186,6 +215,7 @@ int main(string[] args)
                 {
                     mouseDown = false;
                     clicked = true;
+                    clickedSurface = event.surface;
                 }
             }
             else if (menuIsOpen(&menu) && event.surface == menu.window.id)
@@ -206,20 +236,25 @@ int main(string[] args)
             
             got = ugfxPoll(&event, 0);
         }
-        if (hoverChanged)
-            taskbarDraw(&taskbar, canv);
-        windowCommit(&desktop);
+        if (hoverChanged || taskbarChanged)
+        {
+            taskbarDraw(&taskbar, &taskbarWindow.canvas, menuFontPresent ? &menuFont : null);
+            windowCommit(&taskbarWindow);
+        }
         
         if (clicked)
         {
-            TaskbarAction action = taskbarActionAt(&taskbar, mouseX, mouseY);
+            TaskbarAction action = clickedSurface == taskbarWindow.id
+                ? taskbarActionAt(&taskbar, mouseX, mouseY) : TaskbarAction.none;
+            if (menuWasOpen && action != TaskbarAction.menu)
+                menuClose(&menu);
             if (action == TaskbarAction.menu)
             {
                 if (menuWasOpen)
                     menuClose(&menu);
                 else if (menuFontPresent)
                 {
-                    if (!menuOpen(&menu, &menuFont, gfxInfo.width, gfxInfo.height, 0, taskbar.y))
+                    if (!menuOpen(&menu, &menuFont, gfxInfo.width, gfxInfo.height, 0, barY))
                         uprintf("Warning: could not open applications menu\n");
                 }
                 else
@@ -227,12 +262,25 @@ int main(string[] args)
             }
             else if (action == TaskbarAction.terminal)
                 openTerminal();
+            else if (clickedSurface == taskbarWindow.id)
+            {
+                uint taskId = taskbarTaskAt(&taskbar, mouseX, mouseY);
+                if (taskId != 0)
+                {
+                    GfxEvent request;
+                    request.type = GFX_EV_WM_TASK_ACTION;
+                    request.a = cast(int)taskId;
+                    if (ugfxSend(taskbarWindow.id, &request) != 0)
+                        uprintf("desktop: could not send the taskbar window action to gfxd\n");
+                }
+            }
         }
         if (selectedAction != MenuAction.none)
             launchMenuAction(selectedAction);
     }
 
     menuClose(&menu);
+    windowClose(&taskbarWindow);
     windowClose(&desktop);
     
     return 0;

@@ -20,21 +20,22 @@ An application can ask the window manager to treat its window specially by sendi
 | `GFX_WIN_POSITION` | put the drawable area at a given screen position |
 | `GFX_WIN_TOP` | always above all other windows (popup menus, tooltips) |
 | `GFX_WIN_RESIZABLE` | the user can resize it by dragging its edges and corners (see below) |
+| `GFX_WIN_NOFOCUS` | clicking the window does not give it keyboard focus |
 
-`GFX_WIN_DESKTOP` is all four together. The flags are independent, so e.g. `BORDERLESS` alone gives a plain undecorated normal window.
+`GFX_WIN_DESKTOP` combines `BORDERLESS`, `FIXED`, `BOTTOM` and `POSITION`. The flags are independent, so e.g. `BORDERLESS` alone gives a plain undecorated normal window.
 
 ```d
 GfxInfo info;
 ugfxInfo(&info);
 
-Window bar;
-windowCreateDesktop(&bar, info.width, 32, 0, info.height - 32);   // taskbar along the bottom edge
-// ... draw, windowCommit(&bar), then loop on windowPoll() as usual
+Window background;
+windowCreateDesktop(&background, info.width, info.height, 0, 0);
+// Draw the background here. A taskbar uses a separate top-layer, no-focus window.
 ```
 
 `windowSetHints()` / `windowSetPosition()` change the hints of an open window. Hints are requests handled by the server: the client library re-sends them whenever a server (re)starts, so a desktop program may be started before `gfx start`, but it must keep calling `windowPoll()`.
 
-Bottom windows form their own layer: among themselves they stack normally (a click raises one over the other bottom windows). Mouse clicks on a bottom window are delivered to it like for any window, so taskbar buttons and widgets work.
+Bottom windows form their own layer: among themselves they stack normally (a click raises one over the other bottom windows). Mouse clicks on a bottom window are delivered to it like for any window. A taskbar that must stay visible above applications should use a separate `GFX_WIN_TOP | GFX_WIN_NOFOCUS` surface; task state and activate/minimize requests use `GFX_EV_WM_TASK_STATE`, `GFX_EV_WM_TASK_RESET` and `GFX_EV_WM_TASK_ACTION`.
 
 ## Resizing
 

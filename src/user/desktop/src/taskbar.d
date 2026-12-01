@@ -27,6 +27,7 @@ module user.desktop.src.taskbar;
 
 import ulib.gfx;
 import config;
+import text;
 
 enum TaskbarAction
 {
@@ -48,13 +49,25 @@ private immutable TaskbarIcon[] icons =
     TaskbarIcon(iconSize, TaskbarAction.terminal)
 ];
 
+private struct TaskbarTask
+{
+    uint id;
+    uint owner;
+    int state;
+}
+
 struct Taskbar
 {
     uint sourceWidth;
     uint sourceHeight;
     uint[] pixels;
     int y;
+    int height;
+    int width;
     int hovered = -1;
+    uint hoveredTask;
+    TaskbarTask[32] tasks;
+    uint taskCount;
 }
 
 void taskbarInit(Taskbar* bar, ImageBGRA* image)
@@ -63,6 +76,8 @@ void taskbarInit(Taskbar* bar, ImageBGRA* image)
     bar.sourceHeight = image.height;
     bar.pixels = (cast(uint*)image.data.ptr)[0..image.data.length / uint.sizeof];
     bar.hovered = -1;
+    bar.hoveredTask = 0;
+    bar.taskCount = 0;
 }
 
 private bool iconAvailable(Taskbar* bar, const(TaskbarIcon)* icon)
@@ -83,14 +98,49 @@ private void drawIcon(Taskbar* bar, Canvas* canvas, const(TaskbarIcon)* icon, in
     }
 }
 
-void taskbarDraw(Taskbar* bar, Canvas* canvas)
+private int taskButtonWidth(const(Taskbar)* bar)
 {
-    bar.y = canvas.height - cast(int)taskbarHeight;
-    if (bar.y < 0)
-        bar.y = 0;
+    int start = cast(int)(icons.length * iconSize);
+    int available = bar.width - start;
+    if (available <= 0 || bar.taskCount == 0)
+        return 0;
 
-    int height = canvas.height - bar.y;
-    canvas.fillRect(0, bar.y, canvas.width, height, taskbarColor);
+    int width = available / cast(int)bar.taskCount;
+    return width > 180 ? 180 : width;
+}
+
+private void drawTaskLabel(TextFont* font, Canvas* canvas, uint owner, int x, int y, int width, int height)
+{
+    if (font is null || width < textCellWidth + 12)
+        return;
+
+    char[10] digits;
+    uint count = 0;
+    do
+    {
+        digits[count++] = cast(char)('0' + owner % 10);
+        owner /= 10;
+    }
+    while (owner != 0 && count < digits.length);
+
+    uint shown = cast(uint)((width - 12) / textCellWidth);
+    if (shown > count)
+        shown = count;
+    if (shown == 0)
+        return;
+
+    char[10] label;
+    for (uint i = 0; i < shown; i++)
+        label[i] = digits[count - 1 - i];
+    textDraw(font, canvas, label[0..shown], x + 6, y + (height - textLineHeight) / 2, 0x00FFFFFF);
+}
+
+void taskbarDraw(Taskbar* bar, Canvas* canvas, TextFont* font)
+{
+    bar.y = 0;
+    bar.height = canvas.height;
+    bar.width = canvas.width;
+    canvas.fillRect(0, bar.y, canvas.width, bar.height, taskbarColor);
 
     foreach (i, ref icon; icons)
     {
@@ -102,11 +152,31 @@ void taskbarDraw(Taskbar* bar, Canvas* canvas)
         if (bar.hovered == cast(int)i)
             canvas.rect(x, bar.y, cast(int)iconSize, cast(int)iconSize, taskbarHoverColor);
     }
+
+    int buttonWidth = taskButtonWidth(bar);
+    int buttonHeight = bar.height < cast(int)iconSize ? bar.height : cast(int)iconSize;
+    int start = cast(int)(icons.length * iconSize);
+    for (uint i = 0; i < bar.taskCount && buttonWidth > 0; i++)
+    {
+        TaskbarTask* task = &bar.tasks[i];
+        int x = start + cast(int)i * buttonWidth;
+        uint color = taskbarTaskColor;
+        if ((task.state & GFX_TASK_MINIMIZED) != 0)
+            color = taskbarMinimizedColor;
+        else if ((task.state & GFX_TASK_FOCUSED) != 0)
+            color = taskbarFocusedColor;
+
+        if (buttonWidth >= 4 && buttonHeight >= 6)
+            canvas.fillRect(x + 2, bar.y + 3, buttonWidth - 4, buttonHeight - 6, color);
+        if (bar.hoveredTask == task.id && buttonWidth >= 4 && buttonHeight >= 4)
+            canvas.rect(x + 1, bar.y + 2, buttonWidth - 2, buttonHeight - 4, taskbarHoverColor);
+        drawTaskLabel(font, canvas, task.owner, x, bar.y, buttonWidth, buttonHeight);
+    }
 }
 
 private int taskbarIconAt(Taskbar* bar, int x, int y)
 {
-    if (y < bar.y || y >= bar.y + cast(int)iconSize || x < 0)
+    if (y < bar.y || y >= bar.y + cast(int)iconSize || y >= bar.y + bar.height || x < 0)
         return -1;
 
     uint index = cast(uint)x / iconSize;
@@ -119,10 +189,12 @@ private int taskbarIconAt(Taskbar* bar, int x, int y)
 bool taskbarUpdateHover(Taskbar* bar, int x, int y)
 {
     int hovered = taskbarIconAt(bar, x, y);
-    if (hovered == bar.hovered)
+    uint hoveredTask = taskbarTaskAt(bar, x, y);
+    if (hovered == bar.hovered && hoveredTask == bar.hoveredTask)
         return false;
 
     bar.hovered = hovered;
+    bar.hoveredTask = hoveredTask;
     return true;
 }
 
@@ -130,4 +202,60 @@ TaskbarAction taskbarActionAt(Taskbar* bar, int x, int y)
 {
     int index = taskbarIconAt(bar, x, y);
     return index < 0 ? TaskbarAction.none : icons[index].action;
+}
+
+uint taskbarTaskAt(Taskbar* bar, int x, int y)
+{
+    if (taskbarIconAt(bar, x, y) >= 0 || y < bar.y ||
+        y >= bar.y + bar.height || x < cast(int)(icons.length * iconSize))
+        return 0;
+
+    int buttonWidth = taskButtonWidth(bar);
+    if (buttonWidth <= 0)
+        return 0;
+    uint index = cast(uint)(x - cast(int)(icons.length * iconSize)) / cast(uint)buttonWidth;
+    return index < bar.taskCount ? bar.tasks[index].id : 0;
+}
+
+bool taskbarResetTasks(Taskbar* bar)
+{
+    if (bar.taskCount == 0)
+        return false;
+    bar.taskCount = 0;
+    bar.hoveredTask = 0;
+    return true;
+}
+
+bool taskbarSetTask(Taskbar* bar, uint id, uint owner, int state, bool present)
+{
+    uint index = 0;
+    while (index < bar.taskCount && bar.tasks[index].id != id)
+        index++;
+
+    if (!present)
+    {
+        if (index == bar.taskCount)
+            return false;
+        for (uint i = index + 1; i < bar.taskCount; i++)
+            bar.tasks[i - 1] = bar.tasks[i];
+        bar.taskCount--;
+        if (bar.hoveredTask == id)
+            bar.hoveredTask = 0;
+        return true;
+    }
+
+    bool added = index == bar.taskCount;
+    if (added)
+    {
+        if (bar.taskCount == bar.tasks.length)
+            return false;
+        bar.taskCount++;
+    }
+    TaskbarTask* task = &bar.tasks[index];
+    if (!added && task.owner == owner && task.state == state)
+        return false;
+    task.id = id;
+    task.owner = owner;
+    task.state = state;
+    return true;
 }

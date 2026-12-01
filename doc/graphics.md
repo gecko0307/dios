@@ -34,6 +34,9 @@ From the server to the client:
 - `GFX_EV_FOCUS` (33) - a = 1 gained, 0 lost keyboard focus
 - `GFX_EV_CLOSE` (34) - the user asked to close the window
 - `GFX_EV_RESIZE` (35) - a, b = width, height the window manager wants for the drawable area
+- `GFX_EV_MOUSE_LEAVE` (36) - the pointer left the window's drawable area
+- `GFX_EV_WM_TASK_STATE` - a = stable window id, b = owner task id, c = `GFX_TASK_*`, d = 1 present / 0 removed
+- `GFX_EV_WM_TASK_RESET` - clear the task list before a task-state snapshot
 
 Multi-directional:
 
@@ -44,6 +47,9 @@ From the client to the server (requests to the window manager, 0x1000..0x10FF ra
 - `GFX_EV_WM_HINTS` = `GFX_EV_USER + 0` - surface; a = `GFX_WIN_*` flags, b, c = x, y (only with `GFX_WIN_POSITION`)
 - `GFX_EV_WM_LIMITS` = `GFX_EV_USER + 1` - surface; a, b = smallest width, height the user may resize it to, c, d = largest (0: no limit)
 - `GFX_EV_WM_RESIZE_REFUSED` = `GFX_EV_USER + 2` - surface; a, b = the size from a `GFX_EV_RESIZE` that the client did not take.
+- `GFX_EV_WM_TASK_ACTION` = `GFX_EV_USER + 3` - desktop taskbar request; a = stable window id to activate or minimize
+
+`GFX_TASK_MINIMIZED` and `GFX_TASK_FOCUSED` are the state bits in `GFX_EV_WM_TASK_STATE.c`.
 
 ### Types
 
@@ -148,13 +154,15 @@ Opens a window of `width` x `height` pixels. Returns `false` if it could not be 
 
 Asks the window manager to treat the window in a special way: `flags` is a combination of `GFX_WIN_*` (0 = an ordinary window again). With `GFX_WIN_POSITION` the window is put at x, y on the screen (its top left drawable pixel); without it x and y are ignored and the window stays where it is.
 
+`GFX_WIN_NOFOCUS` prevents clicks from giving a window keyboard focus. A desktop taskbar uses it on a separate top-layer surface. GFXD sends task-state reset and update events to the desktop window; sending `GFX_EV_WM_TASK_ACTION` from a desktop-owned surface activates the requested window, or minimizes it when it already has focus. Minimization is handled entirely by GFXD; the kernel does not suspend the application.
+
 `void windowSetPosition(Window* win, int x, int y)`
 
 Moves a window that has the `GFX_WIN_POSITION` hint (or gives it one) to x, y on the screen.
 
 `bool windowCreateDesktop(Window* win, uint width, uint height, int x, int y)`
 
-Opens a window for a desktop shell (a background, a taskbar, a widget): no frame, cannot be moved by the user, always below all other windows, at x, y on the screen. The size of the screen is in `ugfxInfo`.
+Opens a window for a desktop background or bottom-layer widget: no frame, cannot be moved by the user, always below all other windows, at x, y on the screen. The size of the screen is in `ugfxInfo`.
 
 `bool windowCreatePopup(Window* win, uint width, uint height, int x, int y)`
 

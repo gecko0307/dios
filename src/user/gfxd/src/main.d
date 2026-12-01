@@ -98,6 +98,11 @@ void handleEvent(const(GfxEvent)* ev)
             wmResizeRefused(ev.surface, ev.a, ev.b);
             break;
 
+        case GFX_EV_WM_TASK_ACTION:
+            // From the desktop: ev.a is the stable taskbar window id.
+            wmTaskbarAction(ev.surface, cast(uint)ev.a);
+            break;
+
         case GFX_EV_VISIBLE:
             renderVisible = ev.a != 0;
             sceneDirty = true;          // when we get the screen back it must be repainted fully
@@ -188,10 +193,10 @@ int main(string[] args)
             }
             else
             {
-                if (renderHasDamage)
-                    renderFlushDamage();    // window content: only the changed area
                 if (cursorDirty)
-                    renderCursorMove();     // two small rectangles
+                    renderCursorMove();     // remove the old cursor before applying window damage
+                if (renderHasDamage)
+                    renderFlushDamage();    // window content: only the changed area, with the cursor restored
             }
             sceneDirty = false;
             cursorDirty = false;

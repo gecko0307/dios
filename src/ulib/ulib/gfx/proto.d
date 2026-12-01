@@ -75,6 +75,7 @@ enum uint GFX_EV_SERVER         = 32;   // surface; a = 1: a server is running n
 enum uint GFX_EV_FOCUS          = 33;   // a = 1 gained, 0 lost keyboard focus
 enum uint GFX_EV_CLOSE          = 34;   // the user asked to close the window
 enum uint GFX_EV_RESIZE         = 35;   // a, b = width, height the window manager wants for the drawable area (see below)
+enum uint GFX_EV_MOUSE_LEAVE    = 36;   // the pointer left the window's drawable area
 
 // From here on: free for you. Clients may only send these (to the server); the server may send anything.
 enum uint GFX_EV_USER           = 0x1000;
@@ -84,6 +85,9 @@ enum uint GFX_EV_USER           = 0x1000;
 enum uint GFX_EV_WM_HINTS       = GFX_EV_USER + 0;  // surface; a = GFX_WIN_* flags, b, c = x, y (only with GFX_WIN_POSITION)
 enum uint GFX_EV_WM_LIMITS      = GFX_EV_USER + 1;  // surface; a, b = smallest width, height the user may resize it to, c, d = largest (0: no limit)
 enum uint GFX_EV_WM_RESIZE_REFUSED = GFX_EV_USER + 2;   // surface; a, b = the size from a GFX_EV_RESIZE that the client did not take
+enum uint GFX_EV_WM_TASK_ACTION = GFX_EV_USER + 3;  // desktop -> server; a = taskbar window id to activate/minimize
+enum uint GFX_EV_WM_TASK_STATE  = GFX_EV_USER + 4;  // server -> desktop; a = window id, b = owner task id, c = GFX_TASK_*, d = present
+enum uint GFX_EV_WM_TASK_RESET  = GFX_EV_USER + 5;  // server -> desktop; clear taskbar windows before a state snapshot
 
 // GfxEvent.a of GFX_EV_WM_HINTS: how the window manager treats the window. The flags are independent.
 enum uint GFX_WIN_BORDERLESS = 1;       // no frame, no title bar, no close button: the window is just its drawable area
@@ -92,9 +96,14 @@ enum uint GFX_WIN_BOTTOM     = 4;       // always below all other windows; click
 enum uint GFX_WIN_POSITION   = 8;       // b, c are the screen position of the top left corner of the drawable area
 enum uint GFX_WIN_TOP        = 16;      // always above all other windows (popup menus, tooltips). Wins over GFX_WIN_BOTTOM
 enum uint GFX_WIN_RESIZABLE  = 32;      // the user can drag its edges and corners; the client gets GFX_EV_RESIZE (ignored with GFX_WIN_BORDERLESS)
-enum uint GFX_WIN_ALL        = 63;
+enum uint GFX_WIN_NOFOCUS    = 64;      // clicking this window does not give it keyboard focus
+enum uint GFX_WIN_ALL        = 127;
 
-// Desktop shell windows (a desktop background, taskbar, widgets) are BORDERLESS | FIXED | BOTTOM | POSITION.
+// GfxEvent.c of GFX_EV_WM_TASK_STATE
+enum int GFX_TASK_MINIMIZED = 1;
+enum int GFX_TASK_FOCUSED   = 2;
+
+// Desktop backgrounds and bottom-layer widgets are BORDERLESS | FIXED | BOTTOM | POSITION.
 enum uint GFX_WIN_DESKTOP    = GFX_WIN_BORDERLESS | GFX_WIN_FIXED | GFX_WIN_BOTTOM | GFX_WIN_POSITION;
 
 // A popup menu or a tooltip is BORDERLESS | FIXED | TOP | POSITION.
