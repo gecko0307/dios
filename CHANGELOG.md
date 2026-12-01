@@ -5,6 +5,7 @@ DIOS 0.13.0 - 2 Dec, 2026
   - New syscalls `SYS_TASK_KILL`, `SYS_CH_WRITE`
 - **Desktop**:
   - Applications menu
+  - Tasks
   - New icons + dark color theme
 - **GTerm**:
   - Stdin and `Ctrl+C` support
