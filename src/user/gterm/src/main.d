@@ -46,14 +46,15 @@ module main;
  * Resizing: the grid gets as many columns and rows as fit in the window. The text stays where it is
  * (cut off at the right and bottom of a smaller window; if the cursor would be below it, the top lines
  * go instead), except for the command being typed, which is put back below the output at the new width.
- * Lines that were wrapped are not joined again.
+ * Lines that were wrapped are not joined again, and what a narrower window hides is back when it is wider.
  *
  * Scrollback: the lines that scroll off the top (or are dropped by making the window smaller) are kept,
  * the last SB_LINES of them. The mouse wheel, or Shift+PageUp / Shift+PageDown / Shift+Home / Shift+End,
  * shows them; typing, or the next command, brings the view back to the bottom. Output that arrives
  * meanwhile does not move the view. Making the window taller takes lines back from the scrollback.
  * "clear" empties it. Lines are kept at their width when they scrolled off, cut at SB_W columns,
- * which is also the widest the window can be made.
+ * which is also the widest the window can be made. Rows of the screen are kept that wide too, so
+ * a narrower window only hides the right of the lines.
  *
  * Not yet implemented:
  *  - input for the programs (they cannot read keys),
@@ -100,7 +101,7 @@ __gshared ImageBGRA fontImage;
 __gshared Canvas font;
 __gshared int tty = -1;
 
-__gshared char* cells; // cols x rows characters, row after row
+__gshared char* cells; // rows x SB_W characters, row after row; only the first `cols` of a row are shown
 __gshared uint cols;
 __gshared uint rows;
 __gshared uint curX;
@@ -177,7 +178,7 @@ void termClear() @nogc nothrow
     sbCount = 0;
     sbHead = 0;
     viewOff = 0;
-    for (uint i = 0; i < cols * rows; i++)
+    for (uint i = 0; i < SB_W * rows; i++)
         cells[i] = ' ';
     curX = 0;
     curY = 0;
@@ -187,7 +188,7 @@ void termClear() @nogc nothrow
 
 void termScroll() @nogc nothrow
 {
-    sbPush(cells, cols);
+    sbPush(cells, SB_W);
     if (viewOff > 0)
     {
         // the view stays on what it shows: the lines move up by one
@@ -195,11 +196,11 @@ void termScroll() @nogc nothrow
         if (viewOff > sbCount)
             viewOff = sbCount;
     }
-    memmove(cells, cells + cols, cols * (rows - 1));
+    memmove(cells, cells + SB_W, SB_W * (rows - 1));
     if (promptY > 0)
         promptY--;
-    for (uint i = 0; i < cols; i++)
-        cells[cols * (rows - 1) + i] = ' ';
+    for (uint i = 0; i < SB_W; i++)
+        cells[SB_W * (rows - 1) + i] = ' ';
 }
 
 /// The grid that fits in a window of w x h pixels.
@@ -217,28 +218,38 @@ uint rowsFor(int h) @nogc nothrow
     return r < 1 ? 1 : cast(uint)r;
 }
 
-/// Makes the grid newCols x newRows. What is on it stays at its place from the top left; but if the cursor
-/// would be below the new bottom, the lines at the top go to the scrollback so that it stays in sight.
+/// Makes the grid newCols x newRows. Rows are stored SB_W characters wide whatever the window is, so
+/// making the window narrower only hides the right of the lines: they are back when it is wider again.
+/// What is on the grid stays at its place from the top left; but if the cursor would be below the new
+/// bottom, the lines at the top go to the scrollback so that it stays in sight.
 /// When the grid gets taller, lines come back from the scrollback to fill the top.
 /// Does nothing if there is no memory.
 void termResize(uint newCols, uint newRows) @nogc nothrow
 {
-    if (newCols == cols && newRows == rows)
+    if (newRows == rows)
+    {
+        if (newCols != cols)
+        {
+            cols = newCols;
+            if (curX >= cols)
+                curX = cols - 1;
+            dirty = true;
+        }
         return;
-    char* fresh = cast(char*)umalloc(cast(size_t)newCols * newRows);
+    }
+    char* fresh = cast(char*)umalloc(cast(size_t)SB_W * newRows);
     if (fresh is null)
         return;
-    for (uint i = 0; i < newCols * newRows; i++)
+    for (uint i = 0; i < SB_W * newRows; i++)
         fresh[i] = ' ';
 
     uint drop = (curY >= newRows) ? curY - newRows + 1 : 0;
     uint keepRows = (rows > drop) ? rows - drop : 0;
     if (keepRows > newRows)
         keepRows = newRows;
-    uint keepCols = (cols < newCols) ? cols : newCols;
 
     for (uint r = 0; r < drop && r < rows; r++)
-        sbPush(cells + r * cols, cols);
+        sbPush(cells + r * SB_W, SB_W);
 
     uint pull = 0;
     if (newRows > rows)
@@ -247,12 +258,11 @@ void termResize(uint newCols, uint newRows) @nogc nothrow
         if (pull > sbCount)
             pull = sbCount;
         for (uint k = 0; k < pull; k++)
-            sbPop(fresh + (pull - 1 - k) * newCols, newCols);   // the newest line goes lowest
+            sbPop(fresh + (pull - 1 - k) * SB_W, SB_W);     // the newest line goes lowest
     }
 
-    for (uint r = 0; r < keepRows; r++)
-        for (uint c = 0; c < keepCols; c++)
-            fresh[(r + pull) * newCols + c] = cells[(r + drop) * cols + c];
+    for (uint i = 0; i < keepRows * SB_W; i++)
+        fresh[pull * SB_W + i] = cells[drop * SB_W + i];
 
     ufree(cells);
     cells = fresh;
@@ -295,7 +305,7 @@ void termPutChar(ubyte c) @nogc nothrow
             curY--;
             curX = cols - 1;
         }
-        cells[curY * cols + curX] = ' ';
+        cells[curY * SB_W + curX] = ' ';
     }
     else if (c == 9)
     {
@@ -306,7 +316,7 @@ void termPutChar(ubyte c) @nogc nothrow
         termClear();
     else
     {
-        cells[curY * cols + curX] = (c >= 32 && c < 127) ? cast(char)c : '?';
+        cells[curY * SB_W + curX] = (c >= 32 && c < 127) ? cast(char)c : '?';
         curX++;
         if (curX >= cols)
             termNewline();
@@ -354,7 +364,7 @@ void parkInput() @nogc nothrow
 {
     if (busy || parked)
         return;
-    for (uint i = promptY * cols; i < (curY + 1) * cols; i++)
+    for (uint i = promptY * SB_W; i < (curY + 1) * SB_W; i++)
         cells[i] = ' ';
     curX = 0;
     curY = promptY;
@@ -437,7 +447,7 @@ void render() @nogc nothrow
     for (uint row = 0; row < rows; row++)
     {
         // the view starts viewOff lines above the grid: its first rows are scrollback lines
-        const(char)* text = (row >= viewOff) ? cells + (row - viewOff) * cols
+        const(char)* text = (row >= viewOff) ? cells + (row - viewOff) * SB_W
                                              : sbLine(viewOff - row - 1);
         for (uint col = 0; col < cols; col++)
         {
@@ -818,7 +828,7 @@ int main(string[] args)
 
     cols = INIT_COLS;
     rows = INIT_ROWS;
-    cells = cast(char*)umalloc(cast(size_t)cols * rows);
+    cells = cast(char*)umalloc(cast(size_t)SB_W * rows);
     if (cells is null)
     {
         uputs("gterm: out of memory\n");
