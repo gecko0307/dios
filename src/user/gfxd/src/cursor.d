@@ -61,7 +61,7 @@ struct CursorImage
 __gshared CursorImage[CURSOR_KINDS] cursors;
 
 private __gshared const(char)*[CURSOR_KINDS] cursorFiles = [
-    "/etc/gfxd/cursor.tga".ptr,
+    "/etc/gfxd/cursor-arrow.tga".ptr,
     "/etc/gfxd/cursor-ew.tga".ptr,
     "/etc/gfxd/cursor-ns.tga".ptr,
     "/etc/gfxd/cursor-nwse.tga".ptr,
@@ -96,8 +96,8 @@ private bool loadCursorImage(int kind, bool colorKeyed)
     }
     else
     {
-        c.hotX = cast(int)(c.width / 2);
-        c.hotY = cast(int)(c.height / 2);
+        c.hotX = 15;
+        c.hotY = 15;
     }
     return true;
 }
