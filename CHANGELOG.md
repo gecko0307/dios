@@ -1,3 +1,8 @@
+DIOS 0.13.0 - TBD
+-----------------
+- **Kernel**:
+  - Wake PCI on startup.
+
 DIOS 0.12.0 - 1 Dec, 2026
 -------------------------
 - **Kernel**:
