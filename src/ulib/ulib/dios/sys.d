@@ -76,60 +76,72 @@ enum ulong SYS_CH_STAT   = SYS_GROUP2 + 2;
 enum ulong SYS_CH_CLOSE  = SYS_GROUP2 + 3;
 
 // System calls group 3 (300-399): reserved
-enum ulong SYS_GROUP3   = 300;
+enum ulong SYS_GROUP3 = 300;
 
 // System calls group 4 (400-499): reserved
-enum ulong SYS_GROUP4   = 400;
+enum ulong SYS_GROUP4 = 400;
 
 // System calls group 5 (500-599): reserved
-enum ulong SYS_GROUP5   = 500;
+enum ulong SYS_GROUP5 = 500;
 
 // System calls group 6 (600-699): reserved
-enum ulong SYS_GROUP6   = 600;
+enum ulong SYS_GROUP6 = 600;
 
 // System calls group 7 (700-799): reserved
-enum ulong SYS_GROUP7   = 700;
+enum ulong SYS_GROUP7 = 700;
 
 // System calls group 8 (800-899): reserved
-enum ulong SYS_GROUP8   = 800;
+enum ulong SYS_GROUP8 = 800;
 
 // System calls group 9 (900-999): reserved
-enum ulong SYS_GROUP9   = 900;
+enum ulong SYS_GROUP9 = 900;
 
 // Extended system calls
-enum ulong SYS_EXT1     = 1000; // Graphics server
-enum ulong SYS_EXT2     = 2000; // Reserved
-enum ulong SYS_EXT3     = 3000; // Reserved
-enum ulong SYS_EXT4     = 4000; // Reserved
+enum ulong SYS_EXT1 = 1000; // Graphics server
+enum ulong SYS_EXT2 = 2000; // Reserved
+enum ulong SYS_EXT3 = 3000; // Reserved
+enum ulong SYS_EXT4 = 4000; // Reserved
 
 // Recognized by SYS_STR
-enum uint SYS_STR_VERSION = 0;
-enum uint SYS_STR_ABOUT   = 1;
+enum: uint
+{
+    SYS_STR_VERSION = 0,
+    SYS_STR_ABOUT   = 1
+}
 
 // Standard output targets for uspawn()
-enum uint STDOUT_CONSOLE = 0;           // the kernel console (what the kernel shell shows)
-enum uint STDOUT_INHERIT = 0xFFFFFFFF;  // wherever the spawning program writes itself
+enum: uint
+{
+    STDOUT_CONSOLE = 0,           // the kernel console (what the kernel shell shows)
+    STDOUT_INHERIT = 0xFFFFFFFF   // wherever the spawning program writes itself
+}
 
 // uopen() flags
-enum int O_RDONLY = 0;
-enum int O_WRONLY = 1;
-enum int O_RDWR   = 2;
-// Combine with O_WRONLY or O_RDWR. Writing works on FAT32 volumes mounted with "rw" (shell: mount N NAME rw).
-enum int O_CREATE = 0x40;   // create the file if it does not exist
-enum int O_TRUNC  = 0x200;  // make it empty
-enum int O_APPEND = 0x400;  // every write goes to the end
+enum: int
+{
+    O_RDONLY = 0,
+    O_WRONLY = 1,
+    O_RDWR   = 2,
+    // Combine with O_WRONLY or O_RDWR. Writing works on FAT32 volumes mounted with "rw" (shell: mount N NAME rw).
+    O_CREATE = 0x40,   // create the file if it does not exist
+    O_TRUNC  = 0x200,  // make it empty
+    O_APPEND = 0x400   // every write goes to the end
+}
 
 // Error codes returned (negated) by the file system calls that change things
-enum int UERR_IO = -1;
-enum int UERR_NOT_FOUND = -2;
-enum int UERR_EXISTS = -3;
-enum int UERR_NO_SPACE = -4;
-enum int UERR_BAD_NAME = -5;
-enum int UERR_NOT_EMPTY = -6;
-enum int UERR_IS_DIR = -7;
-enum int UERR_NOT_DIR = -8;
-enum int UERR_READ_ONLY = -9;
-enum int UERR_INVALID = -10;
+enum: int
+{
+    UERR_IO = -1,
+    UERR_NOT_FOUND = -2,
+    UERR_EXISTS = -3,
+    UERR_NO_SPACE = -4,
+    UERR_BAD_NAME = -5,
+    UERR_NOT_EMPTY = -6,
+    UERR_IS_DIR = -7,
+    UERR_NOT_DIR = -8,
+    UERR_READ_ONLY = -9,
+    UERR_INVALID = -10
+}
 
 /**
  * What ucpuFeatures() returns: a mask of these (the same numbers as in the kernel, cpu.d).
@@ -153,6 +165,26 @@ enum: uint
     CPU_LZCNT  = 1u << 12
 }
 
+// useek() origins
+enum: int
+{
+    SEEK_SET = 0,
+    SEEK_CUR = 1,
+    SEEK_END = 2
+}
+
+// Key codes returned by getkey (besides plain ASCII; Enter is 10).
+enum: int
+{
+    KEY_UP = 0x101,
+    KEY_DOWN = 0x102,
+    KEY_LEFT = 0x103,
+    KEY_RIGHT = 0x104,
+    KEY_HOME = 0x105,
+    KEY_END = 0x106,
+    KEY_DELETE = 0x107
+}
+
 struct DateTime
 {
     ushort year;
@@ -163,11 +195,6 @@ struct DateTime
     ubyte minute;
     ubyte second;
 }
-
-// useek() origins
-enum int SEEK_SET = 0;
-enum int SEEK_CUR = 1;
-enum int SEEK_END = 2;
 
 struct UStat
 {
@@ -183,15 +210,6 @@ struct UDirent
     uint isDir;
     char[256] name;
 }
-
-// Key codes returned by getkey (besides plain ASCII; Enter is 10).
-enum int KEY_UP = 0x101;
-enum int KEY_DOWN = 0x102;
-enum int KEY_LEFT = 0x103;
-enum int KEY_RIGHT = 0x104;
-enum int KEY_HOME = 0x105;
-enum int KEY_END = 0x106;
-enum int KEY_DELETE = 0x107;
 
 extern(C):
 
