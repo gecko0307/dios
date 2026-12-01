@@ -110,8 +110,8 @@ enum ulong USER_STACK_TOP = 0x80000000;
 enum uint  USER_STACK_PAGES = 16;
 enum ulong USER_ARGS_MAX = 256;
 
-enum uint PROC_MAX_PROGRAMS = 16;
-enum uint PROC_NAME_MAX = 32;
+enum uint PROC_MAX_PROGRAMS = 63; //16;
+enum uint PROC_NAME_MAX = 64;
 
 enum ulong USER_HEAP_BASE  = USER_IMAGE_MAX;
 enum ulong USER_SHM_BASE   = 0x70000000; // shared memory window
@@ -241,7 +241,7 @@ struct Program
     ulong size;
 }
 
-enum uint TASK_MAX = 8;                 // slot 0 is the kernel, so 7 programs at a time
+enum uint TASK_MAX = 64; //8;           // slot 0 is the kernel, so 7 programs at a time
 enum ulong TASK_STACK_SIZE = 65536;     // kernel stack per task
 enum uint TASK_SLICE_MS = 4;            // length of a time slice of a program
 // ... in ticks (see TICK_HZ in clock.d): at least one, a slice cannot be shorter than the tick

@@ -47,7 +47,9 @@ module dios.core.tty;
  * All of this runs in the kernel's single-threaded, non-preemptive context: no locks.
  */
 
-enum uint TTY_MAX = 4;                  // channels at the same time
+import dios.core.proc;
+
+enum uint TTY_MAX = TASK_MAX;           // channels at the same time
 enum uint TTY_BUF_SIZE = 4096;          // bytes per channel, power of two
 enum uint TTY_IN_SIZE = 256;            // bytes of input (keys) per channel, power of two
 enum uint TTY_CONSOLE = 0;              // stdoutId of the kernel console
