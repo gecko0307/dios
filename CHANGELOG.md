@@ -3,6 +3,8 @@ DIOS 0.13.0 - 2 Dec, 2026
 - **Kernel**:
   - Wake PCI on startup
   - New syscalls `SYS_TASK_KILL`, `SYS_CH_WRITE`
+- **GFXD**:
+  - Many WM improvements, including task state tracking, window titles
 - **Desktop**:
   - Applications menu
   - Tasks
