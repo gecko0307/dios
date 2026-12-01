@@ -63,7 +63,11 @@ module dios.core.proc;
  *
  * Standard output: write() and clear() go to the stdout target of the calling task
  * (Task.stdoutId): the kernel console (0, the default, what the shell shows) or a channel
- * (tty.d) read by a user program such as a terminal. A task inherits nothing implicitly:
+ * (tty.d) read by a user program such as a terminal. The same channel carries the input the other
+ * way: a task whose stdout is a channel gets its keys (getkey) from that channel, as 4 byte values
+ * (the same numbers getkey returns) that the terminal puts there with SYS_CH_WRITE; the keyboard is
+ * not read. (Programs of one channel share its input.) The terminal can end such a program
+ * (SYS_TASK_KILL), which is what Ctrl+C does there. A task inherits nothing implicitly:
  * programs started by the shell write to the console; programs started with spawn() get the
  * target the spawner chose (see sysSpawn).
  *
@@ -131,6 +135,7 @@ enum ulong SYS_SPAWN    = SYS_GROUP0 + 11;
 enum ulong SYS_STR      = SYS_GROUP0 + 12;
 enum ulong SYS_TASK_ALIVE = SYS_GROUP0 + 13;
 enum ulong SYS_TASK_FIND  = SYS_GROUP0 + 14;
+enum ulong SYS_TASK_KILL  = SYS_GROUP0 + 16;    // (id) -> 0; ends a program that writes to a channel the caller reads
 enum ulong SYS_CPUFEATURES = SYS_GROUP0 + 15;   // -> mask of SIMD_* / CPU_* (cpu.d): what the CPU can do
 
 enum uint SPAWN_INHERIT = 0xFFFFFFFF; // SYS_SPAWN: use the caller's own stdout
@@ -163,6 +168,7 @@ enum ulong SYS_CH_CREATE = SYS_GROUP2 + 0;
 enum ulong SYS_CH_READ   = SYS_GROUP2 + 1;
 enum ulong SYS_CH_STAT   = SYS_GROUP2 + 2;
 enum ulong SYS_CH_CLOSE  = SYS_GROUP2 + 3;
+enum ulong SYS_CH_WRITE  = SYS_GROUP2 + 4;      // (ch, buf, n): input (keys) for the programs of the channel
 
 // System calls group 3 (300-399): reserved
 enum ulong SYS_GROUP3   = 300;
@@ -1113,8 +1119,36 @@ long procKeyCode(const(KeyEvent)* ev) @nogc nothrow
     return (c != 0) ? c : -1;
 }
 
+// getkey() of a program that writes to a channel: its keys are what the terminal sent.
+long sysGetKeyTty(bool block) @nogc nothrow
+{
+    for (;;)
+    {
+        long have = ttyPendingIn(cur.stdoutId);
+        if (have < 0)
+        {
+            // the terminal is gone: nobody will ever type
+            if (!block)
+                return -1;
+            taskExit(1);
+        }
+        if (have >= 4)
+        {
+            ubyte[4] b;
+            ttyGetIn(cur.stdoutId, b.ptr, 4);
+            return cast(long)cast(int)(cast(uint)b[0] | (cast(uint)b[1] << 8) | (cast(uint)b[2] << 16) |
+                                       (cast(uint)b[3] << 24));
+        }
+        if (!block)
+            return -1;
+        sysSleep(5);
+    }
+}
+
 long sysGetKey(bool block) @nogc nothrow
 {
+    if (cur.stdoutId != TTY_CONSOLE)
+        return sysGetKeyTty(block);
     for (;;)
     {
         if (cur is fgTask)
@@ -1235,6 +1269,26 @@ long sysChannelRead(ulong id, ulong buf, ulong len) @nogc nothrow
     if (!ttyIsReader(cast(uint)id, cur.id) || !procUserOk(buf, len, true))
         return -1;
     return ttyGet(cast(uint)id, cast(ubyte*)buf, len);
+}
+
+// The reader sends input to the programs that write to the channel: all len bytes or none (returns 0).
+long sysChannelWriteIn(ulong id, ulong buf, ulong len) @nogc nothrow
+{
+    if (len == 0 || len > TTY_IN_SIZE || !ttyIsReader(cast(uint)id, cur.id) || !procUserOk(buf, len, false))
+        return -1;
+    return ttyPutIn(cast(uint)id, cast(const(ubyte)*)buf, len);
+}
+
+// End a program whose output goes to a channel that the caller reads.
+long sysTaskKill(ulong id) @nogc nothrow
+{
+    if (id == 0 || id > 0xFFFFFFFF)
+        return -1;
+    Task* t = procFindId(cast(uint)id);
+    if (t is null || t is cur || t.stdoutId == TTY_CONSOLE || !ttyIsReader(t.stdoutId, cur.id))
+        return -1;
+    taskKill(t, 130);                   // procPoll() frees what it had
+    return 0;
 }
 
 long sysChannelStat(ulong id) @nogc nothrow
@@ -1589,6 +1643,10 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysChannelStat(a0);
         case SYS_CH_CLOSE:
             return sysChannelClose(a0);
+        case SYS_CH_WRITE:
+            return sysChannelWriteIn(a0, a1, a2);
+        case SYS_TASK_KILL:
+            return sysTaskKill(a0);
         case SYS_OPEN:
             return sysOpen(a0, a1);
         case SYS_FWRITE:

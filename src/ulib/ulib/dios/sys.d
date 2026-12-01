@@ -49,6 +49,7 @@ enum ulong SYS_STR      = SYS_GROUP0 + 12;
 enum ulong SYS_TASK_ALIVE = SYS_GROUP0 + 13;
 enum ulong SYS_TASK_FIND  = SYS_GROUP0 + 14;
 enum ulong SYS_CPUFEATURES = SYS_GROUP0 + 15;
+enum ulong SYS_TASK_KILL = SYS_GROUP0 + 16;
 
 // System calls group 1 (100..199): filesystem
 enum ulong SYS_GROUP1   = 100;
@@ -74,6 +75,7 @@ enum ulong SYS_CH_CREATE = SYS_GROUP2 + 0;
 enum ulong SYS_CH_READ   = SYS_GROUP2 + 1;
 enum ulong SYS_CH_STAT   = SYS_GROUP2 + 2;
 enum ulong SYS_CH_CLOSE  = SYS_GROUP2 + 3;
+enum ulong SYS_CH_WRITE  = SYS_GROUP2 + 4;
 
 // System calls group 3 (300-399): reserved
 enum ulong SYS_GROUP3 = 300;
@@ -381,6 +383,16 @@ void urandom(void* buffer, size_t size) @nogc nothrow
 int uspawn(const(char)* path, const(char)* args, uint stdoutTarget) @nogc nothrow
 {
     return cast(int)sys_call(SYS_SPAWN, cast(ulong)path, cast(ulong)args, cast(ulong)stdoutTarget);
+}
+
+/**
+ * Ends a program that was started with a channel you read as its output (see chCreate()): what
+ * Ctrl+C does in a terminal. Returns 0, or -1 if there is no such program or it is not one of those.
+ * The program is gone when utaskalive() says so; it gets no chance to clean up.
+ */
+int utaskkill(int id) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_TASK_KILL, cast(ulong)id, 0, 0);
 }
 
 /// Is the program with this task id (from uspawn(), or as shown by `ps`) still running? Task ids are never reused.

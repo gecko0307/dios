@@ -50,6 +50,30 @@ long chRead(int ch, void* buf, size_t n) @nogc nothrow
     return sys_call(SYS_CH_READ, cast(ulong)ch, cast(ulong)buf, n);
 }
 
+/**
+ * Sends keys to the programs that write to your channel: what their ugetkey() returns while
+ * they run there (instead of keys of the keyboard). Each key is a 32 bit value, little endian: ASCII
+ * (Enter = 10) or KEY_*; use chSendKey(). Without waiting: n bytes (at most 256), all or none. Returns
+ * n, 0 if there is no room for them now, or -1 if the channel is not yours or is gone.
+ * Programs on the same channel share this input.
+ */
+long chWrite(int ch, const(void)* buf, size_t n) @nogc nothrow
+{
+    return sys_call(SYS_CH_WRITE, cast(ulong)ch, cast(ulong)buf, n);
+}
+
+/// One key (see chWrite()) for the programs of your channel. False if it was not taken.
+bool chSendKey(int ch, int key) @nogc nothrow
+{
+    uint k = cast(uint)key;
+    ubyte[4] b;
+    b[0] = cast(ubyte)(k & 0xFF);
+    b[1] = cast(ubyte)((k >> 8) & 0xFF);
+    b[2] = cast(ubyte)((k >> 16) & 0xFF);
+    b[3] = cast(ubyte)((k >> 24) & 0xFF);
+    return chWrite(ch, b.ptr, 4) == 4;
+}
+
 /// Number of programs that are writing to your channel now (they end by themselves), or -1 on error.
 int chWriters(int ch) @nogc nothrow
 {

@@ -57,9 +57,9 @@ module main;
  * the view back to the bottom. Output that arrives meanwhile does not move the view. "clear" forgets
  * all lines. A line longer than CUR_MAX characters is split there.
  *
- * Not yet implemented:
- *  - input for the programs (they cannot read keys),
- *  - a way to stop a running program.
+ * Programs: while one runs in the foreground, the keys go to it: its ugetkey() returns them (the program
+ * does its own echo). Ctrl+C ends it. On the command line Ctrl+C drops what was typed. Background programs
+ * share the input with the foreground one, so they should not read keys.
  */
 
 import ulib.dios;
@@ -783,11 +783,35 @@ enum int SC_PGDN = 0x51;
 enum int SC_UP   = 0x48;
 enum int SC_DOWN = 0x50;
 
+/// A key press as ugetkey() of a program returns it: ASCII (Enter = 10) or KEY_*; -1 for none.
+int programKey(const(GfxEvent)* ev) @nogc nothrow
+{
+    if ((ev.c & GFX_MOD_EXT) != 0)
+    {
+        switch (ev.a)
+        {
+            case SC_UP:   return KEY_UP;
+            case SC_DOWN: return KEY_DOWN;
+            case 0x4B:    return KEY_LEFT;
+            case 0x4D:    return KEY_RIGHT;
+            case SC_HOME: return KEY_HOME;
+            case SC_END:  return KEY_END;
+            case 0x53:    return KEY_DELETE;
+            default:      return -1;
+        }
+    }
+    int c = ev.b;
+    if (c == 13)
+        return 10;
+    return c > 0 ? c : -1;
+}
+
 void handleKey(const(GfxEvent)* ev) @nogc nothrow
 {
     if ((ev.c & GFX_MOD_SHIFT) != 0 && (ev.c & GFX_MOD_EXT) != 0)
     {
         int page = cast(int)rows - 1;
+        bool scrolled = true;
         if (ev.a == SC_PGUP)
             scrollView(page);
         else if (ev.a == SC_PGDN)
@@ -796,6 +820,45 @@ void handleKey(const(GfxEvent)* ev) @nogc nothrow
             scrollView(1 << 30);
         else if (ev.a == SC_END)
             scrollView(-(1 << 30));
+        else
+            scrolled = false;           // another Shift+key: for the program, if there is one
+        if (scrolled)
+            return;
+    }
+    if ((ev.c & (GFX_MOD_CTRL | GFX_MOD_EXT)) == GFX_MOD_CTRL && ev.b == 3)
+    {
+        // Ctrl+C: ends the program that is running; on the command line it drops what was typed
+        if (viewOff != 0)
+        {
+            viewOff = 0;
+            dirty = true;
+        }
+        if (curLen != 0)
+            termNewline();
+        termPutString("^C\n");
+        if (busy)
+            utaskkill(cast(int)fgTask);     // service() sees that it is gone and brings the prompt back
+        else
+        {
+            lineLen = 0;
+            cmdPos = cmdCount;
+            showPrompt();
+        }
+        return;
+    }
+    if (busy)
+    {
+        // The running program reads keys with ugetkey(): they are sent to it through the channel
+        int code = programKey(ev);
+        if (code >= 0)
+        {
+            if (viewOff != 0)
+            {
+                viewOff = 0;
+                dirty = true;
+            }
+            chSendKey(tty, code);       // (dropped if the program does not read: its input is full)
+        }
         return;
     }
     if (!busy && (ev.c & (GFX_MOD_EXT | GFX_MOD_CTRL | GFX_MOD_SHIFT)) == GFX_MOD_EXT &&

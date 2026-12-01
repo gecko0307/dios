@@ -159,8 +159,26 @@ int main(string[] args)
     uint taskbarY = canv.height - taskbarHeight;
     canv.fillRect(0, taskbarY, canv.width, taskbarHeight, taskbarColor);
     
+    Icon saturnIcon;
+    saturnIcon.x = 0;
+    saturnIcon.y = 0;
+    saturnIcon.width = iconSize;
+    saturnIcon.height = iconSize;
+    scope(exit)
+    {
+        if (saturnIcon.data.length)
+            ufree(saturnIcon.data.ptr);
+    }
+    if (taskbarIconsPresent)
+    {
+        if (getTaskbarIcon(&saturnIcon))
+        {
+            drawIcon(canv, &saturnIcon, 0, taskbarY);
+        }
+    }
+    
     Icon terminalIcon;
-    terminalIcon.x = 0;
+    terminalIcon.x = iconSize;
     terminalIcon.y = 0;
     terminalIcon.width = iconSize;
     terminalIcon.height = iconSize;
@@ -173,12 +191,12 @@ int main(string[] args)
     {
         if (getTaskbarIcon(&terminalIcon))
         {
-            drawIcon(canv, &terminalIcon, 0, taskbarY);
+            drawIcon(canv, &terminalIcon, iconSize, taskbarY);
         }
     }
     
     Icon blackboardIcon;
-    blackboardIcon.x = iconSize;
+    blackboardIcon.x = iconSize * 2;
     blackboardIcon.y = 0;
     blackboardIcon.width = iconSize;
     blackboardIcon.height = iconSize;
@@ -191,7 +209,7 @@ int main(string[] args)
     {
         if (getTaskbarIcon(&blackboardIcon))
         {
-            drawIcon(canv, &blackboardIcon, iconSize, taskbarY);
+            drawIcon(canv, &blackboardIcon, iconSize * 2, taskbarY);
         }
     }
     
@@ -235,15 +253,19 @@ int main(string[] args)
             
             got = windowPoll(&desktop, &event, 0);
         }
-        
         windowCommit(&desktop);
+        
+        // TODO: poll events for menu window
         
         if (clicked)
         {
             if (mouseX > 0 && mouseX < iconSize &&
                 mouseY > taskbarY && mouseY < taskbarY + iconSize)
+            {} // TODO: show menu
+            if (mouseX > iconSize && mouseX < iconSize * 2 &&
+                mouseY > taskbarY && mouseY < taskbarY + iconSize)
                 openTerminal();
-            else if (mouseX > iconSize && mouseX < iconSize + iconSize &&
+            else if (mouseX > iconSize * 2 && mouseX < iconSize * 3 &&
                 mouseY > taskbarY && mouseY < taskbarY + iconSize)
                 openBlackboard();
         }

@@ -49,6 +49,7 @@ module dios.core.tty;
 
 enum uint TTY_MAX = 4;                  // channels at the same time
 enum uint TTY_BUF_SIZE = 4096;          // bytes per channel, power of two
+enum uint TTY_IN_SIZE = 256;            // bytes of input (keys) per channel, power of two
 enum uint TTY_CONSOLE = 0;              // stdoutId of the kernel console
 
 struct Tty
@@ -60,6 +61,9 @@ struct Tty
     uint head;                          // free-running indexes: head - tail bytes are waiting
     uint tail;
     ubyte[TTY_BUF_SIZE] buf;
+    uint inHead;                        // the other direction: what the terminal sends to the programs
+    uint inTail;                        // that write to the channel (their keys), same kind of indexes
+    ubyte[TTY_IN_SIZE] inBuf;
 }
 
 __gshared Tty[TTY_MAX] ttys;
@@ -91,6 +95,8 @@ uint ttyCreate(uint readerId) @nogc nothrow
         t.writers = 0;
         t.head = 0;
         t.tail = 0;
+        t.inHead = 0;
+        t.inTail = 0;
         return t.id;
     }
     return 0;
@@ -184,4 +190,40 @@ long ttyGet(uint id, ubyte* dst, ulong n) @nogc nothrow
         dst[i] = t.buf[(t.tail + cast(uint)i) & (TTY_BUF_SIZE - 1)];
     t.tail += cast(uint)n;
     return cast(long)n;
+}
+
+/// Input for the programs of the channel (their keys): all n bytes of src go in, or none if there
+/// is not room for them. Returns n, 0 (full), -1 if the channel does not exist.
+long ttyPutIn(uint id, const(ubyte)* src, ulong n) @nogc nothrow
+{
+    Tty* t = ttyFind(id);
+    if (t is null)
+        return -1;
+    if (n > TTY_IN_SIZE - (t.inHead - t.inTail))
+        return 0;
+    for (ulong i = 0; i < n; i++)
+        t.inBuf[(t.inHead + cast(uint)i) & (TTY_IN_SIZE - 1)] = src[i];
+    t.inHead += cast(uint)n;
+    return cast(long)n;
+}
+
+/// Input bytes waiting for the programs, -1 if there is no such channel.
+long ttyPendingIn(uint id) @nogc nothrow
+{
+    Tty* t = ttyFind(id);
+    return (t is null) ? -1 : cast(long)(t.inHead - t.inTail);
+}
+
+/// Take n input bytes (the caller checked that they are there with ttyPendingIn).
+void ttyGetIn(uint id, ubyte* dst, ulong n) @nogc nothrow
+{
+    Tty* t = ttyFind(id);
+    if (t is null)
+        return;
+    ulong have = t.inHead - t.inTail;
+    if (n > have)
+        n = have;
+    for (ulong i = 0; i < n; i++)
+        dst[i] = t.inBuf[(t.inTail + cast(uint)i) & (TTY_IN_SIZE - 1)];
+    t.inTail += cast(uint)n;
 }
