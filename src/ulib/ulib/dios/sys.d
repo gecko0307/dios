@@ -131,6 +131,28 @@ enum int UERR_NOT_DIR = -8;
 enum int UERR_READ_ONLY = -9;
 enum int UERR_INVALID = -10;
 
+/**
+ * What ucpuFeatures() returns: a mask of these (the same numbers as in the kernel, cpu.d).
+ * The ones that use YMM registers (AVX, FMA3, AVX2, F16C) are only set if the kernel saves those
+ * registers when it switches between programs, so it is safe to use them when they are set.
+ */
+enum: uint
+{
+    SIMD_SSE2  = 1u << 0,
+    SIMD_AVX   = 1u << 1,
+    SIMD_FMA3  = 1u << 2,   // vfmadd... (needs AVX)
+    SIMD_SSE3  = 1u << 3,
+    SIMD_SSSE3 = 1u << 4,
+    SIMD_SSE41 = 1u << 5,   // roundsd, roundss, ...
+    SIMD_SSE42 = 1u << 6,
+    SIMD_AVX2  = 1u << 7,
+    SIMD_F16C  = 1u << 8,
+    CPU_POPCNT = 1u << 9,
+    CPU_BMI1   = 1u << 10,
+    CPU_BMI2   = 1u << 11,
+    CPU_LZCNT  = 1u << 12
+}
+
 struct DateTime
 {
     ushort year;
@@ -203,26 +225,6 @@ int ugetkey(bool block) @nogc nothrow
 void usleep(ulong ms) @nogc nothrow
 {
     sys_call(SYS_SLEEP, ms, 0, 0);
-}
-
-/// What ucpuFeatures() returns: a mask of these (the same numbers as in the kernel, cpu.d).
-/// The ones that use YMM registers (AVX, FMA3, AVX2, F16C) are only set if the kernel saves those
-/// registers when it switches between programs, so it is safe to use them when they are set.
-enum: uint
-{
-    SIMD_SSE2  = 1u << 0,
-    SIMD_AVX   = 1u << 1,
-    SIMD_FMA3  = 1u << 2,   // vfmadd... (needs AVX)
-    SIMD_SSE3  = 1u << 3,
-    SIMD_SSSE3 = 1u << 4,
-    SIMD_SSE41 = 1u << 5,   // roundsd, roundss, ...
-    SIMD_SSE42 = 1u << 6,
-    SIMD_AVX2  = 1u << 7,
-    SIMD_F16C  = 1u << 8,
-    CPU_POPCNT = 1u << 9,
-    CPU_BMI1   = 1u << 10,
-    CPU_BMI2   = 1u << 11,
-    CPU_LZCNT  = 1u << 12
 }
 
 /**

@@ -22,6 +22,7 @@ You can use DIOS as a basis for creating your own operating system! PRs implemen
 
 - DIOS + Limine are compatible with both UEFI and BIOS (but the current build workflow supports only UEFI)
 - UEFI GOP (or VESA) framebuffer
+- SSE2, AVX
 - IDT, GDT
 - Bitmap page-frame allocator
 - Low-latency HPET-based timer with legacy PIT fallback. Configurable system tick frequency (250 Hz by default)

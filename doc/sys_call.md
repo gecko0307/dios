@@ -49,6 +49,7 @@ Group 1 - process control, memory control, system info:
 - `SYS_STR` (12) - retrieves a system information string to a user-provided buffer. `a0` - output buffer, `a1` - buffer size in bytes, `a2` - string identifier: `SYS_STR_VERSION` or `SYS_STR_ABOUT`. Returns number of bytes actually written, or -1 on error
 - `SYS_TASK_ALIVE` (13) - returns 1 if a task is running, 0 otherwise. `a0` is a task ID
 - `SYS_TASK_FIND` (14) - returns the ID of the oldest running task whose name is the given string. `a0` is the name (without the directory and `.elf` extension). Returns 0 if there is none, -1 on error
+- `SYS_CPUFEATURES` (15) - returns bit flags indicating CPU extensions, such as SSE2, AVX, FMA3 and others.
 
 Group 2 - filesystem control:
 
@@ -88,6 +89,69 @@ Extended Set 1 - the graphics protocol:
 - `SYS_GFX_SURFACE_DESTROY` (`SYS_EXT1` + 8) - gives the surface back to the server. Its pixels are no longer yours. `a0` is the ID of a surface
 - `SYS_GFX_SEND` (`SYS_EXT1` + 9) - sends an event. `a0` is the ID of a surface. `a1` is a pointer to an outgoing `GfxEvent` structure. When sent from a client to the server, `type` must be >= `GFX_EV_USER`; `surface` is one of yours or 0. Returns 0 on success
 - `SYS_GFX_POLL` (`SYS_EXT1` + 10) - polls for the next event for this process. `a0` is a pointer to an incoming `GfxEvent` structure. `a1` is wait time in milliseconds (0 = don't wait, negative value = wait for as long as it takes). Returns 1 if the event was receoved, 0 on timeout, -1 on error.
+
+## Bit Masks and Constants
+
+What `SYS_CPUFEATURES` call returns:
+
+```d
+enum: uint
+{
+    SIMD_SSE2  = 1u << 0,
+    SIMD_AVX   = 1u << 1,
+    SIMD_FMA3  = 1u << 2,
+    SIMD_SSE3  = 1u << 3,
+    SIMD_SSSE3 = 1u << 4,
+    SIMD_SSE41 = 1u << 5,
+    SIMD_SSE42 = 1u << 6,
+    SIMD_AVX2  = 1u << 7,
+    SIMD_F16C  = 1u << 8,
+    CPU_POPCNT = 1u << 9,
+    CPU_BMI1   = 1u << 10,
+    CPU_BMI2   = 1u << 11,
+    CPU_LZCNT  = 1u << 12
+}
+```
+
+Recognized by `SYS_STR`:
+
+```d
+enum uint SYS_STR_VERSION = 0;
+enum uint SYS_STR_ABOUT   = 1;
+```
+
+Predefined stdout targets for `SYS_SPAWN`:
+
+```
+enum uint STDOUT_CONSOLE = 0;           // the kernel console (what the kernel shell shows)
+enum uint STDOUT_INHERIT = 0xFFFFFFFF;  // wherever the spawning program writes itself
+```
+
+`SYS_OPEN` flags:
+
+```d
+enum int O_RDONLY = 0;
+enum int O_WRONLY = 1;
+enum int O_RDWR   = 2;
+enum int O_CREATE = 0x40;   // create the file if it does not exist
+enum int O_TRUNC  = 0x200;  // make it empty
+enum int O_APPEND = 0x400;  // every write goes to the end
+```
+
+Error codes returned by the file system calls that change things:
+
+```d
+enum int UERR_IO = -1;
+enum int UERR_NOT_FOUND = -2;
+enum int UERR_EXISTS = -3;
+enum int UERR_NO_SPACE = -4;
+enum int UERR_BAD_NAME = -5;
+enum int UERR_NOT_EMPTY = -6;
+enum int UERR_IS_DIR = -7;
+enum int UERR_NOT_DIR = -8;
+enum int UERR_READ_ONLY = -9;
+enum int UERR_INVALID = -10;
+```
 
 ## Data Types
 

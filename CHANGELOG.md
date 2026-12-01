@@ -1,9 +1,20 @@
 DIOS 0.12.0 - TBD
 -----------------
 - **Kernel**:
+  - Enable AVX if available
+  - New syscall `SYS_CPUFEATURES`
   - Shell script interpreter improvements
 - **ulib**:
+  - New function `ucpuFeatures`
+  - `ulib.math` improvements
   - Begin C standard library implementation in ulib.
+- **GFXD**:
+  - Window resize support
+- **GTerm**:
+  - Resizable window
+  - Scrollback
+- **Blackboard**:
+  - Resizable window.
 
 DIOS 0.11.0 - 29 Nov, 2026
 --------------------------
