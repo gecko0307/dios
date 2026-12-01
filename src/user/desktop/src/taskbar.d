@@ -176,14 +176,23 @@ void taskbarDraw(Taskbar* bar, Canvas* canvas, TextFont* font)
         int x = start + cast(int)i * buttonWidth;
         uint color = taskbarTaskColor;
         if ((task.state & GFX_TASK_MINIMIZED) != 0)
-            color = taskbarMinimizedColor;
+            color = taskbarTaskMinimizedColor;
         else if ((task.state & GFX_TASK_FOCUSED) != 0)
-            color = taskbarFocusedColor;
+            color = taskbarTaskFocusedColor;
+        if (bar.hoveredTask == task.id)
+            color = taskbarTaskHoverColor;
 
+        // Task background
         if (buttonWidth >= 4 && buttonHeight >= 6)
-            canvas.fillRect(x + 2, bar.y + 3, buttonWidth - 4, buttonHeight - 6, color);
-        if (bar.hoveredTask == task.id && buttonWidth >= 4 && buttonHeight >= 4)
-            canvas.rect(x + 1, bar.y + 2, buttonWidth - 2, buttonHeight - 4, taskbarHoverColor);
+        {
+            canvas.fillRect(
+                x + 2, bar.y,
+                buttonWidth - 4, buttonHeight - taskbarTaskUnderlineHeight, color);
+            canvas.fillRect(
+                x + 2, bar.y + buttonHeight - taskbarTaskUnderlineHeight,
+                buttonWidth - 4, taskbarTaskUnderlineHeight, taskbarTaskUnderlineColor);
+        }
+        
         drawTaskLabel(font, canvas, task, x, bar.y, buttonWidth, buttonHeight);
     }
 }

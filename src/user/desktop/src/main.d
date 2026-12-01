@@ -155,7 +155,7 @@ int main(string[] args)
     taskbarDraw(&taskbar, &taskbarWindow.canvas, menuFontPresent ? &menuFont : null);
     windowCommit(&taskbarWindow);
     
-    // TODO: make configurable
+    // TODO: configurable autorun
     int imageViewerId = uspawn("/bin/image.elf", "/etc/desktop/splash.tga", STDOUT_INHERIT);
     if (imageViewerId == -1)
         uprintf("gfxd: failed to run /bin/image.elf. Image Viewer is not installed\n");
@@ -260,7 +260,7 @@ int main(string[] args)
                         uprintf("Warning: could not open applications menu\n");
                 }
                 else
-                    uprintf("Warning: applications menu is unavailable without /etc/gterm/font.tga\n");
+                    uprintf("Warning: applications menu is unavailable without /etc/desktop/font.tga\n");
             }
             else if (action == TaskbarAction.terminal)
                 openTerminal();

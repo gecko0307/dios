@@ -156,11 +156,6 @@ int main(string[] args)
     }
     uprintf("gfxd: started. Ctrl+F1 shell, Ctrl+F2 server, Ctrl+F3 kill it, Ctrl+Q quit\n");
 
-    // TODO: make configurable
-    int desktopId = uspawn("/bin/desktop.elf", "", STDOUT_INHERIT);
-    if (desktopId == -1)
-        uprintf("gfxd: failed to run /bin/desktop.elf. Desktop manager is not installed\n");
-
     ulong lastFrame = 0;
     while (running)
     {
