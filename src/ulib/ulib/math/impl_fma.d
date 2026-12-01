@@ -26,7 +26,6 @@ For more information, please refer to <https://unlicense.org>
 module ulib.math.impl_fma;
 
 import ulib.core.traits;
-import ulib.dios.sys;
 
 // Implementation based on x86_64 FMA3
 extern(C) double _fmaImplSimd(double x, double y, double z) pure nothrow @nogc;
@@ -35,13 +34,10 @@ extern(C) float _fmafImplSimd(float x, float y, float z) pure nothrow @nogc;
 /*
  * Software fallback for `fma`.
  * The `double` path is not fused: it is plain `x*y+z`, so
- * callers must not rely on single-rounding semantics. A hardware FMA3 path
- * (`_fmaImplSimd` / `_fmafImplSimd`) is available in the tree but is not
- * dispatched to, because enabling AVX requires the kernel's context switch
- * to use XSAVE/XRSTOR instead of FXSAVE.
+ * callers must not rely on single-rounding semantics.
  */
 pragma(inline, true)
-T _fmaImpl(T)(T x, T y, T z) pure nothrow @nogc
+T _fmaImplSoft(T)(T x, T y, T z) pure nothrow @nogc
     if (isFloatingPoint!T)
 {
     static if (is(T == float))

@@ -31,27 +31,56 @@ extern(C):
 
 void sseEnable() @nogc nothrow;
 
+/// Makes the context switching code (interrupts, system calls: cpu.s) save the whole vector state with XSAVE
+/// instead of FXSAVE, `xcr0` being the state components that are enabled. Call it right after they were enabled.
+void fpuUseXsave(ulong xcr0) @nogc nothrow;
+
+/// What the CPU can do and the kernel lets programs do (see simdInit): a mask of these. Programs get it with SYS_CPUFEATURES.
+/// The vector instruction sets that work on YMM registers are only set if the kernel saves their state when it
+/// switches tasks, the others are just what CPUID says.
 enum: uint
 {
-    SIMD_SSE2 = 1u << 0,
-    SIMD_AVX  = 1u << 1,
-    SIMD_FMA3 = 1u << 2
+    SIMD_SSE2  = 1u << 0,
+    SIMD_AVX   = 1u << 1,
+    SIMD_FMA3  = 1u << 2,   // needs SIMD_AVX
+    SIMD_SSE3  = 1u << 3,
+    SIMD_SSSE3 = 1u << 4,
+    SIMD_SSE41 = 1u << 5,   // roundsd, roundss, ...
+    SIMD_SSE42 = 1u << 6,
+    SIMD_AVX2  = 1u << 7,   // needs SIMD_AVX
+    SIMD_F16C  = 1u << 8,   // needs SIMD_AVX
+    CPU_POPCNT = 1u << 9,
+    CPU_BMI1   = 1u << 10,
+    CPU_BMI2   = 1u << 11,
+    CPU_LZCNT  = 1u << 12
 }
 
 enum: uint
 {
+    CPUID_SSE3    = 1u << 0,  // ECX
+    CPUID_SSSE3   = 1u << 9,  // ECX
+    CPUID_SSE41   = 1u << 19, // ECX
+    CPUID_SSE42   = 1u << 20, // ECX
+    CPUID_POPCNT  = 1u << 23, // ECX
+    CPUID_F16C    = 1u << 29, // ECX
     CPUID_SSE2    = 1u << 26, // EDX
     CPUID_XSAVE   = 1u << 26, // ECX
     CPUID_OSXSAVE = 1u << 27, // ECX
     CPUID_AVX     = 1u << 28, // ECX
-    CPUID_FMA     = 1u << 12  // ECX
+    CPUID_FMA     = 1u << 12, // ECX
+    CPUID7_BMI1   = 1u << 3,  // leaf 7, EBX
+    CPUID7_AVX2   = 1u << 5,  // leaf 7, EBX
+    CPUID7_BMI2   = 1u << 8,  // leaf 7, EBX
+    CPUIDX_LZCNT  = 1u << 5   // leaf 0x80000001, ECX
 }
+
+/// The most that XSAVE writes for the state we enable (x87, SSE, AVX: 832 bytes). The buffers in cpu.s are bigger.
+enum uint XSAVE_AREA_MAX = 1024;
 
 __gshared uint simdFeatures;
 
-/**
- * Enable SSE at the CPU level and record the features we are willing to use.
- */
+/// Turns on SSE, and AVX if there is. Finds out what the CPU can do (simdFeatures). Call it once, first thing,
+/// before any task exists.
 uint simdInit() @nogc nothrow
 {
     sseEnable();
@@ -59,13 +88,82 @@ uint simdInit() @nogc nothrow
     uint[4] r;
     uint features;
 
-    cpuCpuid(1, 0, r.ptr);
+    cpuCpuid(0, 0, r.ptr);
+    uint maxLeaf = r[0];
+    cpuCpuid(0x80000000, 0, r.ptr);
+    uint maxExtLeaf = r[0];
 
-    if ((r[3] & CPUID_SSE2) != 0)
-        features |= SIMD_SSE2;
+    cpuCpuid(1, 0, r.ptr);
+    uint ecx1 = r[2];
+    uint edx1 = r[3];
+
+    if ((edx1 & CPUID_SSE2) != 0)   features |= SIMD_SSE2;
+    if ((ecx1 & CPUID_SSE3) != 0)   features |= SIMD_SSE3;
+    if ((ecx1 & CPUID_SSSE3) != 0)  features |= SIMD_SSSE3;
+    if ((ecx1 & CPUID_SSE41) != 0)  features |= SIMD_SSE41;
+    if ((ecx1 & CPUID_SSE42) != 0)  features |= SIMD_SSE42;
+    if ((ecx1 & CPUID_POPCNT) != 0) features |= CPU_POPCNT;
+
+    uint ebx7;
+    if (maxLeaf >= 7)
+    {
+        cpuCpuid(7, 0, r.ptr);
+        ebx7 = r[1];
+        if ((ebx7 & CPUID7_BMI1) != 0) features |= CPU_BMI1;
+        if ((ebx7 & CPUID7_BMI2) != 0) features |= CPU_BMI2;
+    }
+
+    if (maxExtLeaf >= 0x80000001)
+    {
+        cpuCpuid(0x80000001, 0, r.ptr);
+        if ((r[2] & CPUIDX_LZCNT) != 0) features |= CPU_LZCNT;
+    }
+
+    if (avxEnable(ecx1))
+    {
+        features |= SIMD_AVX;
+        if ((ecx1 & CPUID_FMA) != 0)  features |= SIMD_FMA3;
+        if ((ecx1 & CPUID_F16C) != 0) features |= SIMD_F16C;
+        if ((ebx7 & CPUID7_AVX2) != 0) features |= SIMD_AVX2;
+    }
 
     simdFeatures = features;
     return features;
+}
+
+/// Lets the CPU use YMM registers and makes task switching save them. False (and nothing changed) if it cannot.
+private bool avxEnable(uint ecx1) @nogc nothrow
+{
+    uint[4] r;
+
+    if ((ecx1 & (CPUID_XSAVE | CPUID_AVX)) != (CPUID_XSAVE | CPUID_AVX))
+        return false;
+
+    cpuCpuid(0xD, 0, r.ptr);
+    if ((r[0] & 0x6) != 0x6)
+        return false;
+
+    cpuWriteCR4(cpuReadCR4() | (1UL << 18));    // OSXSAVE
+
+    cpuCpuid(1, 0, r.ptr);
+    if ((r[2] & CPUID_OSXSAVE) == 0)
+        return false;
+
+    cpuXsetbv0(7);                              // x87, SSE, AVX
+    ulong xcr0 = cpuXgetbv0();
+    if ((xcr0 & 0x6) != 0x6)
+        return false;
+
+    // The state of a task is saved in buffers of a fixed size
+    cpuCpuid(0xD, 0, r.ptr);
+    if (r[1] > XSAVE_AREA_MAX)
+    {
+        cpuXsetbv0(3);
+        return false;
+    }
+
+    fpuUseXsave(xcr0);
+    return true;
 }
 
 void gdtFlush(const(void)* gdtr) @nogc nothrow;

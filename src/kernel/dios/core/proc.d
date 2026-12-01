@@ -131,6 +131,7 @@ enum ulong SYS_SPAWN    = SYS_GROUP0 + 11;
 enum ulong SYS_STR      = SYS_GROUP0 + 12;
 enum ulong SYS_TASK_ALIVE = SYS_GROUP0 + 13;
 enum ulong SYS_TASK_FIND  = SYS_GROUP0 + 14;
+enum ulong SYS_CPUFEATURES = SYS_GROUP0 + 15;   // -> mask of SIMD_* / CPU_* (cpu.d): what the CPU can do
 
 enum uint SPAWN_INHERIT = 0xFFFFFFFF; // SYS_SPAWN: use the caller's own stdout
 
@@ -1631,6 +1632,8 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysRandom(cast(void*)a0, a1);
         case SYS_STR:
             return sysString(cast(void*)a0, a1, cast(uint)a2);
+        case SYS_CPUFEATURES:
+            return cast(long)simdFeatures;
         default:
             if (nr >= SYS_EXT1 && nr < SYS_EXT1 + 1000 && syscallExtHook1 !is null)
                 return syscallExtHook1(nr - SYS_EXT1, a0, a1, a2);

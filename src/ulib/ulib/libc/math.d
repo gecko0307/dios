@@ -178,21 +178,28 @@ double remquo(double x, double y, c_int* quo) nothrow @nogc
 
 /*
  * Computes (x * y) + z.
- * These are currently equivalent to (x * y) + z.
  */
 double fma(double x, double y, double z) nothrow @nogc
 {
-    return _fmaImpl(x, y, z);
+    import ulib.dios.cpu;
+    if (cpuFeatures & SIMD_FMA3)
+        return _fmaImplSimd(x, y, z);
+    else
+        return _fmaImplSoft(x, y, z);
 }
 
 float fmaf(float x, float y, float z) nothrow @nogc
 {
-    return _fmaImpl(x, y, z);
+    import ulib.dios.cpu;
+    if (cpuFeatures & SIMD_FMA3)
+        return _fmafImplSimd(x, y, z);
+    else
+        return _fmaImplSoft(x, y, z);
 }
 
 real fmal(real x, real y, real z) nothrow @nogc
 {
-    return _fmaImpl(x, y, z);
+    return _fmaImplSoft(x, y, z);
 }
 
 /*

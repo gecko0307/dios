@@ -29,6 +29,7 @@ For more information, please refer to <https://unlicense.org>
  */
 module ulib.math.base;
 
+import ulib.dios.cpu;
 import ulib.core.traits;
 import ulib.math.constants;
 public
@@ -69,7 +70,22 @@ T remainder(T)(T x, T y) pure nothrow @nogc
 }
 
 alias remquo = _remquoImpl;
-alias fma = _fmaImpl;
+
+pragma(inline, true)
+T fma(T)(T x, T y, T z) nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    if (cpuFeatures & SIMD_FMA3)
+    {
+        static if (is(T == float))
+            return _fmafImplSimd(x, y, z);
+        else
+            return _fmaImplSimd(x, y, z);
+    }
+    else
+        return _fmaImplSoft(x, y, z);
+}
+
 alias fmax = _fmaxImpl;
 alias fmin = _fminImpl;
 alias fdim = _fdimImpl;

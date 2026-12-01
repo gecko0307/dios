@@ -6,6 +6,7 @@
 bits 64
 
 global sseEnable
+global fpuUseXsave
 global gdtFlush
 global idtLoad
 global tssLoad
@@ -34,7 +35,60 @@ extern isrDispatch
 extern syscallDispatch
 extern taskFirstRun
 
+; ---------------------------------------------------------------------------
+; Saving the state of the FPU and vector registers of interrupted code.
+; Without AVX this is FXSAVE (x87, XMM0-15: 512 bytes, 16-byte aligned). FXSAVE does not
+; know the upper halves of the YMM registers, so once AVX is on (fpuUseXsave, called by
+; simdInit) XSAVE with the enabled components (XCR0) is used instead: 832 bytes with
+; x87, SSE and AVX, 64-byte aligned. FPU_AREA is what is reserved for both (cpu.d checks that
+; the CPU does not want more).
+; ---------------------------------------------------------------------------
+%define FPU_AREA 1088
+
+; Saves the state to [rsp], which must be 64-byte aligned. Clobbers rax and rdx.
+%macro FPU_SAVE 0
+    cmp byte [rel fpu_use_xsave], 0
+    je %%legacy
+    ; XSAVE only writes XSTATE_BV of the 64 byte header that follows the legacy 512 bytes. The rest
+    ; has to be zero for XRSTOR (otherwise #GP), and the buffer is whatever the stack held before.
+    mov qword [rsp + 512], 0
+    mov qword [rsp + 520], 0
+    mov qword [rsp + 528], 0
+    mov qword [rsp + 536], 0
+    mov qword [rsp + 544], 0
+    mov qword [rsp + 552], 0
+    mov qword [rsp + 560], 0
+    mov qword [rsp + 568], 0
+    mov eax, [rel fpu_xcr0]
+    mov edx, [rel fpu_xcr0 + 4]
+    xsave [rsp]
+    vzeroupper                      ; the kernel uses legacy SSE: dirty upper halves would make it slow
+    jmp %%done
+%%legacy:
+    fxsave [rsp]
+%%done:
+%endmacro
+
+; Loads the state saved by FPU_SAVE from [rsp]. Clobbers rax and rdx.
+%macro FPU_RESTORE 0
+    cmp byte [rel fpu_use_xsave], 0
+    je %%legacy
+    mov eax, [rel fpu_xcr0]
+    mov edx, [rel fpu_xcr0 + 4]
+    xrstor [rsp]
+    jmp %%done
+%%legacy:
+    fxrstor [rsp]
+%%done:
+%endmacro
+
 section .text
+
+; void fpuUseXsave(ulong xcr0)
+fpuUseXsave:
+    mov [rel fpu_xcr0], rdi
+    mov byte [rel fpu_use_xsave], 1
+    ret
 
 ; void sseEnable()
 sseEnable:
@@ -110,22 +164,31 @@ syscallEntry:
     push qword [rel sys_user_rsp]   ; user RSP
     push rcx                        ; user RIP
     push r11                        ; user RFLAGS
-    sub rsp, 8                      ; keep the call site 16-byte aligned
-    ; The program's x87/SSE state (the math library uses it) must survive the call: kernel
+    push rbp                        ; (callee-saved: it is how we find the frame again below)
+    mov rbp, rsp
+    ; The program's x87/SSE/AVX state (the math library uses it) must survive the call: kernel
     ; code uses SSE freely, and the task may be switched out for a long time inside the
     ; call. Kept on this task's own kernel stack, so every task has its own copy.
-    sub rsp, 512                    ; stack top is 16-byte aligned, so this is too
-    fxsave [rsp]
+    ; The arguments wait in registers that the call below clobbers anyway (r8-r11 are free now).
+    mov r8, rdi
+    mov r9, rsi
+    mov r10, rdx
+    mov r11, rax
+    sub rsp, FPU_AREA
+    and rsp, -64
+    FPU_SAVE
     ; syscallDispatch(nr, a0, a1, a2)
-    mov rcx, rdx
-    mov rdx, rsi
-    mov rsi, rdi
-    mov rdi, rax
+    mov rdi, r11
+    mov rsi, r8
+    mov rdx, r9
+    mov rcx, r10
     cld
     call syscallDispatch
-    fxrstor [rsp]
-    add rsp, 512
-    add rsp, 8
+    mov r11, rax                    ; the result
+    FPU_RESTORE
+    mov rax, r11
+    mov rsp, rbp
+    pop rbp
     pop r11
     pop rcx
     pop rsp                         ; back on the user stack
@@ -141,6 +204,10 @@ userJump:
     mov dword [rsp], 0x1F80         ; MXCSR default: all exceptions masked
     ldmxcsr [rsp]
     add rsp, 8
+    cmp byte [rel fpu_use_xsave], 0
+    je .noavx
+    vzeroall                        ; including the upper halves of the YMM registers
+.noavx:
     xorps xmm0, xmm0
     xorps xmm1, xmm1
     xorps xmm2, xmm2
@@ -361,14 +428,14 @@ isr_common:
 
     cld                     ; the interrupted code may have been in the middle of a backwards memmove
     mov rbx, rsp            ; callee-saved: survives the call
-    sub rsp, 512            ; FXSAVE area: compiled D code freely uses SSE,
-    and rsp, -16            ; so the interrupted code's XMM state must be preserved
-    fxsave [rsp]
+    sub rsp, FPU_AREA       ; compiled D code freely uses SSE, so the interrupted code's
+    and rsp, -64            ; FPU/vector state must be preserved (rax and rdx are saved above)
+    FPU_SAVE
 
     mov rdi, rbx            ; InterruptFrame*
     call isrDispatch
 
-    fxrstor [rsp]
+    FPU_RESTORE
     mov rsp, rbx
 
     pop r15
@@ -397,6 +464,11 @@ isr_stub_table:
     dq isr_stub_ %+ i
 %assign i i+1
 %endrep
+
+section .data
+align 8
+fpu_xcr0:         dq 0              ; the state components that FPU_SAVE saves with XSAVE (XCR0)
+fpu_use_xsave:    db 0              ; XSAVE instead of FXSAVE (set by fpuUseXsave)
 
 section .bss
 align 8

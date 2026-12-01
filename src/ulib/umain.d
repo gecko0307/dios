@@ -30,6 +30,7 @@ module umain;
  * Allocates an arguments array and calls compiler-generated `_Dmain`.
  */
 
+import ulib.dios.cpu;
 import ulib.dios.alloc;
 import ulib.dios.io;
 
@@ -48,6 +49,8 @@ extern(C) int _Dmain(string[] args) @nogc nothrow;
 
 extern(C) int umain(const(char)* rawArgs) @nogc nothrow
 {
+    _getCPUFeatures();
+    
     const(char)* p = rawArgs;
 
     // First pass: count arguments and calculate string storage size.

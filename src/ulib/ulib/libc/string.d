@@ -30,7 +30,7 @@ import ulib.dios.alloc;
 // Internal strtok state
 private __gshared char* strtokState;
 
-private bool isInSet(char c, const(char)* set) pure nothrow @nogc
+private bool isInSet(char c, const(char)* set) nothrow @nogc
 {
     while (*set)
     {
@@ -45,7 +45,7 @@ private bool isInSet(char c, const(char)* set) pure nothrow @nogc
 extern(C):
 
 ///
-void* memccpy(void* dst, const(void)* src, int c, size_t n) pure nothrow @nogc
+void* memccpy(void* dst, const(void)* src, int c, size_t n) nothrow @nogc
 {
     ubyte* d = cast(ubyte*)dst;
     const(ubyte)* s = cast(const(ubyte)*)src;
@@ -62,7 +62,7 @@ void* memccpy(void* dst, const(void)* src, int c, size_t n) pure nothrow @nogc
 }
 
 ///
-void* memchr(const(void)* s, int c, size_t n) pure nothrow @nogc
+void* memchr(const(void)* s, int c, size_t n) nothrow @nogc
 {
     const(ubyte)* p = cast(const(ubyte)*)s;
     ubyte ch = cast(ubyte)c;
@@ -81,7 +81,7 @@ void* memchr(const(void)* s, int c, size_t n) pure nothrow @nogc
  * a negative number if the first differing byte in `vl` is less
  * than the corresponding byte in `vr`, and a positive number if it is greater.
  */
-int memcmp(const(void)* vl, const(void)* vr, size_t n) pure nothrow @nogc
+int memcmp(const(void)* vl, const(void)* vr, size_t n) nothrow @nogc
 {
     ubyte* l = cast(ubyte*)vl;
     ubyte* r = cast(ubyte*)vr;
@@ -90,7 +90,7 @@ int memcmp(const(void)* vl, const(void)* vr, size_t n) pure nothrow @nogc
 }
 
 ///
-void* memcpy(void* dst, const(void)* src, size_t n) pure nothrow @nogc
+void* memcpy(void* dst, const(void)* src, size_t n) nothrow @nogc
 {
     ubyte* d = cast(ubyte*)dst;
     const(ubyte)* s = cast(const(ubyte)*)src;
@@ -100,7 +100,7 @@ void* memcpy(void* dst, const(void)* src, size_t n) pure nothrow @nogc
 }
 
 ///
-void* memmove(void* dst, const(void)* src, size_t n) pure nothrow @nogc
+void* memmove(void* dst, const(void)* src, size_t n) nothrow @nogc
 {
     ubyte* d = cast(ubyte*)dst;
     const(ubyte)* s = cast(const(ubyte)*)src;
@@ -118,7 +118,7 @@ void* memmove(void* dst, const(void)* src, size_t n) pure nothrow @nogc
 }
 
 ///
-void* memset(void* dst, int c, size_t n) pure nothrow @nogc
+void* memset(void* dst, int c, size_t n) nothrow @nogc
 {
     ubyte* p = cast(ubyte*)dst;
     for (size_t i = 0; i < n; i++)
@@ -127,7 +127,7 @@ void* memset(void* dst, int c, size_t n) pure nothrow @nogc
 }
 
 ///
-char* strcat(char* dst, const(char)* src) pure nothrow @nogc
+char* strcat(char* dst, const(char)* src) nothrow @nogc
 {
     char* d = dst;
     while (*d)
@@ -137,7 +137,7 @@ char* strcat(char* dst, const(char)* src) pure nothrow @nogc
 }
 
 ///
-char* strchr(const(char)* s, int c) pure nothrow @nogc
+char* strchr(const(char)* s, int c) nothrow @nogc
 {
     char ch = cast(char)c;
     while (true)
@@ -153,7 +153,7 @@ char* strchr(const(char)* s, int c) pure nothrow @nogc
 }
 
 ///
-int strcmp(const(char)* s1, const(char)* s2) pure nothrow @nogc
+int strcmp(const(char)* s1, const(char)* s2) nothrow @nogc
 {
     const(ubyte)* a = cast(const(ubyte)*)s1;
     const(ubyte)* b = cast(const(ubyte)*)s2;
@@ -168,13 +168,13 @@ int strcmp(const(char)* s1, const(char)* s2) pure nothrow @nogc
 }
 
 // No locale support yet: equivalent to strcmp
-int strcoll(const(char)* s1, const(char)* s2) pure nothrow @nogc
+int strcoll(const(char)* s1, const(char)* s2) nothrow @nogc
 {
     return strcmp(s1, s2);
 }
 
 ///
-char* strcpy(char* dst, const(char)* src) pure nothrow  @nogc
+char* strcpy(char* dst, const(char)* src) nothrow  @nogc
 {
     char* d = dst;
     while ((*d++ = *src++) != 0) {}
@@ -182,7 +182,7 @@ char* strcpy(char* dst, const(char)* src) pure nothrow  @nogc
 }
 
 ///
-size_t strcspn(const(char)* s, const(char)* reject) pure nothrow @nogc
+size_t strcspn(const(char)* s, const(char)* reject) nothrow @nogc
 {
     size_t n = 0;
 
@@ -209,7 +209,7 @@ char* strdup(const(char)* s) nothrow @nogc
 // char* strerror(int errnum);
 
 ///
-size_t strlen(const(char)* s) pure nothrow  @nogc
+size_t strlen(const(char)* s) nothrow  @nogc
 {
     size_t n = 0;
     while (s[n] != 0)
@@ -218,7 +218,7 @@ size_t strlen(const(char)* s) pure nothrow  @nogc
 }
 
 ///
-char* strncat(char* dst, const(char)* src, size_t n) pure nothrow @nogc
+char* strncat(char* dst, const(char)* src, size_t n) nothrow @nogc
 {
     char* d = dst;
 
@@ -237,7 +237,7 @@ char* strncat(char* dst, const(char)* src, size_t n) pure nothrow @nogc
 }
 
 ///
-int strncmp(const(char)* s1, const(char)* s2, size_t n) pure nothrow @nogc
+int strncmp(const(char)* s1, const(char)* s2, size_t n) nothrow @nogc
 {
     const(ubyte)* a = cast(const(ubyte)*)s1;
     const(ubyte)* b = cast(const(ubyte)*)s2;
@@ -255,7 +255,7 @@ int strncmp(const(char)* s1, const(char)* s2, size_t n) pure nothrow @nogc
 }
 
 ///
-char* strncpy(char* dst, const(char)* src, size_t n) pure nothrow @nogc
+char* strncpy(char* dst, const(char)* src, size_t n) nothrow @nogc
 {
     char* d = dst;
     size_t i = 0;
@@ -270,7 +270,7 @@ char* strncpy(char* dst, const(char)* src, size_t n) pure nothrow @nogc
 }
 
 ///
-char* strpbrk(const(char)* s, const(char)* accept) pure nothrow @nogc
+char* strpbrk(const(char)* s, const(char)* accept) nothrow @nogc
 {
     while (*s)
     {
@@ -283,7 +283,7 @@ char* strpbrk(const(char)* s, const(char)* accept) pure nothrow @nogc
 }
 
 ///
-char* strrchr(const(char)* s, int c) pure nothrow @nogc
+char* strrchr(const(char)* s, int c) nothrow @nogc
 {
     char ch = cast(char)c;
     const(char)* last = null;
@@ -303,7 +303,7 @@ char* strrchr(const(char)* s, int c) pure nothrow @nogc
 }
 
 ///
-size_t strspn(const(char)* s, const(char)* accept) pure nothrow @nogc
+size_t strspn(const(char)* s, const(char)* accept) nothrow @nogc
 {
     size_t n = 0;
     while (s[n] && isInSet(s[n], accept))
@@ -312,7 +312,7 @@ size_t strspn(const(char)* s, const(char)* accept) pure nothrow @nogc
 }
 
 ///
-char* strstr(const(char)* haystack, const(char)* needle) pure nothrow @nogc
+char* strstr(const(char)* haystack, const(char)* needle) nothrow @nogc
 {
     if (!*needle)
         return cast(char*)haystack;
@@ -380,7 +380,7 @@ char* strtok(char* str, const(char)* delim) nothrow @nogc
 }
 
 // No locale support: equivalent to copying the source string.
-size_t strxfrm(char* dst, const(char)* src, size_t n) pure nothrow @nogc
+size_t strxfrm(char* dst, const(char)* src, size_t n) nothrow @nogc
 {
     size_t len = strlen(src);
 
