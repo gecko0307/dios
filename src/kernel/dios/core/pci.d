@@ -26,6 +26,7 @@ DEALINGS IN THE SOFTWARE.
 module dios.core.pci;
 
 import dios.core.port;
+import dios.core.clock;
 import dios.core.vmem;
 import dios.core.ahci;
 import dios.core.xhci;
@@ -245,6 +246,31 @@ bool pciGetBar5(uint bus, uint device, uint func, ulong* outPhys, ulong* outSize
     return true;
 }
 
+/// If the device is in a PCI power state other than D0 (the firmware may leave a controller there,
+/// especially when running on battery), puts it in D0: its registers are not usable before that.
+void pciWakeDevice(uint bus, uint device, uint func) @nogc nothrow
+{
+    if ((pciConfigRead16(bus, device, func, PCI_CONFIG_STATUS) & 0x10) == 0)
+        return;                                         // no capability list
+    ubyte ptr = pciConfigRead8(bus, device, func, 0x34) & 0xFC;
+    for (uint guard = 0; ptr >= 0x40 && guard < 48; guard++)
+    {
+        ubyte id = pciConfigRead8(bus, device, func, ptr);
+        if (id == 0x01)                                 // Power Management
+        {
+            ushort pmcsr = pciConfigRead16(bus, device, func, cast(ubyte)(ptr + 4));
+            if ((pmcsr & 3) != 0)
+            {
+                kprintf("  power state D%u, switching to D0\n", cast(uint)(pmcsr & 3));
+                pciConfigWrite16(bus, device, func, cast(ubyte)(ptr + 4), cast(ushort)(pmcsr & ~3));
+                clockDelayMs(20);                       // D3hot -> D0 recovery is 10 ms
+            }
+            return;
+        }
+        ptr = pciConfigRead8(bus, device, func, cast(ubyte)(ptr + 1)) & 0xFC;
+    }
+}
+
 void pciInitUsb(uint bus, uint device, uint func, ushort vendorID, ushort deviceID) @nogc nothrow
 {
     ubyte progIf = pciReadProgIF(bus, device, func);
@@ -259,6 +285,8 @@ void pciInitUsb(uint bus, uint device, uint func, ushort vendorID, ushort device
 
     if (progIf != 0x30)
         return;
+
+    pciWakeDevice(bus, device, func);
 
     ulong phys, size;
     if (!pciGetBar0(bus, device, func, &phys, &size))

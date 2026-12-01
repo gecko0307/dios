@@ -1914,7 +1914,11 @@ void xhciRootScan() @nogc nothrow
     {
         size_t off = OP_PORTS + (p - 1) * 0x10;
         uint sc = xhciRd32(xhci.op, off);
-        if (!(sc & PORT_CSC))
+        // Something is plugged in that nobody has looked at: the same as a change. The change bit alone is
+        // not enough: it is cleared at the end of xhciEnumeratePorts(), and a device that connected while
+        // the others were being set up (slow ones, or on battery) was lost that way.
+        bool unseen = (sc & PORT_CCS) != 0 && xhci.rootChild[p] == 0;
+        if (!(sc & PORT_CSC) && !unseen)
             continue;
         xhciWr32(xhci.op, off, (sc & PORT_PRESERVE) | PORT_CHANGE_BITS);   // acknowledge
 
