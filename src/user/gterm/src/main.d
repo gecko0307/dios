@@ -31,7 +31,7 @@ module main;
  * How it works: GTerm asks the kernel for an output channel (chCreate) and starts programs
  * with uspawn(), telling the kernel to send their uwrite()/uprintf() output to that channel
  * instead of the kernel console. It reads the channel (chRead) and draws the characters
- * into an 80x25 grid.
+ * into a grid of characters: 80x25 to begin with, and as big as the window when the user resizes it.
  *
  * Bytes GTerm understands: printable ASCII, '\n', '\r', 8 (backspace), 9 (tab), 12 (clear).
  *
@@ -43,6 +43,11 @@ module main;
  * program's output appears above the line being typed. "[ID] done" is shown when it ends.
  * Without '&' the prompt waits for the program.
  *
+ * Resizing: the grid gets as many columns and rows as fit in the window. The text stays where it is
+ * (cut off at the right and bottom of a smaller window; if the cursor would be below it, the top lines
+ * go instead), except for the command being typed, which is put back below the output at the new width.
+ * Lines that were wrapped are not joined again, and there is no scrollback to bring back what was cut off.
+ *
  * Not yet implemented:
  *  - input for the programs (they cannot read keys),
  *  - a way to stop a running program
@@ -52,16 +57,20 @@ module main;
 import ulib.dios;
 import ulib.gfx;
 
-enum uint COLS = 80;
-enum uint ROWS = 25;
+enum uint INIT_COLS = 80; // the size of the grid when the window opens
+enum uint INIT_ROWS = 25;
 enum int CELL_W = 7; // distance between two characters
 enum int CELL_H = 14;
 enum int GLYPH_W = 8; // size of a glyph in the font picture (wider than CELL_W: they overlap)
 enum int GLYPH_H = 14;
 enum int ATLAS_COLS = 16; // glyph c is at column c % 16, row c / 16
 enum int MARGIN = 6; // empty border around the text, in pixels
-enum uint WIN_W = COLS * CELL_W + (GLYPH_W - CELL_W) + 2 * MARGIN;
-enum uint WIN_H = ROWS * CELL_H + 2 * MARGIN;
+enum int PAD_W = (GLYPH_W - CELL_W) + 2 * MARGIN; // window width that is not for the grid
+enum int PAD_H = 2 * MARGIN;
+enum uint WIN_W = INIT_COLS * CELL_W + PAD_W;
+enum uint WIN_H = INIT_ROWS * CELL_H + PAD_H;
+enum uint MIN_COLS = 20; // the user cannot make the window smaller than this
+enum uint MIN_ROWS = 4;
 
 enum uint COLOR_BG     = 0x003a004d; //0x00101820;
 enum uint COLOR_FG     = 0x00FFFFFF; //0x00C8D0D8;
@@ -81,7 +90,9 @@ __gshared ImageBGRA fontImage;
 __gshared Canvas font;
 __gshared int tty = -1;
 
-__gshared char[COLS * ROWS] cells;
+__gshared char* cells; // cols x rows characters, row after row
+__gshared uint cols;
+__gshared uint rows;
 __gshared uint curX;
 __gshared uint curY;
 
@@ -101,7 +112,7 @@ __gshared ulong blinkPhase;
 
 void termClear() @nogc nothrow
 {
-    for (uint i = 0; i < COLS * ROWS; i++)
+    for (uint i = 0; i < cols * rows; i++)
         cells[i] = ' ';
     curX = 0;
     curY = 0;
@@ -111,21 +122,67 @@ void termClear() @nogc nothrow
 
 void termScroll() @nogc nothrow
 {
-    memmove(cells.ptr, cells.ptr + COLS, COLS * (ROWS - 1));
+    memmove(cells, cells + cols, cols * (rows - 1));
     if (promptY > 0)
         promptY--;
-    for (uint i = 0; i < COLS; i++)
-        cells[COLS * (ROWS - 1) + i] = ' ';
+    for (uint i = 0; i < cols; i++)
+        cells[cols * (rows - 1) + i] = ' ';
+}
+
+/// The grid that fits in a window of w x h pixels.
+uint colsFor(int w) @nogc nothrow
+{
+    int c = (w - PAD_W) / CELL_W;
+    return c < 1 ? 1 : cast(uint)c;
+}
+
+uint rowsFor(int h) @nogc nothrow
+{
+    int r = (h - PAD_H) / CELL_H;
+    return r < 1 ? 1 : cast(uint)r;
+}
+
+/// Makes the grid newCols x newRows. What is on it stays at its place from the top left; but if the cursor
+/// would be below the new bottom, the lines at the top are dropped instead so that it stays in sight.
+/// Does nothing if there is no memory.
+void termResize(uint newCols, uint newRows) @nogc nothrow
+{
+    if (newCols == cols && newRows == rows)
+        return;
+    char* fresh = cast(char*)umalloc(cast(size_t)newCols * newRows);
+    if (fresh is null)
+        return;
+    for (uint i = 0; i < newCols * newRows; i++)
+        fresh[i] = ' ';
+
+    uint drop = (curY >= newRows) ? curY - newRows + 1 : 0;
+    uint keepRows = (rows > drop) ? rows - drop : 0;
+    if (keepRows > newRows)
+        keepRows = newRows;
+    uint keepCols = (cols < newCols) ? cols : newCols;
+    for (uint r = 0; r < keepRows; r++)
+        for (uint c = 0; c < keepCols; c++)
+            fresh[r * newCols + c] = cells[(r + drop) * cols + c];
+
+    ufree(cells);
+    cells = fresh;
+    cols = newCols;
+    rows = newRows;
+    curY -= drop;
+    promptY = (promptY > drop) ? promptY - drop : 0;
+    if (curX >= cols)
+        curX = cols - 1;
+    dirty = true;
 }
 
 void termNewline() @nogc nothrow
 {
     curX = 0;
     curY++;
-    if (curY >= ROWS)
+    if (curY >= rows)
     {
         termScroll();
-        curY = ROWS - 1;
+        curY = rows - 1;
     }
 }
 
@@ -145,9 +202,9 @@ void termPutChar(ubyte c) @nogc nothrow
         else if (curY > 0)
         {
             curY--;
-            curX = COLS - 1;
+            curX = cols - 1;
         }
-        cells[curY * COLS + curX] = ' ';
+        cells[curY * cols + curX] = ' ';
     }
     else if (c == 9)
     {
@@ -158,9 +215,9 @@ void termPutChar(ubyte c) @nogc nothrow
         termClear();
     else
     {
-        cells[curY * COLS + curX] = (c >= 32 && c < 127) ? cast(char)c : '?';
+        cells[curY * cols + curX] = (c >= 32 && c < 127) ? cast(char)c : '?';
         curX++;
-        if (curX >= COLS)
+        if (curX >= cols)
             termNewline();
     }
 }
@@ -206,7 +263,7 @@ void parkInput() @nogc nothrow
 {
     if (busy || parked)
         return;
-    for (uint i = promptY * COLS; i < (curY + 1) * COLS; i++)
+    for (uint i = promptY * cols; i < (curY + 1) * cols; i++)
         cells[i] = ' ';
     curX = 0;
     curY = promptY;
@@ -286,11 +343,11 @@ uint blend(uint fg, uint bg, uint a) @nogc nothrow pure
 void render() @nogc nothrow
 {
     win.canvas.clear(COLOR_BG);
-    for (uint row = 0; row < ROWS; row++)
+    for (uint row = 0; row < rows; row++)
     {
-        for (uint col = 0; col < COLS; col++)
+        for (uint col = 0; col < cols; col++)
         {
-            char c = cells[row * COLS + col];
+            char c = cells[row * cols + col];
             if (c != ' ')
                 drawGlyph(c,
                           MARGIN + cast(int)(col * CELL_W),
@@ -302,11 +359,6 @@ void render() @nogc nothrow
                             MARGIN + cast(int)(curY * CELL_H + CELL_H - 3),
                             CELL_W, 2, COLOR_CURSOR);
     windowCommit(&win);
-}
-
-void resize(uint w, uint h) @nogc nothrow
-{
-    // TODO
 }
 
 // Channel
@@ -529,7 +581,13 @@ void handleEvent(const(GfxEvent)* ev) @nogc nothrow
     else if (ev.type == GFX_EV_CLOSE)
         running = false;
     else if (ev.type == GFX_EV_RESIZE)
-        resize(ev.a, ev.b);
+    {
+        // windowPoll() has given the window its new canvas already: ev.a x ev.b is its size
+        parkInput();                    // the command line is put back below, at the new width
+        termResize(colsFor(ev.a), rowsFor(ev.b));
+        unparkInput();
+        dirty = true;
+    }
 }
 
 /// Once a frame: bring in the output; when the program has ended and everything it wrote is shown, new prompt.
@@ -612,10 +670,25 @@ int main(string[] args)
     if (!win.serverRunning)
         uputs("gterm: no graphics server running yet (gfx start); the window shows up when it is\n");
 
+    // The user can resize the window, down to a few characters
+    windowSetResizable(&win, true);
+    windowSetSizeLimits(&win, MIN_COLS * CELL_W + PAD_W, MIN_ROWS * CELL_H + PAD_H, 0, 0);
+
     tty = chCreate();
     if (tty < 0)
     {
         uputs("gterm: no output channel available\n");
+        windowClose(&win);
+        return 1;
+    }
+
+    cols = INIT_COLS;
+    rows = INIT_ROWS;
+    cells = cast(char*)umalloc(cast(size_t)cols * rows);
+    if (cells is null)
+    {
+        uputs("gterm: out of memory\n");
+        chClose(tty);
         windowClose(&win);
         return 1;
     }
@@ -644,6 +717,7 @@ int main(string[] args)
 
     chClose(tty); // programs still running lose their output
     windowClose(&win);
+    ufree(cells);
     if (fontImage.data.length > 0)
         ufree(fontImage.data.ptr);
     return 0;
