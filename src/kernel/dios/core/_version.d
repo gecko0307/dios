@@ -27,6 +27,6 @@ module dios.core._version;
 
 __gshared
 {
-    string diosVersion = "DIOS 0.12.0 for x86_64\n";
-    string diosVersionInfo = "Desktop-oriented Independent Operating System 0.12.0 for x86_64\nCopyright (c) 2017-2026 Timur Gafarov\n";
+    string diosVersion = "DIOS 0.13.0 for x86_64\n";
+    string diosVersionInfo = "Desktop-oriented Independent Operating System 0.13.0 for x86_64\nCopyright (c) 2017-2026 Timur Gafarov\n";
 }
