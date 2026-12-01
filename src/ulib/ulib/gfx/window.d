@@ -58,6 +58,7 @@ struct Window
     int posX, posY;         // ... and the position that goes with GFX_WIN_POSITION
     uint minW, minH;        // size limits for the user resizing the window, 0: none (see windowSetSizeLimits)
     uint maxW, maxH;
+    char[GFX_WM_TITLE_MAX + 1] title;
 }
 
 extern(C):
@@ -85,6 +86,24 @@ private void windowSendLimits(Window* win) @nogc nothrow
     e.b = cast(int)win.minH;
     e.c = cast(int)win.maxW;
     e.d = cast(int)win.maxH;
+    ugfxSend(win.id, &e);
+}
+
+private void windowSendTitle(Window* win) @nogc nothrow
+{
+    if (win.id == 0)
+        return;
+
+    uint[4] words;
+    for (uint i = 0; i < win.title.length; i++)
+        words[i / 4] |= cast(uint)(cast(ubyte)win.title[i]) << ((i % 4) * 8);
+
+    GfxEvent e;
+    e.type = GFX_EV_WM_TITLE;
+    e.a = cast(int)words[0];
+    e.b = cast(int)words[1];
+    e.c = cast(int)words[2];
+    e.d = cast(int)words[3];
     ugfxSend(win.id, &e);
 }
 
@@ -128,6 +147,7 @@ bool windowCreate(Window* win, uint width, uint height) @nogc nothrow
     win.minH = 0;
     win.maxW = 0;
     win.maxH = 0;
+    win.title[] = 0;
 
     GfxInfo info;
     win.serverRunning = ugfxInfo(&info) == 0 && (info.flags & GFX_INFO_SERVER) != 0;
@@ -155,6 +175,19 @@ void windowSetHints(Window* win, uint flags, int x, int y) @nogc nothrow
 void windowSetPosition(Window* win, int x, int y) @nogc nothrow
 {
     windowSetHints(win, win.flags | GFX_WIN_POSITION, x, y);
+}
+
+/**
+ * Sets the window's taskbar name. Up to GFX_WM_TITLE_MAX bytes are kept; the name is
+ * retained and sent again when a graphics server starts.
+ */
+void windowSetTitle(Window* win, const(char)[] title) @nogc nothrow
+{
+    win.title[] = 0;
+    size_t length = title.length < GFX_WM_TITLE_MAX ? title.length : GFX_WM_TITLE_MAX;
+    for (size_t i = 0; i < length; i++)
+        win.title[i] = title[i];
+    windowSendTitle(win);
 }
 
 /**
@@ -310,6 +343,8 @@ void windowHandleEvent(Window* win, GfxEvent* ev) @nogc nothrow
                 windowSendHints(win);
             if (win.minW != 0 || win.minH != 0 || win.maxW != 0 || win.maxH != 0)
                 windowSendLimits(win);
+            if (win.title[0] != 0)
+                windowSendTitle(win);
         }
     }
     else if (ev.type == GFX_EV_RESIZE && ev.surface == win.id)

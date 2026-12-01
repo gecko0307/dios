@@ -103,6 +103,10 @@ void handleEvent(const(GfxEvent)* ev)
             wmTaskbarAction(ev.surface, cast(uint)ev.a);
             break;
 
+        case GFX_EV_WM_TITLE:
+            wmSetTitle(ev.surface, ev);
+            break;
+
         case GFX_EV_VISIBLE:
             renderVisible = ev.a != 0;
             sceneDirty = true;          // when we get the screen back it must be repainted fully

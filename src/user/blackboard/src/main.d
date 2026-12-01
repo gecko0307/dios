@@ -171,6 +171,7 @@ int main(string[] args)
         uprintf("Error: could not create a window\n");
         return 1;
     }
+    windowSetTitle(&d.win, "Blackboard");
     
     d.paint.pixels = cast(uint*)umalloc(cast(size_t)WIDTH * HEIGHT * 4);
     if (d.paint.pixels is null)

@@ -88,6 +88,10 @@ enum uint GFX_EV_WM_RESIZE_REFUSED = GFX_EV_USER + 2;   // surface; a, b = the s
 enum uint GFX_EV_WM_TASK_ACTION = GFX_EV_USER + 3;  // desktop -> server; a = taskbar window id to activate/minimize
 enum uint GFX_EV_WM_TASK_STATE  = GFX_EV_USER + 4;  // server -> desktop; a = window id, b = owner task id, c = GFX_TASK_*, d = present
 enum uint GFX_EV_WM_TASK_RESET  = GFX_EV_USER + 5;  // server -> desktop; clear taskbar windows before a state snapshot
+enum uint GFX_EV_WM_TITLE       = GFX_EV_USER + 6;  // client -> server; a-d = NUL-terminated title, max 15 bytes
+enum uint GFX_EV_WM_TASK_TITLE  = GFX_EV_USER + 7;  // server -> desktop; a = window id, b-d/reserved = title
+
+enum uint GFX_WM_TITLE_MAX = 15;
 
 // GfxEvent.a of GFX_EV_WM_HINTS: how the window manager treats the window. The flags are independent.
 enum uint GFX_WIN_BORDERLESS = 1;       // no frame, no title bar, no close button: the window is just its drawable area

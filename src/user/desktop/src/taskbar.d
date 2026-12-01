@@ -54,6 +54,7 @@ private struct TaskbarTask
     uint id;
     uint owner;
     int state;
+    char[GFX_WM_TITLE_MAX + 1] title;
 }
 
 struct Taskbar
@@ -109,12 +110,25 @@ private int taskButtonWidth(const(Taskbar)* bar)
     return width > 180 ? 180 : width;
 }
 
-private void drawTaskLabel(TextFont* font, Canvas* canvas, uint owner, int x, int y, int width, int height)
+private void drawTaskLabel(TextFont* font, Canvas* canvas, const(TaskbarTask)* task, int x, int y, int width, int height)
 {
     if (font is null || width < textCellWidth + 12)
         return;
 
+    uint maxChars = cast(uint)((width - 12) / textCellWidth);
+    uint titleLength = 0;
+    while (titleLength < task.title.length && task.title[titleLength] != 0)
+        titleLength++;
+    if (titleLength != 0)
+    {
+        uint shown = titleLength < maxChars ? titleLength : maxChars;
+        textDraw(font, canvas, task.title[0..shown], x + 6,
+                 y + (height - textLineHeight) / 2, 0x00FFFFFF);
+        return;
+    }
+
     char[10] digits;
+    uint owner = task.owner;
     uint count = 0;
     do
     {
@@ -123,7 +137,7 @@ private void drawTaskLabel(TextFont* font, Canvas* canvas, uint owner, int x, in
     }
     while (owner != 0 && count < digits.length);
 
-    uint shown = cast(uint)((width - 12) / textCellWidth);
+    uint shown = maxChars;
     if (shown > count)
         shown = count;
     if (shown == 0)
@@ -170,7 +184,7 @@ void taskbarDraw(Taskbar* bar, Canvas* canvas, TextFont* font)
             canvas.fillRect(x + 2, bar.y + 3, buttonWidth - 4, buttonHeight - 6, color);
         if (bar.hoveredTask == task.id && buttonWidth >= 4 && buttonHeight >= 4)
             canvas.rect(x + 1, bar.y + 2, buttonWidth - 2, buttonHeight - 4, taskbarHoverColor);
-        drawTaskLabel(font, canvas, task.owner, x, bar.y, buttonWidth, buttonHeight);
+        drawTaskLabel(font, canvas, task, x, bar.y, buttonWidth, buttonHeight);
     }
 }
 
@@ -250,6 +264,7 @@ bool taskbarSetTask(Taskbar* bar, uint id, uint owner, int state, bool present)
         if (bar.taskCount == bar.tasks.length)
             return false;
         bar.taskCount++;
+        bar.tasks[index].title[] = 0;
     }
     TaskbarTask* task = &bar.tasks[index];
     if (!added && task.owner == owner && task.state == state)
@@ -258,4 +273,32 @@ bool taskbarSetTask(Taskbar* bar, uint id, uint owner, int state, bool present)
     task.owner = owner;
     task.state = state;
     return true;
+}
+
+bool taskbarSetTaskTitle(Taskbar* bar, const(GfxEvent)* ev)
+{
+    uint id = cast(uint)ev.a;
+    uint index = 0;
+    while (index < bar.taskCount && bar.tasks[index].id != id)
+        index++;
+    if (index == bar.taskCount)
+        return false;
+
+    uint[4] words;
+    words[0] = cast(uint)ev.b;
+    words[1] = cast(uint)ev.c;
+    words[2] = cast(uint)ev.d;
+    words[3] = ev.reserved;
+    char[GFX_WM_TITLE_MAX + 1] title;
+    for (uint i = 0; i < GFX_WM_TITLE_MAX; i++)
+        title[i] = cast(char)((words[i / 4] >> ((i % 4) * 8)) & 0xFF);
+
+    bool changed = false;
+    for (uint i = 0; i < title.length; i++)
+    {
+        if (bar.tasks[index].title[i] != title[i])
+            changed = true;
+        bar.tasks[index].title[i] = title[i];
+    }
+    return changed;
 }

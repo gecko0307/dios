@@ -116,6 +116,7 @@ struct WmWindow
     uint owner;         // task id of the program that owns it (see `ps` in the shell)
     int x, y;           // screen position of the top left corner of the drawable area
     uint flags;         // GFX_WIN_* (BORDERLESS, FIXED, BOTTOM, TOP, RESIZABLE), set by the client with GFX_EV_WM_HINTS
+    char[GFX_WM_TITLE_MAX + 1] title;
     Canvas canvas;      // the client's pixels, mapped into this program. Read only for us, by convention
 
     // Limits for the user resizing it (GFX_EV_WM_LIMITS), 0: none
@@ -498,6 +499,28 @@ private void wmNotifyTaskbar(int idx)
     }
 }
 
+private void wmNotifyTaskbarTitle(int idx)
+{
+    WmWindow* w = &wmWindows[idx];
+    if (!wmHasTaskButton(w))
+        return;
+
+    uint[4] words;
+    for (uint i = 0; i < w.title.length; i++)
+        words[i / 4] |= cast(uint)(cast(ubyte)w.title[i]) << ((i % 4) * 8);
+
+    GfxEvent e;
+    e.type = GFX_EV_WM_TASK_TITLE;
+    e.a = cast(int)w.taskId;
+    e.b = cast(int)words[0];
+    e.c = cast(int)words[1];
+    e.d = cast(int)words[2];
+    e.reserved = words[3];
+    int desktop = wmDesktopWindow();
+    if (desktop >= 0 && ugfxSend(wmTarget(&wmWindows[desktop]), &e) != 0)
+        uprintf("gfxd: could not send a window title to the desktop taskbar\n");
+}
+
 private void wmNotifyTaskbarSnapshot()
 {
     int desktop = wmDesktopWindow();
@@ -512,7 +535,41 @@ private void wmNotifyTaskbarSnapshot()
         return;
     }
     for (int i = 0; i < WM_MAX_WINDOWS; i++)
+    {
         wmNotifyTaskbar(i);
+        wmNotifyTaskbarTitle(i);
+    }
+}
+
+/// Stores a client-provided title and updates the taskbar entry, if the window has one.
+void wmSetTitle(uint surface, const(GfxEvent)* ev)
+{
+    int idx = wmFindAny(surface);
+    if (idx < 0)
+        return;
+
+    uint[4] words;
+    words[0] = cast(uint)ev.a;
+    words[1] = cast(uint)ev.b;
+    words[2] = cast(uint)ev.c;
+    words[3] = cast(uint)ev.d;
+    char[GFX_WM_TITLE_MAX + 1] title;
+    for (uint i = 0; i < GFX_WM_TITLE_MAX; i++)
+    {
+        title[i] = cast(char)((words[i / 4] >> ((i % 4) * 8)) & 0xFF);
+        if (title[i] == 0)
+            break;
+    }
+
+    bool changed = false;
+    for (uint i = 0; i < title.length; i++)
+    {
+        if (wmWindows[idx].title[i] != title[i])
+            changed = true;
+        wmWindows[idx].title[i] = title[i];
+    }
+    if (changed)
+        wmNotifyTaskbarTitle(idx);
 }
 
 private int wmNextFocusable(int exclude)
@@ -868,7 +925,10 @@ void wmSetHints(int idx, uint flags, int x, int y)
     if (wasTask && !isTask)
         wmNotifyTaskbar(w.taskId, w.owner, 0, false);
     else if (isTask)
+    {
         wmNotifyTaskbar(idx);
+        wmNotifyTaskbarTitle(idx);
+    }
     if ((w.flags & GFX_WIN_DESKTOP) == GFX_WIN_DESKTOP)
         wmNotifyTaskbarSnapshot();
 }

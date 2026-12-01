@@ -121,6 +121,7 @@ int main(string[] args)
         uprintf("clock: could not create a window\n");
         return 1;
     }
+    windowSetTitle(&window, "Clock");
 
     GfxInfo gfxInfo;
     if (ugfxInfo(&gfxInfo) == 0)

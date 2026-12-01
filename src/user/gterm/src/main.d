@@ -992,6 +992,7 @@ int main(string[] args)
         uputs("gterm: could not create a window\n");
         return 1;
     }
+    windowSetTitle(&win, "GTerm");
     if (!win.serverRunning)
         uputs("gterm: no graphics server running yet (gfx start); the window shows up when it is\n");
 
@@ -1020,7 +1021,7 @@ int main(string[] args)
     }
 
     termClear();
-    termPutString("DIOS Terminal\n");
+    termPutString("GTerm - DIOS Terminal\n");
     termPutString("Enter 'help' to list the built-in commands.\n");
     prompt();
 

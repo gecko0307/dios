@@ -198,6 +198,8 @@ int main(string[] args)
             else if (event.surface == desktop.id && event.type == GFX_EV_WM_TASK_STATE)
                 taskbarChanged = taskbarSetTask(&taskbar, cast(uint)event.a, cast(uint)event.b,
                                                 event.c, event.d != 0) || taskbarChanged;
+            else if (event.surface == desktop.id && event.type == GFX_EV_WM_TASK_TITLE)
+                taskbarChanged = taskbarSetTaskTitle(&taskbar, &event) || taskbarChanged;
             else if (event.surface == taskbarWindow.id && event.type == GFX_EV_MOUSE_LEAVE)
                 hoverChanged = taskbarUpdateHover(&taskbar, -1, -1) || hoverChanged;
             else if (event.surface == taskbarWindow.id && event.type == GFX_EV_MOUSE)
