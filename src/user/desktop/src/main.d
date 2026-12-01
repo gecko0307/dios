@@ -67,6 +67,12 @@ void launchMenuAction(MenuAction action)
         if (imageViewerId == -1)
             uprintf("desktop: failed to run /bin/image.elf. Image Viewer is not installed\n");
     }
+    else if (action == MenuAction.clock)
+    {
+        int clockId = uspawn("/bin/clock.elf", "", STDOUT_INHERIT);
+        if (clockId == -1)
+            uprintf("desktop: failed to run /bin/clock.elf. Clock is not installed\n");
+    }
 }
 
 __gshared GfxInfo gfxInfo;

@@ -34,7 +34,8 @@ enum MenuAction
     none,
     terminal,
     blackboard,
-    imageViewer
+    imageViewer,
+    clock
 }
 
 private struct MenuEntry
@@ -47,7 +48,8 @@ private immutable MenuEntry[] entries =
 [
     MenuEntry("Terminal", MenuAction.terminal),
     MenuEntry("Blackboard", MenuAction.blackboard),
-    MenuEntry("Image Viewer", MenuAction.imageViewer)
+    MenuEntry("Image Viewer", MenuAction.imageViewer),
+    MenuEntry("Clock", MenuAction.clock)
 ];
 
 struct AppMenu

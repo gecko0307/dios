@@ -6,8 +6,8 @@ DIOS does not replicate either Unix or Windows. While some parts of the system a
 
 You can use DIOS as a basis for creating your own operating system! PRs implementing new features are welcome. The code is a bit messy but readable.
 
-[![Screenshot8](media/screenshot8.jpg?raw=true)](media/screenshot8.jpg?raw=true)
-[![Screenshot9](media/screenshot9.jpg?raw=true)](media/screenshot9.jpg?raw=true)
+[![Screenshot10](media/screenshot10.jpg?raw=true)](media/screenshot10.jpg?raw=true)
+[![Screenshot11](media/screenshot11.jpg?raw=true)](media/screenshot11.jpg?raw=true)
 
 ## Notes
 
@@ -57,7 +57,8 @@ In the graphics mode, you can open a terminal window by pressing a launcher butt
 - `time` - prints current date and time
 - `file /home/hello.txt` - prints a text file
 - `image /home/lake.tga &` - displays a TGA image
-- `blackboard &` - a simple sketching app.
+- `blackboard &` - a simple sketching app
+- `clock` - a digital clock.
 
 Full list of built-in programs is [here](doc/programs.md).
 
