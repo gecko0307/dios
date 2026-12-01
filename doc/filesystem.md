@@ -1,6 +1,6 @@
 # DIOS Virtual Filesystem
 
-DIOS implements a root filesystem conceptually analogous to Unix filesystem. The root is `/`. The following standard directories are used:
+DIOS implements a virtual filesystem conceptually analogous to Unix filesystem. The root is `/`. The following standard directories are used:
 
 - `/bin` - contains programs. These are system services and utilities provided with the OS. Programs in DIOS are ELF64 binaries with `*.elf` extension. Extension can be omitted when run from the shell, so all programs in `/bin` are treated as system commands, like in Unix
 - `/boot` - contains boot files: the kernel and the bootloader for BIOS
@@ -10,10 +10,11 @@ DIOS implements a root filesystem conceptually analogous to Unix filesystem. The
   - `/etc/gfxd` - data used by the graphics server
   - `/etc/gterm` - data used by the GTerm terminal
 - `/home` - user's home folder, contains custom files. Writable
-- `/kernel` - contains optional files used by the kernel. `/kernel/init.ss` script, if exists, is executed automatically at system startup.
+- `/kernel` - contains optional files used by the kernel
+  - `/kernel/init.ss` script, if exists, is executed automatically at system startup. You can place your own commands here
 - `/lib` - contains libraries
 - `/mnt` - contains mount points for disks (e.g. `/mnt/sata0p1`, `/mnt/usb0p1`).
 
-The initial, minimal root filesystem (RAM FS) is loaded from a TAR archive (`rootfs.tar`) provided by the bootloader. You can put any custom files to this archive to make them available to the kernel immediately after the boot, before any storage devices are mounted.
+The initial, in-memory root filesystem (RAM FS) is loaded from a TAR archive (`/boot/rootfs.tar`) provided by the bootloader. You can put any custom files to this archive to make them available to the kernel immediately after the boot, before any storage devices are mounted.
 
-After successfull startup, the kernel finds its own volume through Limine and makes it the root. If that fails, the kernel will continue running with the RAM FS. Only a bare minimum of the system will be available.
+After successfull startup, the kernel finds its own boot volume through Limine and makes it the root. If that fails, the kernel will continue running with the RAM FS. Only a bare minimum of the system will be available.
