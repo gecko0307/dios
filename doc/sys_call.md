@@ -49,7 +49,8 @@ Group 1 - process control, memory control, system info:
 - `SYS_STR` (12) - retrieves a system information string to a user-provided buffer. `a0` - output buffer, `a1` - buffer size in bytes, `a2` - string identifier: `SYS_STR_VERSION` or `SYS_STR_ABOUT`. Returns number of bytes actually written, or -1 on error
 - `SYS_TASK_ALIVE` (13) - returns 1 if a task is running, 0 otherwise. `a0` is a task ID
 - `SYS_TASK_FIND` (14) - returns the ID of the oldest running task whose name is the given string. `a0` is the name (without the directory and `.elf` extension). Returns 0 if there is none, -1 on error
-- `SYS_CPUFEATURES` (15) - returns bit flags indicating CPU extensions, such as SSE2, AVX, FMA3 and others.
+- `SYS_CPUFEATURES` (15) - returns bit flags indicating CPU extensions, such as SSE2, AVX, FMA3 and others
+- `SYS_TASK_KILL` (16) - ends a program that was started with a channel the current process reads. The program is gone when `SYS_TASK_ALIVE` says so
 
 Group 2 - filesystem control:
 
@@ -74,7 +75,8 @@ Group 3 - channel control:
 - `SYS_CH_CREATE` (200) - creates a standard output channel. Returns its descriptor (> 0), or -1 if there is no room for another one
 - `SYS_CH_READ` (201) - reads from a channel. Does not wait. `a0` is the channel descriptor, `a1` is the pointer to an output buffer, `a2` is the buffer size in bytes. Returns the number of bytes read (0 = nothing in the channel right now), or -1 if the channel doesn't belong the program or is gone
 - `SYS_CH_STAT` (202) - returns the number of programs that are writing to a channel now (they end by themselves). `a0` is the channel descriptor. Returns -1 on error
-- `SYS_CH_CLOSE` (203) - closes a channel. Programs still writing to it lose their output (their `SYS_WRITE` calls fail). It is also closed at exit. `a0` is the channel descriptor.
+- `SYS_CH_CLOSE` (203) - closes a channel. Programs still writing to it lose their output (their `SYS_WRITE` calls fail). It is also closed at exit. `a0` is the channel descriptor
+- `SYS_CH_WRITE` (204) - sends keys to the programs that write to a channel
 
 Extended Set 1 - the graphics protocol:
 

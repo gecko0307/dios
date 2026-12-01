@@ -1,7 +1,12 @@
 DIOS 0.13.0 - TBD
 -----------------
 - **Kernel**:
-  - Wake PCI on startup.
+  - Wake PCI on startup
+  - New syscalls `SYS_TASK_KILL`, `SYS_CH_WRITE`
+- **Desktop**:
+  - New icons
+- **GTerm**:
+  - Stdin and `Ctrl+C` support.
 
 DIOS 0.12.0 - 1 Dec, 2026
 -------------------------
