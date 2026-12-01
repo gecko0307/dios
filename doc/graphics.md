@@ -10,6 +10,86 @@ The server draws into its own back buffer and asks the kernel to copy it (or a r
 
 ## Graphics Protocol API
 
+### Constants
+
+Events:
+
+- `GFX_EV_NONE` (0)
+
+From the kernel to the server:
+
+- `GFX_EV_SURFACE_NEW (1) - surface created; a = width, b = height, c = owner task id, d = id of the surface it replaces (0: none)
+- `GFX_EV_SURFACE_DAMAGE` (2) - surface damaged; a, b, c, d = x, y, w, h that changed (merged)
+- `GFX_EV_SURFACE_GONE (3) - surface owner is gone. Drop it, then `ugfxServerUnmap` it
+- `GFX_EV_VISIBLE (4) - a = 1: you own the screen now (repaint ALL), 0: you lost it
+- `GFX_EV_KEY` (16) - a = set-1 scancode, b = ASCII (0: none), c = `GFX_MOD_*`. Presses only
+- `GFX_EV_MOUSE` (17) - a = x, b = y, c = buttons (1 left, 2 right, 4 middle), d = wheel delta
+
+From the kernel to the client:
+
+- `GFX_EV_SERVER` (32) - a = 1: a server is running now, 0: it stopped
+
+From the server to the client:
+
+- `GFX_EV_FOCUS` (33) - a = 1 gained, 0 lost keyboard focus
+- `GFX_EV_CLOSE` (34) - the user asked to close the window
+- `GFX_EV_RESIZE` (35) - a, b = width, height the window manager wants for the drawable area
+
+Multi-directional:
+
+- `GFX_EV_USER` (0x1000) - from here: custom events
+
+From the client to the server (requests to the window manager, 0x1000..0x10FF range is reserved for these):
+
+- `GFX_EV_WM_HINTS` = `GFX_EV_USER + 0` - surface; a = `GFX_WIN_*` flags, b, c = x, y (only with `GFX_WIN_POSITION`)
+- `GFX_EV_WM_LIMITS` = `GFX_EV_USER + 1` - surface; a, b = smallest width, height the user may resize it to, c, d = largest (0: no limit)
+- `GFX_EV_WM_RESIZE_REFUSED` = `GFX_EV_USER + 2` - surface; a, b = the size from a `GFX_EV_RESIZE` that the client did not take.
+
+### Types
+
+```d
+struct GfxInfo
+{
+    uint width;         // display width in pixels
+    uint height;        // display height in pixels
+    uint flags;         // `GFX_INFO_*`
+    uint serverTask;    // task id of the server, 0 if none is running
+}
+```
+
+```d
+struct GfxRect
+{
+    int x, y, w, h;
+}
+```
+
+```d
+struct GfxSurfaceDesc
+{
+    uint id;           // surface ID
+    uint width;        // surface width in pixels
+    uint height;       // surface height in pixels
+    uint stride;       // bytes per row
+    uint* pixels;      // pointer to the first (upper-left) pixel
+    uint owner;        // task ID of the owner
+    uint replaces;     // on create: ID of a surface that this one takes over from (0: none). 0 on output
+}
+```
+
+```d
+struct GfxEvent
+{
+    uint type;          // GFX_EV_*
+    uint surface;       // the surface it is about, 0 if none
+    int a, b, c, d;     // Type-dependent payload
+    uint time;          // milliseconds since boot
+    uint reserved;
+}
+```
+
+### Functions
+
 `int ugfxInfo(GfxInfo* info)`
 
 Gets the kernel graphics info (screen size; whether a graphics server is running). Returns 0 on success.
@@ -95,7 +175,3 @@ The next event for this program (see `GFX_EV_*`). Waits up to `timeoutMs`: 0 = d
 `void windowClose(Window* win)`
 
 Closes the window. The canvas must not be used afterwards.
-
-## Image Loading
-
-TODO
