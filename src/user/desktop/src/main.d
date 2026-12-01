@@ -36,6 +36,8 @@ import image;
 import config;
 import wallpaper;
 import taskbar;
+import text;
+import menu;
 
 void openTerminal()
 {
@@ -51,6 +53,20 @@ void openBlackboard()
     int blackboardId = uspawn("/bin/blackboard.elf", "", STDOUT_INHERIT);
     if (blackboardId == -1)
         uprintf("Warning: failed to run /bin/blackboard.elf. Blackboard is not installed\n");
+}
+
+void launchMenuAction(MenuAction action)
+{
+    if (action == MenuAction.terminal)
+        openTerminal();
+    else if (action == MenuAction.blackboard)
+        openBlackboard();
+    else if (action == MenuAction.imageViewer)
+    {
+        int imageViewerId = uspawn("/bin/image.elf", "/home/lake.tga", STDOUT_INHERIT);
+        if (imageViewerId == -1)
+            uprintf("desktop: failed to run /bin/image.elf. Image Viewer is not installed\n");
+    }
 }
 
 __gshared GfxInfo gfxInfo;
@@ -78,6 +94,18 @@ int main(string[] args)
     }
     Taskbar taskbar;
     taskbarInit(&taskbar, &iconsImg);
+
+    ImageBGRA fontImg;
+    bool fontImagePresent = loadImage("/etc/desktop/font.tga", &fontImg);
+    scope(exit)
+    {
+        if (fontImg.data.length)
+            ufree(fontImg.data.ptr);
+    }
+    TextFont menuFont;
+    bool menuFontPresent = fontImagePresent && textFontInit(&menuFont, &fontImg);
+    if (fontImagePresent && !menuFontPresent)
+        uprintf("Warning: /etc/desktop/font.tga is not a supported bitmap font; applications menu is unavailable\n");
     
     ImageBGRA wallpaperImg;
     bool wallpaperPresent = loadImage("/etc/desktop/wallpaper.tga", &wallpaperImg);
@@ -112,6 +140,7 @@ int main(string[] args)
         uprintf("gfxd: failed to run /bin/image.elf. Image Viewer is not installed\n");
     
     bool running = true;
+    AppMenu menu;
     
     int mouseX = 0;
     int mouseY = 0;
@@ -121,16 +150,22 @@ int main(string[] args)
 
     while(running)
     {
+        bool menuWasOpen = menuIsOpen(&menu);
         clicked = false;
         hoverChanged = false;
+        MenuAction selectedAction = MenuAction.none;
         
         GfxEvent event;
-        bool got = windowPoll(&desktop, &event, 16);
-        while(got)
+        int got = ugfxPoll(&event, 16);
+        while(got == 1)
         {
-            if (event.type == GFX_EV_CLOSE)
+            windowHandleEvent(&desktop, &event);
+            if (menuIsOpen(&menu))
+                windowHandleEvent(&menu.window, &event);
+
+            if (event.surface == desktop.id && event.type == GFX_EV_CLOSE)
                 running = false;
-            else if (event.type == GFX_EV_MOUSE)
+            else if (event.surface == desktop.id && event.type == GFX_EV_MOUSE)
             {
                 // event.a, event.b: position inside the window
                 // event.c: buttons
@@ -147,27 +182,51 @@ int main(string[] args)
                     clicked = true;
                 }
             }
+            else if (menuIsOpen(&menu) && event.surface == menu.window.id)
+            {
+                if (event.type == GFX_EV_FOCUS && event.a == 0)
+                    menuClose(&menu);
+                else if (event.type == GFX_EV_CLOSE)
+                    menuClose(&menu);
+                else if (event.type == GFX_EV_KEY && event.b == 27)
+                    menuClose(&menu);
+                else if (event.type == GFX_EV_MOUSE)
+                {
+                    selectedAction = menuHandleMouse(&menu, event.a, event.b, event.c);
+                    if (selectedAction != MenuAction.none)
+                        menuClose(&menu);
+                }
+            }
             
-            got = windowPoll(&desktop, &event, 0);
+            got = ugfxPoll(&event, 0);
         }
         if (hoverChanged)
             taskbarDraw(&taskbar, canv);
         windowCommit(&desktop);
         
-        // TODO: poll events for menu window
-        
         if (clicked)
         {
             TaskbarAction action = taskbarActionAt(&taskbar, mouseX, mouseY);
             if (action == TaskbarAction.menu)
-            {} // TODO: show menu
+            {
+                if (menuWasOpen)
+                    menuClose(&menu);
+                else if (menuFontPresent)
+                {
+                    if (!menuOpen(&menu, &menuFont, gfxInfo.width, gfxInfo.height, 0, taskbar.y))
+                        uprintf("Warning: could not open applications menu\n");
+                }
+                else
+                    uprintf("Warning: applications menu is unavailable without /etc/gterm/font.tga\n");
+            }
             else if (action == TaskbarAction.terminal)
                 openTerminal();
-            else if (action == TaskbarAction.blackboard)
-                openBlackboard();
         }
+        if (selectedAction != MenuAction.none)
+            launchMenuAction(selectedAction);
     }
 
+    menuClose(&menu);
     windowClose(&desktop);
     
     return 0;

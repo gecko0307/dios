@@ -45,8 +45,7 @@ private struct TaskbarIcon
 private immutable TaskbarIcon[] icons =
 [
     TaskbarIcon(0, TaskbarAction.menu),
-    TaskbarIcon(iconSize, TaskbarAction.terminal),
-    TaskbarIcon(iconSize * 2, TaskbarAction.blackboard)
+    TaskbarIcon(iconSize, TaskbarAction.terminal)
 ];
 
 struct Taskbar
@@ -101,7 +100,7 @@ void taskbarDraw(Taskbar* bar, Canvas* canvas)
         int x = cast(int)(i * iconSize);
         drawIcon(bar, canvas, &icon, x);
         if (bar.hovered == cast(int)i)
-            canvas.rect(x + 1, bar.y + 1, cast(int)iconSize - 2, cast(int)iconSize - 2, taskbarHoverColor);
+            canvas.rect(x, bar.y, cast(int)iconSize, cast(int)iconSize, taskbarHoverColor);
     }
 }
 
