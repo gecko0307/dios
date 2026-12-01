@@ -35,56 +35,7 @@ import ulib.gfx;
 import image;
 import config;
 import wallpaper;
-
-__gshared uint taskbarIconsWidth;
-__gshared uint taskbarIconsHeight;
-__gshared uint[] taskbarIcons;
-
-struct Icon
-{
-    uint x;
-    uint y;
-    uint width;
-    uint height;
-    uint[] data;
-}
-
-bool getTaskbarIcon(Icon* icon)
-{
-    if (taskbarIcons.length == 0)
-        return false;
-    
-    if (icon.width == 0 || icon.height == 0)
-        return false;
-    
-    if (icon.x >= taskbarIconsWidth ||
-        icon.y >= taskbarIconsHeight ||
-        icon.width > taskbarIconsWidth ||
-        icon.height > taskbarIconsHeight)
-        return false;
-    
-    size_t size = icon.width * icon.height * 4;
-    void* buf = umalloc(size);
-    icon.data = (cast(uint*)buf)[0..size / uint.sizeof]; // TODO: array cast in object.d
-    
-    for (size_t y = 0; y < icon.height; y++)
-    for (size_t x = 0; x < icon.width; x++)
-    {
-        icon.data[y * icon.width + x] = taskbarIcons[(icon.y + y) * taskbarIconsWidth + icon.x + x];
-    }
-    
-    return true;
-}
-
-void drawIcon(Canvas* canvas, Icon* icon, uint x, uint y)
-{
-    for (int py = 0; py < icon.height; py++)
-    for (int px = 0; px < icon.width; px++)
-    {
-        uint col = icon.data[py * icon.width + px];
-        canvas.setPixel(x + px, py + y, col);
-    }
-}
+import taskbar;
 
 void openTerminal()
 {
@@ -125,10 +76,8 @@ int main(string[] args)
         if (iconsImg.data.length)
             ufree(iconsImg.data.ptr);
     }
-    taskbarIconsWidth = iconsImg.width;
-    taskbarIconsHeight = iconsImg.height;
-    // TODO: array cast in object.d
-    taskbarIcons = (cast(uint*)iconsImg.data.ptr)[0..iconsImg.data.length / uint.sizeof];
+    Taskbar taskbar;
+    taskbarInit(&taskbar, &iconsImg);
     
     ImageBGRA wallpaperImg;
     bool wallpaperPresent = loadImage("/etc/desktop/wallpaper.tga", &wallpaperImg);
@@ -155,63 +104,7 @@ int main(string[] args)
     // Draw desktop background
     wallpaperDraw(canv);
 
-    // Draw taskbar
-    uint taskbarY = canv.height - taskbarHeight;
-    canv.fillRect(0, taskbarY, canv.width, taskbarHeight, taskbarColor);
-    
-    Icon saturnIcon;
-    saturnIcon.x = 0;
-    saturnIcon.y = 0;
-    saturnIcon.width = iconSize;
-    saturnIcon.height = iconSize;
-    scope(exit)
-    {
-        if (saturnIcon.data.length)
-            ufree(saturnIcon.data.ptr);
-    }
-    if (taskbarIconsPresent)
-    {
-        if (getTaskbarIcon(&saturnIcon))
-        {
-            drawIcon(canv, &saturnIcon, 0, taskbarY);
-        }
-    }
-    
-    Icon terminalIcon;
-    terminalIcon.x = iconSize;
-    terminalIcon.y = 0;
-    terminalIcon.width = iconSize;
-    terminalIcon.height = iconSize;
-    scope(exit)
-    {
-        if (terminalIcon.data.length)
-            ufree(terminalIcon.data.ptr);
-    }
-    if (taskbarIconsPresent)
-    {
-        if (getTaskbarIcon(&terminalIcon))
-        {
-            drawIcon(canv, &terminalIcon, iconSize, taskbarY);
-        }
-    }
-    
-    Icon blackboardIcon;
-    blackboardIcon.x = iconSize * 2;
-    blackboardIcon.y = 0;
-    blackboardIcon.width = iconSize;
-    blackboardIcon.height = iconSize;
-    scope(exit)
-    {
-        if (blackboardIcon.data.length)
-            ufree(blackboardIcon.data.ptr);
-    }
-    if (taskbarIconsPresent)
-    {
-        if (getTaskbarIcon(&blackboardIcon))
-        {
-            drawIcon(canv, &blackboardIcon, iconSize * 2, taskbarY);
-        }
-    }
+    taskbarDraw(&taskbar, canv);
     
     // TODO: make configurable
     int imageViewerId = uspawn("/bin/image.elf", "/etc/desktop/splash.tga", STDOUT_INHERIT);
@@ -220,14 +113,16 @@ int main(string[] args)
     
     bool running = true;
     
-    uint mouseX = 0;
-    uint mouseY = 0;
+    int mouseX = 0;
+    int mouseY = 0;
     bool mouseDown = false;
     bool clicked = false;
+    bool hoverChanged = false;
 
     while(running)
     {
         clicked = false;
+        hoverChanged = false;
         
         GfxEvent event;
         bool got = windowPoll(&desktop, &event, 16);
@@ -242,6 +137,8 @@ int main(string[] args)
                 // event.d: wheel
                 mouseX = event.a;
                 mouseY = event.b;
+                if (taskbarUpdateHover(&taskbar, mouseX, mouseY))
+                    hoverChanged = true;
                 if ((event.c & GFX_BTN_LEFT) != 0)
                     mouseDown = true;
                 else if (mouseDown)
@@ -253,20 +150,20 @@ int main(string[] args)
             
             got = windowPoll(&desktop, &event, 0);
         }
+        if (hoverChanged)
+            taskbarDraw(&taskbar, canv);
         windowCommit(&desktop);
         
         // TODO: poll events for menu window
         
         if (clicked)
         {
-            if (mouseX > 0 && mouseX < iconSize &&
-                mouseY > taskbarY && mouseY < taskbarY + iconSize)
+            TaskbarAction action = taskbarActionAt(&taskbar, mouseX, mouseY);
+            if (action == TaskbarAction.menu)
             {} // TODO: show menu
-            if (mouseX > iconSize && mouseX < iconSize * 2 &&
-                mouseY > taskbarY && mouseY < taskbarY + iconSize)
+            else if (action == TaskbarAction.terminal)
                 openTerminal();
-            else if (mouseX > iconSize * 2 && mouseX < iconSize * 3 &&
-                mouseY > taskbarY && mouseY < taskbarY + iconSize)
+            else if (action == TaskbarAction.blackboard)
                 openBlackboard();
         }
     }
