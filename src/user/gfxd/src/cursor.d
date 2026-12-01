@@ -96,6 +96,7 @@ private bool loadCursorImage(int kind, bool colorKeyed)
     }
     else
     {
+        // TODO: load from /etc/gfxd/settings.conf
         c.hotX = 15;
         c.hotY = 15;
     }
