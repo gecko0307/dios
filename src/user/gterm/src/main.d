@@ -31,9 +31,10 @@ module main;
  * How it works: GTerm asks the kernel for an output channel (chCreate) and starts programs
  * with uspawn(), telling the kernel to send their uwrite()/uprintf() output to that channel
  * instead of the kernel console. It reads the channel (chRead) and draws the characters
- * into a grid of characters: 80x25 to begin with, and as big as the window when the user resizes it.
+ * into rows of characters: 80x25 to begin with, and as many as fit when the user resizes the window.
  *
- * Bytes GTerm understands: printable ASCII, '\n', '\r', 8 (backspace), 9 (tab), 12 (clear).
+ * Bytes GTerm understands: printable ASCII, '\n', '\r' (back to the start of the line), 8 (backspace),
+ * 9 (tab), 12 (clear).
  *
  * Usage: type a program name with arguments and press Enter.
  * Programs are looked up as /bin/<name>.elf, /bin/<name>; a name with a '/' is used as given
@@ -43,18 +44,18 @@ module main;
  * program's output appears above the line being typed. "[ID] done" is shown when it ends.
  * Without '&' the prompt waits for the program.
  *
- * Resizing: the grid gets as many columns and rows as fit in the window. The text stays where it is
- * (cut off at the right and bottom of a smaller window; if the cursor would be below it, the top lines
- * go instead), except for the command being typed, which is put back below the output at the new width.
- * Lines that were wrapped are not joined again, and what a narrower window hides is back when it is wider.
+ * Text is kept as lines (what is between two '\n'), not as a grid. A line is cut into rows of as many
+ * characters as the window is wide only to show it, so when the window is resized the lines wrap again
+ * at the new width: nothing is cut off, and lines that were wrapped are joined again.
  *
- * Scrollback: the lines that scroll off the top (or are dropped by making the window smaller) are kept,
- * the last SB_LINES of them. The mouse wheel, or Shift+PageUp / Shift+PageDown / Shift+Home / Shift+End,
- * shows them; typing, or the next command, brings the view back to the bottom. Output that arrives
- * meanwhile does not move the view. Making the window taller takes lines back from the scrollback.
- * "clear" empties it. Lines are kept at their width when they scrolled off, cut at SB_W columns,
- * which is also the widest the window can be made. Rows of the screen are kept that wide too, so
- * a narrower window only hides the right of the lines.
+ * Up and Down arrow keys bring back the commands that were run (the last CMD_HISTORY of them, the same
+ * one in a row is kept once): Up goes back, Down forward, and past the newest one is the line that was
+ * being typed.
+ *
+ * Scrollback: the last HIST_SIZE bytes of lines are kept (some thousands of lines). The mouse wheel, or
+ * Shift+PageUp / Shift+PageDown / Shift+Home / Shift+End, shows what is above the window; typing brings
+ * the view back to the bottom. Output that arrives meanwhile does not move the view. "clear" forgets
+ * all lines. A line longer than CUR_MAX characters is split there.
  *
  * Not yet implemented:
  *  - input for the programs (they cannot read keys),
@@ -78,8 +79,9 @@ enum uint WIN_W = INIT_COLS * CELL_W + PAD_W;
 enum uint WIN_H = INIT_ROWS * CELL_H + PAD_H;
 enum uint MIN_COLS = 20; // the user cannot make the window smaller than this
 enum uint MIN_ROWS = 4;
-enum uint SB_LINES = 1000; // lines of scrollback
-enum uint SB_W = 512;      // columns kept per line; the window cannot be wider than this
+enum uint HIST_SIZE = 512 * 1024; // bytes of finished lines that are kept
+enum uint CMD_HISTORY = 32;       // commands that can be brought back with the Up key
+enum uint CUR_MAX = 2048;         // longest line: it is split when it gets that long
 enum int WHEEL_LINES = 3;  // lines per notch of the mouse wheel
 enum uint COLOR_SCROLLBAR = 0x00806090;
 
@@ -101,114 +103,152 @@ __gshared ImageBGRA fontImage;
 __gshared Canvas font;
 __gshared int tty = -1;
 
-__gshared char* cells; // rows x SB_W characters, row after row; only the first `cols` of a row are shown
-__gshared uint cols;
+__gshared uint cols; // the size of the window in characters
 __gshared uint rows;
-__gshared uint curX;
-__gshared uint curY;
 
-__gshared char* sb;     // SB_LINES x SB_W characters, a ring (null: no memory, no scrollback)
-__gshared uint sbHead;  // where the next line goes
-__gshared uint sbCount; // how many lines are kept
-__gshared uint viewOff; // how many lines the view is scrolled back: 0 is the live screen
+// The text. Finished lines are in `hist`, a ring of bytes, each line followed by '\n'; the oldest go first
+// when it is full. The line that is being written, and where the cursor is in it, is `cur`.
+__gshared char* hist;
+__gshared uint histStart;  // where the oldest line begins
+__gshared uint histLen;    // bytes used
+__gshared int histRows;    // how many rows the lines in hist take at the present width
+__gshared char[CUR_MAX] cur;
+__gshared uint curLen;
+__gshared uint curPos;     // 0..curLen: where the next character goes
+__gshared char[CUR_MAX] tmpLine;
+
+__gshared int viewOff;     // how many rows the view is scrolled back: 0 is the bottom
+__gshared int lastTotal;   // the number of rows of all text when the view was last looked at
 
 __gshared char[LINE_MAX] line;
 __gshared uint lineLen;
+
+__gshared char[LINE_MAX * CMD_HISTORY] cmds; // the commands that were run, the oldest first
+__gshared uint[CMD_HISTORY] cmdLens;
+__gshared uint cmdCount;
+__gshared uint cmdPos;                       // the command shown on the line; cmdCount: the line being typed
+__gshared char[LINE_MAX] draft;              // the line being typed, while an older command is shown
+__gshared uint draftLen;
 
 __gshared bool running = true;
 __gshared bool busy; // a program is running: no command line until it has ended
 __gshared uint fgTask; // task id of the program the prompt waits for (when busy)
 __gshared uint[MAX_BG] bgTasks; // task ids of the background programs, 0 = free slot
-__gshared uint promptY; // row where the command line starts
 __gshared bool parked; // the command line is taken off the screen while output is printed
 __gshared bool dirty = true;
 __gshared ulong blinkPhase;
 
-// Screen grid
+// Text
 
-/// The scrollback line `age` lines ago (0 = the newest). age < sbCount.
-const(char)* sbLine(uint age) @nogc nothrow
+/// How many rows a line of n characters takes (an empty line takes one).
+int rowsOf(uint n) @nogc nothrow
 {
-    return sb + cast(size_t)((sbHead + SB_LINES - 1 - age) % SB_LINES) * SB_W;
+    return n == 0 ? 1 : cast(int)((n + cols - 1) / cols);
 }
 
-/// Keeps a row of n characters as the newest line.
-void sbPush(const(char)* row, uint n) @nogc nothrow
+/// The line being written takes the rows its text needs, and the one where the cursor is: after
+/// a full row the cursor is already on the next one.
+int curRows() @nogc nothrow
 {
-    if (sb is null)
-        return;
-    char* dst = sb + cast(size_t)sbHead * SB_W;
-    uint k = n < SB_W ? n : SB_W;
-    for (uint i = 0; i < k; i++)
-        dst[i] = row[i];
-    for (uint i = k; i < SB_W; i++)
-        dst[i] = ' ';
-    sbHead = (sbHead + 1) % SB_LINES;
-    if (sbCount < SB_LINES)
-        sbCount++;
+    int a = rowsOf(curLen);
+    int b = cast(int)(curPos / cols) + 1;
+    return a > b ? a : b;
 }
 
-/// Takes the newest line out of the scrollback into dst (n characters). The line must exist.
-void sbPop(char* dst, uint n) @nogc nothrow
+int totalRows() @nogc nothrow
 {
-    const(char)* src = sbLine(0);
+    return histRows + curRows();
+}
+
+char histAt(uint offset) @nogc nothrow
+{
+    return hist[(histStart + offset) % HIST_SIZE];
+}
+
+void evictOldest() @nogc nothrow
+{
+    uint n = 0;
+    while (histAt(n) != '\n')
+        n++;
+    histRows -= rowsOf(n);
+    histStart = (histStart + n + 1) % HIST_SIZE;
+    histLen -= n + 1;
+}
+
+/// Keeps a finished line of n characters.
+void pushHist(const(char)* text, uint n) @nogc nothrow
+{
+    while (histLen + n + 1 > HIST_SIZE)
+        evictOldest();
     for (uint i = 0; i < n; i++)
-        dst[i] = i < SB_W ? src[i] : ' ';
-    sbHead = (sbHead + SB_LINES - 1) % SB_LINES;
-    sbCount--;
+        hist[(histStart + histLen + i) % HIST_SIZE] = text[i];
+    hist[(histStart + histLen + n) % HIST_SIZE] = '\n';
+    histLen += n + 1;
+    histRows += rowsOf(n);
 }
 
-/// Moves the view up (positive) or down by `lines`, to as far as there is something to see.
+void recountRows() @nogc nothrow
+{
+    histRows = 0;
+    uint o = 0;
+    while (o < histLen)
+    {
+        uint n = 0;
+        while (histAt(o + n) != '\n')
+            n++;
+        histRows += rowsOf(n);
+        o += n + 1;
+    }
+}
+
+/// The view follows what it shows when text is added below it; and stays inside the text.
+void syncView() @nogc nothrow
+{
+    int t = totalRows();
+    if (viewOff > 0)
+        viewOff += t - lastTotal;
+    lastTotal = t;
+    int mx = t > cast(int)rows ? t - cast(int)rows : 0;
+    if (viewOff > mx)
+        viewOff = mx;
+    if (viewOff < 0)
+        viewOff = 0;
+}
+
+/// Moves the view up (positive) or down by `lines` rows, as far as there is something to see.
 void scrollView(int lines) @nogc nothrow
 {
-    int v = cast(int)viewOff + lines;
+    syncView();
+    int t = totalRows();
+    int mx = t > cast(int)rows ? t - cast(int)rows : 0;
+    int v = viewOff + lines;
+    if (v > mx)
+        v = mx;
     if (v < 0)
         v = 0;
-    if (v > cast(int)sbCount)
-        v = cast(int)sbCount;
-    if (cast(uint)v != viewOff)
+    if (v != viewOff)
     {
-        viewOff = cast(uint)v;
+        viewOff = v;
         dirty = true;
     }
 }
 
 void termClear() @nogc nothrow
 {
-    sbCount = 0;
-    sbHead = 0;
+    histStart = 0;
+    histLen = 0;
+    histRows = 0;
+    curLen = 0;
+    curPos = 0;
     viewOff = 0;
-    for (uint i = 0; i < SB_W * rows; i++)
-        cells[i] = ' ';
-    curX = 0;
-    curY = 0;
-    promptY = 0;
+    lastTotal = 0;
     dirty = true;
-}
-
-void termScroll() @nogc nothrow
-{
-    sbPush(cells, SB_W);
-    if (viewOff > 0)
-    {
-        // the view stays on what it shows: the lines move up by one
-        viewOff++;
-        if (viewOff > sbCount)
-            viewOff = sbCount;
-    }
-    memmove(cells, cells + SB_W, SB_W * (rows - 1));
-    if (promptY > 0)
-        promptY--;
-    for (uint i = 0; i < SB_W; i++)
-        cells[SB_W * (rows - 1) + i] = ' ';
 }
 
 /// The grid that fits in a window of w x h pixels.
 uint colsFor(int w) @nogc nothrow
 {
     int c = (w - PAD_W) / CELL_W;
-    if (c > cast(int)SB_W)
-        c = SB_W;
     return c < 1 ? 1 : cast(uint)c;
 }
 
@@ -218,73 +258,28 @@ uint rowsFor(int h) @nogc nothrow
     return r < 1 ? 1 : cast(uint)r;
 }
 
-/// Makes the grid newCols x newRows. Rows are stored SB_W characters wide whatever the window is, so
-/// making the window narrower only hides the right of the lines: they are back when it is wider again.
-/// What is on the grid stays at its place from the top left; but if the cursor would be below the new
-/// bottom, the lines at the top go to the scrollback so that it stays in sight.
-/// When the grid gets taller, lines come back from the scrollback to fill the top.
-/// Does nothing if there is no memory.
+/// The window is newCols x newRows characters now: lines wrap at the new width.
 void termResize(uint newCols, uint newRows) @nogc nothrow
 {
-    if (newRows == rows)
+    if (newCols != cols)
     {
-        if (newCols != cols)
-        {
-            cols = newCols;
-            if (curX >= cols)
-                curX = cols - 1;
-            dirty = true;
-        }
-        return;
+        cols = newCols;
+        recountRows();
     }
-    char* fresh = cast(char*)umalloc(cast(size_t)SB_W * newRows);
-    if (fresh is null)
-        return;
-    for (uint i = 0; i < SB_W * newRows; i++)
-        fresh[i] = ' ';
-
-    uint drop = (curY >= newRows) ? curY - newRows + 1 : 0;
-    uint keepRows = (rows > drop) ? rows - drop : 0;
-    if (keepRows > newRows)
-        keepRows = newRows;
-
-    for (uint r = 0; r < drop && r < rows; r++)
-        sbPush(cells + r * SB_W, SB_W);
-
-    uint pull = 0;
-    if (newRows > rows)
-    {
-        pull = newRows - rows;
-        if (pull > sbCount)
-            pull = sbCount;
-        for (uint k = 0; k < pull; k++)
-            sbPop(fresh + (pull - 1 - k) * SB_W, SB_W);     // the newest line goes lowest
-    }
-
-    for (uint i = 0; i < keepRows * SB_W; i++)
-        fresh[pull * SB_W + i] = cells[drop * SB_W + i];
-
-    ufree(cells);
-    cells = fresh;
-    cols = newCols;
     rows = newRows;
-    curY = curY - drop + pull;
-    promptY = ((promptY > drop) ? promptY - drop : 0) + pull;
     viewOff = 0;
-    if (curX >= cols)
-        curX = cols - 1;
     dirty = true;
 }
 
+/// Ends the line being written.
 void termNewline() @nogc nothrow
 {
-    curX = 0;
-    curY++;
-    if (curY >= rows)
-    {
-        termScroll();
-        curY = rows - 1;
-    }
+    uint n = curLen;
+    while (n > 0 && cur[n - 1] == ' ')
+        n--;                            // blanks at the end are not worth keeping (nor wrapping)
+    pushHist(cur.ptr, n);
+    curLen = 0;
+    curPos = 0;
 }
 
 /// One byte of output.
@@ -294,18 +289,18 @@ void termPutChar(ubyte c) @nogc nothrow
     if (c == '\n')
         termNewline();
     else if (c == '\r')
-        curX = 0;
+        curPos = 0;
     else if (c == 8)
     {
-        // back one cell (over a wrapped line break too) and erase it
-        if (curX > 0)
-            curX--;
-        else if (curY > 0)
+        // back one character and erase it
+        if (curPos > 0)
         {
-            curY--;
-            curX = cols - 1;
+            curPos--;
+            if (curPos + 1 == curLen)
+                curLen--;
+            else
+                cur[curPos] = ' ';
         }
-        cells[curY * SB_W + curX] = ' ';
     }
     else if (c == 9)
     {
@@ -316,9 +311,13 @@ void termPutChar(ubyte c) @nogc nothrow
         termClear();
     else
     {
-        cells[curY * SB_W + curX] = (c >= 32 && c < 127) ? cast(char)c : '?';
-        curX++;
-        if (curX >= cols)
+        char ch = (c >= 32 && c < 127) ? cast(char)c : '?';
+        if (curPos < curLen)
+            cur[curPos] = ch;
+        else
+            cur[curLen++] = ch;
+        curPos++;
+        if (curLen >= CUR_MAX)
             termNewline();
     }
 }
@@ -345,9 +344,8 @@ void termPutUint(uint v) @nogc nothrow
 
 void showPrompt() @nogc nothrow
 {
-    if (curX != 0)
+    if (curLen != 0)
         termNewline();                  // the program's last line had no newline
-    promptY = curY;
     termPutString("> ");
 }
 
@@ -364,10 +362,8 @@ void parkInput() @nogc nothrow
 {
     if (busy || parked)
         return;
-    for (uint i = promptY * SB_W; i < (curY + 1) * SB_W; i++)
-        cells[i] = ' ';
-    curX = 0;
-    curY = promptY;
+    curLen = 0;                         // the line being written is the prompt and what was typed
+    curPos = 0;
     parked = true;
     dirty = true;
 }
@@ -397,7 +393,7 @@ void printJob(uint id, const(char)* text) @nogc nothrow
 void notifyJob(uint id, const(char)* text) @nogc nothrow
 {
     parkInput();
-    if (busy && curX != 0)
+    if (busy && curLen != 0)
         termNewline();
     printJob(id, text);
 }
@@ -441,36 +437,73 @@ uint blend(uint fg, uint bg, uint a) @nogc nothrow pure
     return result;                           // alpha byte left as 0
 }
 
-void render() @nogc nothrow
+/// Draws a line of len characters whose first row is row `top` of all the text; first is the row
+/// of all the text that is at the top of the window.
+void drawLine(const(char)* text, uint len, int top, int nrows, int first) @nogc nothrow
 {
-    win.canvas.clear(COLOR_BG);
-    for (uint row = 0; row < rows; row++)
+    for (int k = 0; k < nrows; k++)
     {
-        // the view starts viewOff lines above the grid: its first rows are scrollback lines
-        const(char)* text = (row >= viewOff) ? cells + (row - viewOff) * SB_W
-                                             : sbLine(viewOff - row - 1);
-        for (uint col = 0; col < cols; col++)
+        int vr = top + k;
+        if (vr < first || vr >= first + cast(int)rows)
+            continue;
+        uint from = cast(uint)k * cols;
+        uint to = from + cols;
+        if (to > len)
+            to = len;
+        for (uint i = from; i < to; i++)
         {
-            char c = text[col];
-            if (c != ' ')
-                drawGlyph(c,
-                          MARGIN + cast(int)(col * CELL_W),
-                          MARGIN + cast(int)(row * CELL_H));
+            if (text[i] != ' ')
+                drawGlyph(text[i],
+                          MARGIN + cast(int)((i - from) * CELL_W),
+                          MARGIN + (vr - first) * CELL_H);
         }
     }
-    if (!busy && (blinkPhase & 1) == 0 && curY + viewOff < rows)
-        win.canvas.fillRect(MARGIN + cast(int)(curX * CELL_W),
-                            MARGIN + cast(int)((curY + viewOff) * CELL_H + CELL_H - 3),
+}
+
+void render() @nogc nothrow
+{
+    syncView();
+    win.canvas.clear(COLOR_BG);
+
+    // The window shows `rows` rows of all the text: from the top while it is shorter than that, else the
+    // last ones, less the ones the view is scrolled back by.
+    int total = totalRows();
+    int first = total > cast(int)rows ? total - cast(int)rows - viewOff : 0;
+
+    drawLine(cur.ptr, curLen, histRows, curRows(), first);
+
+    // The finished lines, from the newest back up to the top of the window
+    uint pos = histLen;
+    int vr = histRows;
+    while (pos > 0 && vr > first)
+    {
+        uint le = pos - 1;              // the '\n' that ends the line
+        uint q = le;
+        while (q > 0 && histAt(q - 1) != '\n')
+            q--;
+        uint n = le - q;
+        int r = rowsOf(n);
+        vr -= r;
+        for (uint i = 0; i < n; i++)
+            tmpLine[i] = histAt(q + i);
+        drawLine(tmpLine.ptr, n, vr, r, first);
+        pos = q;
+    }
+
+    int cy = histRows + cast(int)(curPos / cols) - first;
+    if (!busy && (blinkPhase & 1) == 0 && cy >= 0 && cy < cast(int)rows)
+        win.canvas.fillRect(MARGIN + cast(int)((curPos % cols) * CELL_W),
+                            MARGIN + cy * CELL_H + CELL_H - 3,
                             CELL_W, 2, COLOR_CURSOR);
     if (viewOff > 0)
     {
-        // a thin bar at the right edge: where the view is in the scrollback and the screen
+        // a thin bar at the right edge: where the view is in all the text
         int h = win.canvas.height - 2 * MARGIN;
-        uint total = sbCount + rows;
+        int mx = total - cast(int)rows;
         int th = cast(int)(cast(ulong)h * rows / total);
         if (th < 4)
             th = 4;
-        int ty = cast(int)(cast(ulong)(h - th) * (sbCount - viewOff) / sbCount);
+        int ty = cast(int)(cast(ulong)(h - th) * (mx - viewOff) / mx);
         win.canvas.fillRect(win.canvas.width - 4, MARGIN + ty, 2, th, COLOR_SCROLLBAR);
     }
     windowCommit(&win);
@@ -556,8 +589,84 @@ bool resolve(const(char)* name, char* path) @nogc nothrow
            (joinPath(path, PATH_MAX, "/bin/", name, "") && isFile(path));
 }
 
+/// Remembers the line that is about to be run.
+void cmdAdd() @nogc nothrow
+{
+    uint n = lineLen;
+    while (n > 0 && isSpace(line[n - 1]))
+        n--;
+    cmdPos = cmdCount;                  // what the Up key shows next is the newest command again
+    if (n == 0)
+        return;
+    if (cmdCount > 0 && cmdLens[cmdCount - 1] == n)
+    {
+        bool same = true;
+        for (uint i = 0; i < n; i++)
+            if (cmds[(cmdCount - 1) * LINE_MAX + i] != line[i])
+                same = false;
+        if (same)
+            return;
+    }
+    if (cmdCount == CMD_HISTORY)
+    {
+        memmove(cmds.ptr, cmds.ptr + LINE_MAX, LINE_MAX * (CMD_HISTORY - 1));
+        for (uint i = 1; i < CMD_HISTORY; i++)
+            cmdLens[i - 1] = cmdLens[i];
+        cmdCount--;
+    }
+    for (uint i = 0; i < n; i++)
+        cmds[cmdCount * LINE_MAX + i] = line[i];
+    cmdLens[cmdCount] = n;
+    cmdCount++;
+    cmdPos = cmdCount;
+}
+
+/// Replaces what is typed on the command line with text.
+void setLine(const(char)* text, uint n) @nogc nothrow
+{
+    while (lineLen > 0)
+    {
+        lineLen--;
+        termPutChar(8);
+    }
+    for (uint i = 0; i < n && lineLen + 1 < LINE_MAX; i++)
+    {
+        line[lineLen++] = text[i];
+        termPutChar(cast(ubyte)text[i]);
+    }
+}
+
+/// Up (dir < 0) or Down (dir > 0) was pressed.
+void cmdStep(int dir) @nogc nothrow
+{
+    if (dir < 0)
+    {
+        if (cmdPos == 0)
+            return;
+        if (cmdPos == cmdCount)
+        {
+            for (uint i = 0; i < lineLen; i++)
+                draft[i] = line[i];
+            draftLen = lineLen;
+        }
+        cmdPos--;
+        setLine(cmds.ptr + cmdPos * LINE_MAX, cmdLens[cmdPos]);
+    }
+    else
+    {
+        if (cmdPos >= cmdCount)
+            return;
+        cmdPos++;
+        if (cmdPos == cmdCount)
+            setLine(draft.ptr, draftLen);
+        else
+            setLine(cmds.ptr + cmdPos * LINE_MAX, cmdLens[cmdPos]);
+    }
+}
+
 void runLine() @nogc nothrow
 {
+    cmdAdd();
     termNewline();
 
     // A trailing '&' means: do not wait for the program
@@ -671,6 +780,8 @@ enum int SC_HOME = 0x47; // set-1 scancodes of the keys that scroll
 enum int SC_PGUP = 0x49;
 enum int SC_END  = 0x4F;
 enum int SC_PGDN = 0x51;
+enum int SC_UP   = 0x48;
+enum int SC_DOWN = 0x50;
 
 void handleKey(const(GfxEvent)* ev) @nogc nothrow
 {
@@ -682,9 +793,20 @@ void handleKey(const(GfxEvent)* ev) @nogc nothrow
         else if (ev.a == SC_PGDN)
             scrollView(-page);
         else if (ev.a == SC_HOME)
-            scrollView(cast(int)sbCount);
+            scrollView(1 << 30);
         else if (ev.a == SC_END)
-            scrollView(-cast(int)sbCount);
+            scrollView(-(1 << 30));
+        return;
+    }
+    if (!busy && (ev.c & (GFX_MOD_EXT | GFX_MOD_CTRL | GFX_MOD_SHIFT)) == GFX_MOD_EXT &&
+        (ev.a == SC_UP || ev.a == SC_DOWN))
+    {
+        if (viewOff != 0)
+        {
+            viewOff = 0;
+            dirty = true;
+        }
+        cmdStep(ev.a == SC_UP ? -1 : 1);
         return;
     }
     if (busy || (ev.c & (GFX_MOD_CTRL | GFX_MOD_EXT)) != 0)
@@ -726,10 +848,7 @@ void handleEvent(const(GfxEvent)* ev) @nogc nothrow
     else if (ev.type == GFX_EV_RESIZE)
     {
         // windowPoll() has given the window its new canvas already: ev.a x ev.b is its size
-        parkInput();                    // the command line is put back below, at the new width
-        termResize(colsFor(ev.a), rowsFor(ev.b));
-        unparkInput();
-        dirty = true;
+        termResize(colsFor(ev.a), rowsFor(ev.b));   // the lines, the command line too, wrap again
     }
 }
 
@@ -816,7 +935,7 @@ int main(string[] args)
     // The user can resize the window, down to a few characters
     windowSetResizable(&win, true);
     windowSetSizeLimits(&win, MIN_COLS * CELL_W + PAD_W, MIN_ROWS * CELL_H + PAD_H,
-                        SB_W * CELL_W + PAD_W, 0);
+                        0, 0);
 
     tty = chCreate();
     if (tty < 0)
@@ -828,8 +947,8 @@ int main(string[] args)
 
     cols = INIT_COLS;
     rows = INIT_ROWS;
-    cells = cast(char*)umalloc(cast(size_t)SB_W * rows);
-    if (cells is null)
+    hist = cast(char*)umalloc(HIST_SIZE);
+    if (hist is null)
     {
         uputs("gterm: out of memory\n");
         chClose(tty);
@@ -837,7 +956,6 @@ int main(string[] args)
         return 1;
     }
 
-    sb = cast(char*)umalloc(cast(size_t)SB_LINES * SB_W);   // if this fails there is no scrollback
     termClear();
     termPutString("DIOS Terminal\n");
     termPutString("Enter 'help' to list the built-in commands.\n");
@@ -862,9 +980,7 @@ int main(string[] args)
 
     chClose(tty); // programs still running lose their output
     windowClose(&win);
-    ufree(cells);
-    if (sb !is null)
-        ufree(sb);
+    ufree(hist);
     if (fontImage.data.length > 0)
         ufree(fontImage.data.ptr);
     return 0;
