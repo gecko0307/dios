@@ -1,13 +1,13 @@
-DIOS 0.12.0 - TBD
------------------
+DIOS 0.12.0 - 1 Dec, 2026
+-------------------------
 - **Kernel**:
-  - Enable AVX if available
+  - Enable AVX, if available
   - New syscall `SYS_CPUFEATURES`
   - Shell script interpreter improvements
 - **ulib**:
   - New function `ucpuFeatures`
   - `ulib.math` improvements
-  - Begin C standard library implementation in ulib.
+  - Begin C standard library implementation in ulib
 - **GFXD**:
   - Window resize support
 - **GTerm**:

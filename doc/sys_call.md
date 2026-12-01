@@ -78,17 +78,17 @@ Group 3 - channel control:
 
 Extended Set 1 - the graphics protocol:
 
-- `SYS_GFX_INFO` (`SYS_EXT1` + 0) - retrieves the graphics information. `a0` is a pointer to `GfxInfo` structure. Returns 0 on success
-- `SYS_GFX_SERVER_BEGIN` (`SYS_EXT1` + `1) - process becomes the graphics server and takes ownsership of the screen. Fails (returning -1) if a graphics server is already running. Surfaces of programs that are already running are announced as `GFX_EV_SURFACE_NEW`
-- `SYS_GFX_SERVER_END` (`SYS_EXT1` + 2) - gives up the server role, the kernel shell gets the screen back. Also happens when the process terminates
-- `SYS_GFX_SERVER_PRESENT` (`SYS_EXT1` + 3) - copies a region of the back buffer to the screen. `a0` is a pointer to a screen-sized buffer of 0x00RRGGBB pixels. `a1` is a pointer to `GfxRect` structure that defines a copy region. `a2` is the buffer pitch in bytes, or 0 for a tightly packed rows (pitch = width * 4). Returns 1 if the buffer was copied, 0 if the shell owns the screen (nothing happens), or -1 on error
-- `SYS_GFX_SERVER_MAP` (`SYS_EXT1` + 4) - maps the surface into the current process. `a0` is a pointer to `GfxSurfaceDesc` structure. On success `width`, `height`, `stride`, `pixels` and `owner` are set. Mapping twice gives the same address
-- `SYS_GFX_SERVER_UNMAP` (`SYS_EXT1` + 5) - unmaps the surface. `a0` is a surface ID. Do this after `GFX_EV_SURFACE_GONE` event, once nothing uses its pixels anymore; the memory is only freed then
-- `SYS_GFX_SURFACE_CREATE` (`SYS_EXT1` + 6) - creates a drawable area. `a0` is a pointer to `GfxSurfaceDesc` structure. Fill in `width` and `height` fields. On success, `id`, `stride` and `pixels` fields are set and 0 is returned. The surface starts out black
-- `SYS_GFX_SURFACE_COMMIT` (`SYS_EXT1` + 7) - tells the server that a region of the surface is changed. `a0` is the ID of a surface. `a1` is a pointer to `GfxRect` structure that defines a modified region (if `null`, entire surface is modified)
-- `SYS_GFX_SURFACE_DESTROY` (`SYS_EXT1` + 8) - gives the surface back to the server. Its pixels are no longer yours. `a0` is the ID of a surface
-- `SYS_GFX_SEND` (`SYS_EXT1` + 9) - sends an event. `a0` is the ID of a surface. `a1` is a pointer to an outgoing `GfxEvent` structure. When sent from a client to the server, `type` must be >= `GFX_EV_USER`; `surface` is one of yours or 0. Returns 0 on success
-- `SYS_GFX_POLL` (`SYS_EXT1` + 10) - polls for the next event for this process. `a0` is a pointer to an incoming `GfxEvent` structure. `a1` is wait time in milliseconds (0 = don't wait, negative value = wait for as long as it takes). Returns 1 if the event was receoved, 0 on timeout, -1 on error.
+- `SYS_GFX_INFO` (`SYS_EXT1 + 0`) - retrieves the graphics information. `a0` is a pointer to `GfxInfo` structure. Returns 0 on success
+- `SYS_GFX_SERVER_BEGIN` (`SYS_EXT1 + 1`) - process becomes the graphics server and takes ownsership of the screen. Fails (returning -1) if a graphics server is already running. Surfaces of programs that are already running are announced as `GFX_EV_SURFACE_NEW`
+- `SYS_GFX_SERVER_END` (`SYS_EXT1 + 2`) - gives up the server role, the kernel shell gets the screen back. Also happens when the process terminates
+- `SYS_GFX_SERVER_PRESENT` (`SYS_EXT1 + 3`) - copies a region of the back buffer to the screen. `a0` is a pointer to a screen-sized buffer of 0x00RRGGBB pixels. `a1` is a pointer to `GfxRect` structure that defines a copy region. `a2` is the buffer pitch in bytes, or 0 for a tightly packed rows (pitch = width * 4). Returns 1 if the buffer was copied, 0 if the shell owns the screen (nothing happens), or -1 on error
+- `SYS_GFX_SERVER_MAP` (`SYS_EXT1 + 4`) - maps the surface into the current process. `a0` is a pointer to `GfxSurfaceDesc` structure. On success `width`, `height`, `stride`, `pixels` and `owner` are set. Mapping twice gives the same address
+- `SYS_GFX_SERVER_UNMAP` (`SYS_EXT1 + 5`) - unmaps the surface. `a0` is a surface ID. Do this after `GFX_EV_SURFACE_GONE` event, once nothing uses its pixels anymore; the memory is only freed then
+- `SYS_GFX_SURFACE_CREATE` (`SYS_EXT1 + 6`) - creates a drawable area. `a0` is a pointer to `GfxSurfaceDesc` structure. Fill in `width` and `height` fields. On success, `id`, `stride` and `pixels` fields are set and 0 is returned. The surface starts out black
+- `SYS_GFX_SURFACE_COMMIT` (`SYS_EXT1 + 7`) - tells the server that a region of the surface is changed. `a0` is the ID of a surface. `a1` is a pointer to `GfxRect` structure that defines a modified region (if `null`, entire surface is modified)
+- `SYS_GFX_SURFACE_DESTROY` (`SYS_EXT1 + 8`) - gives the surface back to the server. Its pixels are no longer yours. `a0` is the ID of a surface
+- `SYS_GFX_SEND` (`SYS_EXT1 + 9`) - sends an event. `a0` is the ID of a surface. `a1` is a pointer to an outgoing `GfxEvent` structure. When sent from a client to the server, `type` must be >= `GFX_EV_USER`; `surface` is one of yours or 0. Returns 0 on success
+- `SYS_GFX_POLL` (`SYS_EXT1 + 10`) - polls for the next event for this process. `a0` is a pointer to an incoming `GfxEvent` structure. `a1` is wait time in milliseconds (0 = don't wait, negative value = wait for as long as it takes). Returns 1 if the event was receoved, 0 on timeout, -1 on error.
 
 ## Bit Masks and Constants
 
@@ -119,7 +119,7 @@ Recognized by `SYS_STR`:
 enum: uint
 {
     SYS_STR_VERSION = 0,
-    SYS_STR_ABOUT   = 1
+    SYS_STR_ABOUT = 1
 }
 ```
 
