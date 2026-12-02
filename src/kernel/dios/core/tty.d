@@ -48,15 +48,15 @@ module dios.core.tty;
  */
 
 import dios.core.proc;
+import dios.core.paging;
 
-enum uint TTY_MAX = TASK_MAX;           // channels at the same time
 enum uint TTY_BUF_SIZE = 4096;          // bytes per channel, power of two
 enum uint TTY_IN_SIZE = 256;            // bytes of input (keys) per channel, power of two
 enum uint TTY_CONSOLE = 0;              // stdoutId of the kernel console
 
 struct Tty
 {
-    bool used;
+    Tty* next;                          // the open channels form a list; a channel lives while it is in it
     uint id;                            // never reused, > 0
     uint readerId;                      // id of the task that reads it (and may close it)
     uint writers;                       // live tasks whose stdout is this channel
@@ -68,7 +68,11 @@ struct Tty
     ubyte[TTY_IN_SIZE] inBuf;
 }
 
-__gshared Tty[TTY_MAX] ttys;
+// A channel is a block of pages from the PMM, taken when it is created and given back when it is
+// closed, so there is no fixed number of channels.
+enum ulong TTY_PAGES = (Tty.sizeof + MEM_PAGE_SIZE - 1) / MEM_PAGE_SIZE;
+
+__gshared Tty* ttyHead;                 // newest first
 __gshared uint ttyNextId = 1;
 
 extern(C):
@@ -77,31 +81,37 @@ Tty* ttyFind(uint id) @nogc nothrow
 {
     if (id == TTY_CONSOLE)
         return null;
-    for (uint i = 0; i < TTY_MAX; i++)
-        if (ttys[i].used && ttys[i].id == id)
-            return &ttys[i];
+    for (Tty* t = ttyHead; t !is null; t = t.next)
+        if (t.id == id)
+            return t;
     return null;
 }
 
-/// New channel read by task `readerId`. Returns its id, 0 if there is no room.
+// Take a channel out of the list and give its memory back.
+void ttyRelease(Tty* t) @nogc nothrow
+{
+    Tty** link = &ttyHead;
+    while (*link !is null && *link !is t)
+        link = &(*link).next;
+    if (*link is t)
+    {
+        *link = t.next;
+        pmmFreePages(cast(ulong)t - pmm.hhdm, TTY_PAGES);
+    }
+}
+
+/// New channel read by task `readerId`. Returns its id, 0 if there is no memory for it.
 uint ttyCreate(uint readerId) @nogc nothrow
 {
-    for (uint i = 0; i < TTY_MAX; i++)
-    {
-        if (ttys[i].used)
-            continue;
-        Tty* t = &ttys[i];
-        t.used = true;
-        t.id = ttyNextId++;
-        t.readerId = readerId;
-        t.writers = 0;
-        t.head = 0;
-        t.tail = 0;
-        t.inHead = 0;
-        t.inTail = 0;
-        return t.id;
-    }
-    return 0;
+    ulong phys = pmmAllocContiguousZeroed(TTY_PAGES, 1, 0);     // zeroed: empty buffers, no writers
+    if (phys == 0)
+        return 0;
+    Tty* t = cast(Tty*)pmmPhysToVirt(phys);
+    t.id = ttyNextId++;
+    t.readerId = readerId;
+    t.next = ttyHead;
+    ttyHead = t;
+    return t.id;
 }
 
 /// Is `taskId` the reader of channel `id`?
@@ -121,15 +131,24 @@ void ttyClose(uint id) @nogc nothrow
 {
     Tty* t = ttyFind(id);
     if (t !is null)
-        t.used = false;
+        ttyRelease(t);
 }
 
 /// A task died: close the channels it was reading.
 void ttyReaderGone(uint taskId) @nogc nothrow
 {
-    for (uint i = 0; i < TTY_MAX; i++)
-        if (ttys[i].used && ttys[i].readerId == taskId)
-            ttys[i].used = false;
+    Tty** link = &ttyHead;
+    while (*link !is null)
+    {
+        Tty* t = *link;
+        if (t.readerId == taskId)
+        {
+            *link = t.next;
+            pmmFreePages(cast(ulong)t - pmm.hhdm, TTY_PAGES);
+        }
+        else
+            link = &t.next;
+    }
 }
 
 /// A task whose stdout is `id` was started / has ended. (No-ops for the console and for

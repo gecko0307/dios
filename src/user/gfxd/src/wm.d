@@ -35,7 +35,7 @@ module wm;
  * the top left of the drawable area, so clients never see the decoration.
  *
  *        +---------------------------+   <- outline (WM_OUTLINE wide, black), then the frame (WM_BORDER wide)
- *        | title bar            [ X ]|   <- WM_TITLE_H high; X = close button, WM_CLOSE_SIZE square
+ *        | title bar      [_][#][ X ]|   <- WM_TITLE_H high; X = close, # = maximize/restore, _ = minimize,
  *        +---------------------------+
  *        |                           |
  *        |   drawable area (x, y)    |
@@ -51,8 +51,16 @@ module wm;
  *   POSITION    place the window at a given screen position
  * Together (GFX_WIN_DESKTOP) that is what a desktop background, a taskbar or a widget needs.
  *
- * Mouse: dragging the title bar moves the window; pressing and releasing the close button sends
- * the client GFX_EV_CLOSE (it decides what to do); a click anywhere raises the window and gives
+ * Title bar buttons, each a WM_BUTTON_SIZE square, right to left: close, maximize / restore, minimize. A button
+ * fires when the mouse is released on the button it was pressed on.
+ *   close      sends the client GFX_EV_CLOSE (it decides what to do)
+ *   minimize   hides the window until the taskbar restores it (only with a taskbar, see wmHasMinimizeButton)
+ *   maximize   only for windows that are resizable and movable (see wmCanMaximize). The window is made to fill the
+ *              work area (the screen without a full width panel at the top or bottom: the taskbar) the same way as a
+ *              resize by the user: the client is asked for a size with GFX_EV_RESIZE. A maximized window cannot be
+ *              moved or resized by dragging; the button turns into "restore", which brings back the old size and place.
+ *
+ * Mouse: dragging the title bar moves the window; a click anywhere raises the window and gives
  * it the keyboard. Everything on the drawable area is forwarded to the client.
  *
  * Resizing (windows with GFX_WIN_RESIZABLE): the outer edge of the frame is a handle, WM_GRIP_OUT
@@ -78,7 +86,9 @@ import ulib.gfx;
 
 enum int WM_MAX_WINDOWS = 32;
 enum int WM_TITLE_H = 22;               // title bar height
-enum int WM_CLOSE_SIZE = 20;            // the close button is a square this big, at the right end of the title bar
+enum int WM_BUTTON_SIZE = 20;           // title bar buttons are squares this big: close at the right end of the title bar,
+enum int WM_CLOSE_SIZE = WM_BUTTON_SIZE;
+enum int WM_BUTTON_GAP = 2;             // ... then maximize, then minimize, this far apart
 enum int WM_BORDER = 2;
 enum int WM_OUTLINE = 1;                // black line around the whole frame of a decorated window
 
@@ -100,6 +110,8 @@ enum int WM_PART_CLIENT = 1;            // the drawable area
 enum int WM_PART_TITLE  = 2;            // title bar and border
 enum int WM_PART_CLOSE  = 3;            // the close button
 enum int WM_PART_RESIZE = 4;            // a handle for resizing (see wmEdgesAt)
+enum int WM_PART_MINIMIZE = 5;          // the minimize button
+enum int WM_PART_MAXIMIZE = 6;          // the maximize button (restore, if the window is maximized)
 
 // Edges of a window that are being dragged (a mask)
 enum int WM_EDGE_L = 1;
@@ -111,6 +123,9 @@ struct WmWindow
 {
     bool used;
     bool minimized;
+    bool maximized;     // filling the work area (see wmMaximize). restX.. is what to go back to
+    int restX, restY;   // position of the drawable area and size before it was maximized
+    int restW, restH;
     uint taskId;        // stable for this window, including when its surface is replaced
     uint surface;       // kernel surface id
     uint owner;         // task id of the program that owns it (see `ps` in the shell)
@@ -138,11 +153,17 @@ struct WmWindow
     int reqEdges;       // WM_EDGE_*: which edges of the window moved. The ones that are not L and T stay where they are
     int reqRight;       // screen position of the right and bottom edge of the drawable area when the drag
     int reqBottom;      // started: they stay there if the left/top edge is dragged
+    bool reqPlace;      // the request is a maximize or restore: when the answer comes, the drawable area goes to
+    int reqPosX, reqPosY;   // reqPosX, reqPosY and `maximized` becomes reqMaxState (reqEdges is not used then)
+    bool reqMaxState;
 
     // What the user wants now, if it has not been sent yet (the client was still busy with the last request)
     bool wantValid;
     int wantW, wantH;
     int wantEdges, wantRight, wantBottom;
+    bool wantPlace;     // same as reqPlace, for the wish
+    int wantPosX, wantPosY;
+    bool wantMaxState;
     int refusedW, refusedH;     // the size the client refused last (0: none): do not ask again
 }
 
@@ -156,7 +177,8 @@ __gshared bool wmGrabClient;                // ... and it was on the drawable ar
 __gshared int wmDrag = -1;                  // window being moved by its title bar
 __gshared int wmDragDx;                     // mouse position inside the window when the drag started
 __gshared int wmDragDy;
-__gshared int wmCloseArmed = -1;            // window whose close button is pressed (fires on release)
+__gshared int wmButtonArmed = -1;           // window whose title bar button is pressed (fires on release)
+__gshared int wmButtonPart;                 // ... which one (WM_PART_CLOSE, _MINIMIZE or _MAXIMIZE)
 __gshared int wmResize = -1;                // window being resized by the user
 __gshared int wmResizeEdges;                // ... which edges (WM_EDGE_*)
 __gshared int wmResizeMx;                   // ... mouse position, and the size and the right and bottom edge of its
@@ -191,7 +213,7 @@ void wmInit(int screenW, int screenH)
     wmFocus = -1;
     wmGrab = -1;
     wmDrag = -1;
-    wmCloseArmed = -1;
+    wmButtonArmed = -1;
     wmResize = -1;
     wmCascade = 0;
     wmNextTaskId = 1;
@@ -241,6 +263,35 @@ int wmCloseX(const(WmWindow)* w) { return w.x + w.canvas.width - WM_CLOSE_SIZE; 
 /// whatever is left over in the title bar) is as thick as the one below it, between the button and the window.
 int wmCloseY(const(WmWindow)* w) { return w.y - WM_TITLE_H + (WM_TITLE_H - WM_CLOSE_SIZE - WM_BORDER) / 2; }
 
+/// Can the user maximize it? It has to be resizable, and movable: maximizing moves it.
+bool wmCanMaximize(const(WmWindow)* w)
+{
+    return wmResizable(w) && !wmIsFixed(w);
+}
+
+/// Does the window have a maximize (restore) button? A maximized window keeps it, so that it can always go back,
+/// even if its program stopped asking for GFX_WIN_RESIZABLE in the meantime.
+bool wmHasMaximizeButton(const(WmWindow)* w)
+{
+    return wmDecorated(w) && (w.maximized || wmCanMaximize(w));
+}
+
+/// Does the window have a minimize button? Only if a taskbar is there to bring it back, and the window has a
+/// button on it (windows of the BOTTOM and TOP layers do not).
+bool wmHasMinimizeButton(const(WmWindow)* w)
+{
+    return wmDecorated(w) && wmHasTaskButton(w) && wmDesktopWindow() >= 0;
+}
+
+/// Left edge of the maximize button: left of the close button. Same top edge as the close button.
+int wmMaximizeX(const(WmWindow)* w) { return wmCloseX(w) - WM_BUTTON_GAP - WM_BUTTON_SIZE; }
+
+/// Left edge of the minimize button: left of the maximize button, or of the close button if there is no such button.
+int wmMinimizeX(const(WmWindow)* w)
+{
+    return (wmHasMaximizeButton(w) ? wmMaximizeX(w) : wmCloseX(w)) - WM_BUTTON_GAP - WM_BUTTON_SIZE;
+}
+
 /**
  * The edges (WM_EDGE_* mask) of window `w` that a screen position grabs, 0 if it is not on a resize
  * handle. The handle is a band around the frame, WM_GRIP_OUT pixels outside of it and the frame's
@@ -250,7 +301,7 @@ int wmCloseY(const(WmWindow)* w) { return w.y - WM_TITLE_H + (WM_TITLE_H - WM_CL
  */
 int wmEdgesAt(const(WmWindow)* w, int px, int py)
 {
-    if (!wmResizable(w))
+    if (!wmResizable(w) || w.maximized)
         return 0;
     int fx = wmFrameX(w) - WM_GRIP_OUT;
     int fy = wmFrameY(w) - WM_GRIP_OUT;
@@ -315,8 +366,23 @@ int wmHitPart(int idx, int px, int py)
         return WM_PART_NONE;                // the frame is the drawable area, which was tested above
     int cx = wmCloseX(w);
     int cy = wmCloseY(w);
-    if (px >= cx && px < cx + WM_CLOSE_SIZE && py >= cy && py < cy + WM_CLOSE_SIZE)
-        return WM_PART_CLOSE;
+    if (py >= cy && py < cy + WM_BUTTON_SIZE)
+    {
+        if (px >= cx && px < cx + WM_BUTTON_SIZE)
+            return WM_PART_CLOSE;
+        if (wmHasMaximizeButton(w))
+        {
+            int mx = wmMaximizeX(w);
+            if (px >= mx && px < mx + WM_BUTTON_SIZE)
+                return WM_PART_MAXIMIZE;
+        }
+        if (wmHasMinimizeButton(w))
+        {
+            int mx = wmMinimizeX(w);
+            if (px >= mx && px < mx + WM_BUTTON_SIZE)
+                return WM_PART_MINIMIZE;
+        }
+    }
     return WM_PART_TITLE;
 }
 
@@ -359,6 +425,13 @@ void wmDamageFrame(int idx)
 {
     const(WmWindow)* w = &wmWindows[idx];
     wmAddDamage(wmFrameX(w), wmFrameY(w), wmFrameW(w), wmFrameH(w));
+}
+
+/// Every visible window's frame has to be redrawn (what the title bars show depends on something outside the window).
+private void wmDamageAllFrames()
+{
+    for (int i = 0; i < wmCount; i++)
+        wmDamageFrame(wmOrder[i]);
 }
 
 /// Hands over (and forgets) what changed since the last call. False if nothing did.
@@ -639,6 +712,16 @@ void wmTaskbarAction(uint sourceSurface, uint taskId)
         return;
     }
 
+    wmMinimize(idx);
+}
+
+/// Hides window `idx` until it is restored (wmTaskbarAction). Whatever the mouse was doing with it stops,
+/// and the keyboard goes to the next window.
+void wmMinimize(int idx)
+{
+    WmWindow* w = &wmWindows[idx];
+    if (w.minimized)
+        return;
     wmDamageFrame(idx);
     w.minimized = true;
     wmRemoveFromOrder(idx);
@@ -648,8 +731,8 @@ void wmTaskbarAction(uint sourceSurface, uint taskId)
         wmDrag = -1;
     if (wmResize == idx)
         wmResize = -1;
-    if (wmCloseArmed == idx)
-        wmCloseArmed = -1;
+    if (wmButtonArmed == idx)
+        wmButtonArmed = -1;
     if (wmMouseOver == idx)
         wmMouseOver = -1;
     wmSetFocus(wmNextFocusable(-1));
@@ -880,6 +963,7 @@ void wmSetHints(int idx, uint flags, int x, int y)
 {
     WmWindow* w = &wmWindows[idx];
     bool wasTask = wmHasTaskButton(w);
+    bool wasDesktop = (w.flags & GFX_WIN_DESKTOP) == GFX_WIN_DESKTOP;
     flags &= GFX_WIN_ALL;
     if ((flags & GFX_WIN_TOP) != 0)
         flags &= ~GFX_WIN_BOTTOM;           // both do not make sense: TOP wins
@@ -899,8 +983,10 @@ void wmSetHints(int idx, uint flags, int x, int y)
     // Nothing that was going on with the old frame may continue
     if (wmDrag == idx && (wmIsFixed(w) || !wmDecorated(w)))
         wmDrag = -1;
-    if (wmCloseArmed == idx && !wmDecorated(w))
-        wmCloseArmed = -1;
+    if (wmButtonArmed == idx && !wmDecorated(w))
+        wmButtonArmed = -1;
+    if (!wmDecorated(w))
+        w.maximized = false;                // no frame, no way to say that it is maximized
     if (wmResize == idx && !wmResizable(w))
         wmResize = -1;
 
@@ -929,8 +1015,13 @@ void wmSetHints(int idx, uint flags, int x, int y)
         wmNotifyTaskbar(idx);
         wmNotifyTaskbarTitle(idx);
     }
-    if ((w.flags & GFX_WIN_DESKTOP) == GFX_WIN_DESKTOP)
-        wmNotifyTaskbarSnapshot();
+    bool isDesktop = (w.flags & GFX_WIN_DESKTOP) == GFX_WIN_DESKTOP;
+    if (isDesktop || wasDesktop)
+    {
+        if (isDesktop)
+            wmNotifyTaskbarSnapshot();
+        wmDamageAllFrames();                // minimize buttons appear when there is a taskbar
+    }
 }
 
 /// The window `idx` ceases to exist: it is forgotten, the place it leaves is redrawn, the keyboard goes to the next one.
@@ -941,6 +1032,7 @@ private void wmDestroy(int idx)
     uint taskId = w.taskId;
     uint owner = w.owner;
     bool hadTaskButton = wmHasTaskButton(w);
+    bool wasDesktop = (w.flags & GFX_WIN_DESKTOP) == GFX_WIN_DESKTOP;
     uint surface = w.surface;
     uint next = w.nextSurface;
 
@@ -965,8 +1057,8 @@ private void wmDestroy(int idx)
         wmDrag = -1;
     if (wmResize == idx)
         wmResize = -1;
-    if (wmCloseArmed == idx)
-        wmCloseArmed = -1;
+    if (wmButtonArmed == idx)
+        wmButtonArmed = -1;
     if (wmMouseOver == idx)
         wmMouseOver = -1;
     if (wmFocus == idx)
@@ -981,6 +1073,8 @@ private void wmDestroy(int idx)
         ugfxServerUnmap(next);
     if (hadTaskButton)
         wmNotifyTaskbar(taskId, owner, 0, false);
+    if (wasDesktop)
+        wmDamageAllFrames();                // the minimize buttons go away with the taskbar
 }
 
 /// The program that owned the surface is gone (GFX_EV_SURFACE_GONE).
@@ -1103,7 +1197,12 @@ private void wmSendResizeRequest(int idx)
         return;
     w.wantValid = false;
     if (w.wantW == w.canvas.width && w.wantH == w.canvas.height)
+    {
+        // Nothing to ask for. A maximize or restore may still have to move the window
+        if (w.wantPlace)
+            wmPlace(idx, w.wantPosX, w.wantPosY, w.wantMaxState);
         return;
+    }
     if (w.wantW == w.refusedW && w.wantH == w.refusedH)
         return;
 
@@ -1117,12 +1216,29 @@ private void wmSendResizeRequest(int idx)
     w.reqEdges = w.wantEdges;
     w.reqRight = w.wantRight;
     w.reqBottom = w.wantBottom;
+    w.reqPlace = w.wantPlace;
+    w.reqPosX = w.wantPosX;
+    w.reqPosY = w.wantPosY;
+    w.reqMaxState = w.wantMaxState;
+}
+
+/// Puts the drawable area of window `idx` at x, y (no clamping: this is for a maximized window and for going back to
+/// where a window was) and records whether it is maximized. Reports the damage.
+private void wmPlace(int idx, int x, int y, bool maximized)
+{
+    WmWindow* w = &wmWindows[idx];
+    wmDamageFrame(idx);
+    w.x = x;
+    w.y = y;
+    w.maximized = maximized;
+    wmDamageFrame(idx);
 }
 
 /// The user wants window `idx` to be nw x nh (drawable area). `edges` are the ones being dragged, `right` and
 /// `bottom` the screen position of the drawable area's right and bottom edge before the drag: they stay
 /// there if the left or top edge is dragged.
-private void wmWantSize(int idx, int nw, int nh, int edges, int right, int bottom)
+private void wmWantSize(int idx, int nw, int nh, int edges, int right, int bottom,
+                        bool place = false, int posX = 0, int posY = 0, bool maxState = false)
 {
     WmWindow* w = &wmWindows[idx];
     w.wantValid = true;
@@ -1131,7 +1247,82 @@ private void wmWantSize(int idx, int nw, int nh, int edges, int right, int botto
     w.wantEdges = edges;
     w.wantRight = right;
     w.wantBottom = bottom;
+    w.wantPlace = place;                    // a maximize or restore: the window goes to posX, posY when it has the size
+    w.wantPosX = posX;
+    w.wantPosY = posY;
+    w.wantMaxState = maxState;
     wmSendResizeRequest(idx);               // does nothing while an earlier request is open: the wish is kept
+}
+
+/// The part of the screen that maximized windows fill: all of it, except what a panel (a borderless, fixed,
+/// top layer, no focus window as wide as the screen: the taskbar) covers at the top or at the bottom.
+private void wmWorkArea(int* x0, int* y0, int* x1, int* y1)
+{
+    *x0 = 0;
+    *y0 = 0;
+    *x1 = wmScreenW;
+    *y1 = wmScreenH;
+    enum uint PANEL = GFX_WIN_TOP | GFX_WIN_BORDERLESS | GFX_WIN_NOFOCUS;
+    for (int i = 0; i < WM_MAX_WINDOWS; i++)
+    {
+        const(WmWindow)* p = &wmWindows[i];
+        if (!p.used || p.minimized || (p.flags & PANEL) != PANEL)
+            continue;
+        if (p.x > 0 || p.x + p.canvas.width < wmScreenW)
+            continue;                       // not across the whole screen
+        int top = p.y;
+        int bottom = p.y + p.canvas.height;
+        if (top <= 0)
+        {
+            if (bottom > *y0)
+                *y0 = bottom;
+        }
+        else if (bottom >= wmScreenH)
+        {
+            if (top < *y1)
+                *y1 = top;
+        }
+    }
+}
+
+/// Makes window `idx` fill the work area (see wmWorkArea), if the user may do that to it (wmCanMaximize). Like a
+/// resize with the mouse it is a request to the program: the window changes when the program has answered, and
+/// stays as it was if the program refuses. The size and place it had are kept for wmRestore.
+void wmMaximize(int idx)
+{
+    WmWindow* w = &wmWindows[idx];
+    if (w.minimized || w.maximized || !wmCanMaximize(w))
+        return;
+
+    int x0, y0, x1, y1;
+    wmWorkArea(&x0, &y0, &x1, &y1);
+    int side = WM_BORDER + WM_OUTLINE;
+    int nw = (x1 - x0) - 2 * side;
+    int nh = (y1 - y0) - WM_TITLE_H - 2 * side;
+    wmClampSize(w, &nw, &nh);               // the program's limits count, too
+
+    w.restX = w.x;
+    w.restY = w.y;
+    w.restW = w.canvas.width;
+    w.restH = w.canvas.height;
+    w.refusedW = 0;                         // what was refused during some other drag may work now
+    w.refusedH = 0;
+    wmWantSize(idx, nw, nh, 0, 0, 0, true, x0 + side, y0 + side + WM_TITLE_H, true);
+}
+
+/// Takes a maximized window back to the size and place it had.
+void wmRestore(int idx)
+{
+    WmWindow* w = &wmWindows[idx];
+    if (w.minimized || !w.maximized)
+        return;
+
+    int nw = w.restW;
+    int nh = w.restH;
+    wmClampSize(w, &nw, &nh);
+    w.refusedW = 0;
+    w.refusedH = 0;
+    wmWantSize(idx, nw, nh, 0, 0, 0, true, w.restX, w.restY, false);
 }
 
 /// The user pressed the mouse on a resize handle of window `idx` (at the current mouse position).
@@ -1139,6 +1330,7 @@ private void wmBeginResize(int idx)
 {
     WmWindow* w = &wmWindows[idx];
     wmResize = idx;
+    w.maximized = false;                    // (no handles while it is maximized: this does not happen)
     wmResizeEdges = wmEdgesAt(w, wmMouseX, wmMouseY);
     wmResizeMx = wmMouseX;
     wmResizeMy = wmMouseY;
@@ -1236,11 +1428,22 @@ private void wmSwapSurface(int idx)
     // made the window another size than it was asked for.
     if (w.reqPending)
     {
-        if ((w.reqEdges & WM_EDGE_L) != 0)
-            w.x = w.reqRight - w.canvas.width;
-        if ((w.reqEdges & WM_EDGE_T) != 0)
-            w.y = w.reqBottom - w.canvas.height;
+        if (w.reqPlace)
+        {
+            // Maximize or restore: it goes where it was meant to, whatever size the program made it
+            w.x = w.reqPosX;
+            w.y = w.reqPosY;
+            w.maximized = w.reqMaxState;
+        }
+        else
+        {
+            if ((w.reqEdges & WM_EDGE_L) != 0)
+                w.x = w.reqRight - w.canvas.width;
+            if ((w.reqEdges & WM_EDGE_T) != 0)
+                w.y = w.reqBottom - w.canvas.height;
+        }
         w.reqPending = false;               // answered
+        w.reqPlace = false;
     }
     if (wmDecorated(w))
     {
@@ -1276,6 +1479,7 @@ void wmResizeRefused(uint surface, int width, int height)
         return;
     WmWindow* w = &wmWindows[idx];
     w.reqPending = false;
+    w.reqPlace = false;                     // a maximize or restore that was refused does not happen
     w.refusedW = width;
     w.refusedH = height;
     wmSendResizeRequest(idx);               // a newer wish, if there is one
@@ -1323,15 +1527,28 @@ void wmHandleMouse(const(GfxEvent)* ev)
         return;
     }
 
-    // The close button is pressed: it only counts if the button is released on it, too
-    if (wmCloseArmed >= 0)
+    // A title bar button is pressed: it only counts if the mouse is released on it, too
+    if (wmButtonArmed >= 0)
     {
         if (buttons == 0)
         {
-            if (wmHitPart(wmCloseArmed, wmMouseX, wmMouseY) == WM_PART_CLOSE)
-                wmSendClose(wmCloseArmed);
-            wmCloseArmed = -1;
+            int armed = wmButtonArmed;
+            wmButtonArmed = -1;
             wmGrab = -1;
+            if (wmHitPart(armed, wmMouseX, wmMouseY) == wmButtonPart)
+            {
+                if (wmButtonPart == WM_PART_CLOSE)
+                    wmSendClose(armed);
+                else if (wmButtonPart == WM_PART_MINIMIZE)
+                    wmMinimize(armed);
+                else if (wmButtonPart == WM_PART_MAXIMIZE)
+                {
+                    if (wmWindows[armed].maximized)
+                        wmRestore(armed);
+                    else
+                        wmMaximize(armed);
+                }
+            }
         }
         return;
     }
@@ -1364,16 +1581,17 @@ void wmHandleMouse(const(GfxEvent)* ev)
 
         if ((pressed & GFX_BTN_LEFT) != 0)
         {
-            if (part == WM_PART_TITLE && !wmIsFixed(&wmWindows[hit]))
+            if (part == WM_PART_TITLE && !wmIsFixed(&wmWindows[hit]) && !wmWindows[hit].maximized)
             {
                 wmDrag = hit;
                 wmDragDx = wmMouseX - wmWindows[hit].x;
                 wmDragDy = wmMouseY - wmWindows[hit].y;
                 return;
             }
-            if (part == WM_PART_CLOSE)
+            if (part == WM_PART_CLOSE || part == WM_PART_MINIMIZE || part == WM_PART_MAXIMIZE)
             {
-                wmCloseArmed = hit;
+                wmButtonArmed = hit;
+                wmButtonPart = part;
                 return;
             }
             if (part == WM_PART_RESIZE)

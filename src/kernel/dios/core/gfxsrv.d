@@ -174,7 +174,7 @@ struct GfxSurface
     bool used;
     bool ownerGone;     // owner exited or destroyed it; lives on until the server unmaps it
     uint id;            // never reused
-    uint ownerSlot;     // index into tasks[]
+    uint ownerSlot;     // Task.slot of the owner (taskAt)
     uint ownerId;
     uint width;
     uint height;
@@ -201,12 +201,13 @@ struct GfxEventQueue
     uint dropped;
 }
 
+enum ulong GFX_QUEUE_PAGES = (GfxEventQueue.sizeof + MEM_PAGE_SIZE - 1) / MEM_PAGE_SIZE;
+
 __gshared GfxServerState gsrv;
 __gshared GfxSurface[GFX_MAX_SURFACES] gsurf;
 __gshared uint gsurfNextId = 1;
 __gshared uint gsurfDamageNext;                 // round robin over surfaces with damage
 __gshared GfxEventQueue gsrvQueue;              // events for the server
-__gshared GfxEventQueue[TASK_MAX] gclientQueue; // events for each task, by slot
 
 // What the server was last told about the mouse
 __gshared int gMouseX, gMouseY, gMouseWheel;
@@ -256,6 +257,24 @@ void evqClear(GfxEventQueue* q) @nogc nothrow
     q.tail = q.head;
 }
 
+// The event queue of the program in `slot`. The queues of the programs are allocated the first time
+// they are needed (a bit over 4 KiB each, so two pages) and go back to the PMM when the task is
+// reaped (gfxsrvTaskDied). Null if there is no such task or no memory.
+GfxEventQueue* clientQueue(uint slot) @nogc nothrow
+{
+    Task* t = taskAt(slot);
+    if (t is null)
+        return null;
+    if (t.gfxQueue is null)
+    {
+        ulong phys = pmmAllocContiguousZeroed(GFX_QUEUE_PAGES, 1, 0);
+        if (phys == 0)
+            return null;
+        t.gfxQueue = pmmPhysToVirt(phys);
+    }
+    return cast(GfxEventQueue*)t.gfxQueue;
+}
+
 UserGfxEvent evMake(uint type, uint surface, int a, int b, int c, int d) @nogc nothrow
 {
     UserGfxEvent e;
@@ -281,7 +300,9 @@ void postToServer(uint type, uint surface, int a, int b, int c, int d) @nogc not
 void postToOwner(const(GfxSurface)* s, uint type, int a, int b, int c, int d) @nogc nothrow
 {
     UserGfxEvent e = evMake(type, s.id, a, b, c, d);
-    evqPush(&gclientQueue[s.ownerSlot], &e);
+    GfxEventQueue* q = clientQueue(s.ownerSlot);
+    if (q !is null)
+        evqPush(q, &e);
 }
 
 // Tell every program that owns a surface whether a server is running.
@@ -296,7 +317,7 @@ void notifyClients(int running) @nogc nothrow
 
 uint slotOf(const(Task)* t) @nogc nothrow
 {
-    return cast(uint)(t - tasks.ptr);
+    return t.slot;
 }
 
 bool callerIsServer() @nogc nothrow
@@ -394,7 +415,7 @@ void surfaceServerUnmap(GfxSurface* s) @nogc nothrow
 {
     if (s.serverVa != 0 && gsrv.taskId != 0)
     {
-        ulong pml4 = tasks[gsrv.slot].pml4Phys;
+        ulong pml4 = taskAt(gsrv.slot).pml4Phys;
         for (ulong p = 0; p < s.pages; p++)
             procUnmapShared(pml4, s.serverVa + p * MEM_PAGE_SIZE);
     }
@@ -408,7 +429,7 @@ void surfaceOwnerRelease(GfxSurface* s, bool ownerAlive) @nogc nothrow
 {
     if (ownerAlive && s.ownerVa != 0)
     {
-        ulong pml4 = tasks[s.ownerSlot].pml4Phys;
+        ulong pml4 = taskAt(s.ownerSlot).pml4Phys;
         for (ulong p = 0; p < s.pages; p++)
             procUnmapShared(pml4, s.ownerVa + p * MEM_PAGE_SIZE);
     }
@@ -522,7 +543,7 @@ void serverRelease(bool alive) @nogc nothrow
             continue;
         if (alive)
         {
-            ulong pml4 = tasks[gsrv.slot].pml4Phys;
+            ulong pml4 = taskAt(gsrv.slot).pml4Phys;
             for (ulong p = 0; p < s.pages; p++)
                 procUnmapShared(pml4, s.serverVa + p * MEM_PAGE_SIZE);
         }
@@ -565,7 +586,12 @@ extern(C) void gfxsrvTaskDied(uint slot, uint id) @nogc nothrow
     for (uint i = 0; i < GFX_MAX_SURFACES; i++)
         if (gsurf[i].used && !gsurf[i].ownerGone && gsurf[i].ownerId == id)
             surfaceOwnerRelease(&gsurf[i], false);
-    evqClear(&gclientQueue[slot]);
+    Task* t = taskAt(slot);
+    if (t !is null && t.gfxQueue !is null)
+    {
+        pmmFreePages(cast(ulong)t.gfxQueue - pmm.hhdm, GFX_QUEUE_PAGES);
+        t.gfxQueue = null;
+    }
 }
 
 // Main loop interface
@@ -917,7 +943,8 @@ long sysGfxSend(ulong id, ulong evPtr) @nogc nothrow
         if (s is null || s.ownerGone)
             return -1;
         e.surface = s.id;
-        return evqPush(&gclientQueue[s.ownerSlot], &e) ? 0 : -1;
+        GfxEventQueue* q = clientQueue(s.ownerSlot);
+        return (q !is null && evqPush(q, &e)) ? 0 : -1;
     }
 
     // Client -> server. Only types of the free range, so a client cannot fake input.
@@ -940,7 +967,9 @@ long sysGfxPoll(ulong evPtr, long timeoutMs) @nogc nothrow
     for (;;)
     {
         bool server = callerIsServer();
-        GfxEventQueue* q = server ? &gsrvQueue : &gclientQueue[slotOf(cur)];
+        GfxEventQueue* q = server ? &gsrvQueue : clientQueue(cur.slot);
+        if (q is null)
+            return -1;                  // no memory for the queue
         UserGfxEvent e;
         if (evqPop(q, &e) || (server && damagePop(&e)))
         {

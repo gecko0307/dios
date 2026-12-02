@@ -30,7 +30,7 @@ module dios.core.proc;
  *
  * Task 0 is the kernel itself. Every other task runs an ELF64 program in ring 3
  * in its own address space and talks to the kernel through SYSCALL.
- * Each task has its own kernel stack (taskStacks), its own page tables, break,
+ * Each task has its own kernel stack (taken from the PMM when it starts), its own page tables, break,
  * and table of open files.
  *
  * Scheduling: round robin on one CPU.
@@ -241,8 +241,16 @@ struct Program
     ulong size;
 }
 
-enum uint TASK_MAX = 64; //8;           // slot 0 is the kernel, so 7 programs at a time
+// The task table is a pool that grows on demand: slots live in chunks of TASK_CHUNK_SIZE
+// tasks, each chunk a physically contiguous block of pages from the PMM (reached through the
+// HHDM). A chunk never moves and is never freed, so a Task* stays valid for good and a slot
+// number keeps naming the same Task. Slot 0 is the kernel (the shell); the pool grows by one
+// chunk whenever procSpawn() finds no free slot. The only fixed limit is the chunk directory.
+enum uint TASK_CHUNK_SHIFT = 4;
+enum uint TASK_CHUNK_SIZE = 1 << TASK_CHUNK_SHIFT;      // slots per chunk
+enum uint TASK_CHUNKS_MAX = 1024;                       // directory size: 16384 tasks at the very most
 enum ulong TASK_STACK_SIZE = 65536;     // kernel stack per task
+enum ulong TASK_STACK_PAGES = TASK_STACK_SIZE / 4096;   // allocated from the PMM when a task starts
 enum uint TASK_SLICE_MS = 4;            // length of a time slice of a program
 // ... in ticks (see TICK_HZ in clock.d): at least one, a slice cannot be shorter than the tick
 enum uint TASK_SLICE_TICKS = (TASK_SLICE_MS * TICK_HZ / 1000 > 0) ? TASK_SLICE_MS * TICK_HZ / 1000 : 1;
@@ -259,7 +267,11 @@ enum TaskState : ubyte
 struct Task
 {
     TaskState state;
+    uint slot;                  // index in the pool (set when its chunk is created, never changes)
     uint id;                    // shown by ps, used by kill/fg; 0 is the kernel
+    ulong kstackPhys;           // kernel stack (TASK_STACK_PAGES pages of the PMM); 0 for task 0
+    ulong kstackBase;           // ... and where the kernel sees it (HHDM)
+    void* gfxQueue;             // events for this program (gfxsrv.d owns it); null until needed
     ulong pml4Phys;             // 0 for task 0 (kernel page tables)
     ulong entry;
     ulong stackPointer;         // initial user stack pointer
@@ -286,7 +298,10 @@ alias TaskDeathHook = extern(C) void function(uint slot, uint id) @nogc nothrow;
 
 __gshared Program[PROC_MAX_PROGRAMS] programs;
 __gshared uint programCount;
-__gshared Task[TASK_MAX] tasks;
+enum ulong TASK_CHUNK_PAGES = (TASK_CHUNK_SIZE * Task.sizeof + 4095) / 4096;
+
+__gshared Task*[TASK_CHUNKS_MAX] taskChunks;
+__gshared uint taskSlots;               // slots in the pool so far (a multiple of TASK_CHUNK_SIZE)
 __gshared Task* cur;                    // the running task
 __gshared Task* fgTask;                 // owns the keyboard (null: the shell does)
 __gshared uint nextTaskId = 1;
@@ -299,9 +314,35 @@ __gshared SyscallExtHook syscallExtHook2;
 __gshared SyscallExtHook syscallExtHook3;
 __gshared SyscallExtHook syscallExtHook4;
 __gshared TaskDeathHook taskDeathHook;
-align(16) __gshared ubyte[TASK_STACK_SIZE][TASK_MAX] taskStacks;
 
 extern(C):
+
+// Task pool
+
+/// The task in `slot`, null if the pool has not grown that far.
+Task* taskAt(uint slot) @nogc nothrow
+{
+    if (slot >= taskSlots)
+        return null;
+    return &taskChunks[slot >> TASK_CHUNK_SHIFT][slot & (TASK_CHUNK_SIZE - 1)];
+}
+
+/// Add one chunk of free slots. False if the PMM has no room or the directory is full.
+bool taskPoolGrow() @nogc nothrow
+{
+    uint c = taskSlots >> TASK_CHUNK_SHIFT;
+    if (c >= TASK_CHUNKS_MAX)
+        return false;
+    ulong phys = pmmAllocContiguousZeroed(TASK_CHUNK_PAGES, 1, 0);      // all zero: TaskState.Free
+    if (phys == 0)
+        return false;
+    Task* chunk = cast(Task*)pmmPhysToVirt(phys);
+    for (uint i = 0; i < TASK_CHUNK_SIZE; i++)
+        chunk[i].slot = (c << TASK_CHUNK_SHIFT) + i;
+    taskChunks[c] = chunk;              // visible first, then counted
+    taskSlots += TASK_CHUNK_SIZE;
+    return true;
+}
 
 void syscallSetStack(ulong top) @nogc nothrow;
 void* syscallEntryAddress() @nogc nothrow;
@@ -364,9 +405,9 @@ void procCwdCopy(char* dst, const(char)* src) @nogc nothrow
 // FS_CWD_ALL: the root itself was swapped (rmount), so no old directory means anything: all go to "/".
 extern(C) void procCwdLeave(int slot) @nogc nothrow
 {
-    for (uint i = 0; i < TASK_MAX; i++)
+    for (uint i = 0; i < taskSlots; i++)
     {
-        Task* t = &tasks[i];
+        Task* t = taskAt(i);
         const(char)* rest;
         if (t is cur || t.state == TaskState.Free)
             continue;
@@ -393,14 +434,17 @@ void procInit() @nogc nothrow
     userTickHook = &procUserTick;
 
     // The code running right now becomes task 0.
-    tasks[0].state = TaskState.Ready;
-    tasks[0].id = 0;
-    procCopyName(tasks[0].name.ptr, "shell");
-    cur = &tasks[0];
-    sysfileClear(tasks[0].files.ptr);
-    sysfileBind(tasks[0].files.ptr);
+    if (!taskPoolGrow())
+        kPanic("proc: no memory for the task table\n");
+    Task* t0 = taskAt(0);
+    t0.state = TaskState.Ready;
+    t0.id = 0;
+    procCopyName(t0.name.ptr, "shell");
+    cur = t0;
+    sysfileClear(t0.files.ptr);
+    sysfileBind(t0.files.ptr);
     fsInitCwd();
-    procCwdCopy(tasks[0].cwd.ptr, fsCwd.ptr);
+    procCwdCopy(t0.cwd.ptr, fsCwd.ptr);
     fsCwdLeaveHook = &procCwdLeave;
 
     programCount = 0;
@@ -745,8 +789,7 @@ bool procBuildSpace(Task* t, Program* prog, const(char)* args) @nogc nothrow
 
 ulong taskStackTop(const(Task)* t) @nogc nothrow
 {
-    size_t i = cast(size_t)(t - tasks.ptr);
-    return cast(ulong)taskStacks[i].ptr + TASK_STACK_SIZE;
+    return t.kstackBase + TASK_STACK_SIZE;
 }
 
 // Could this task run right now?
@@ -770,25 +813,26 @@ bool taskRunnable(const(Task)* t, ulong nowNs) @nogc nothrow
 Task* taskPick() @nogc nothrow
 {
     ulong now = clockNowNs();
-    size_t start = cast(size_t)(cur - tasks.ptr);
-    for (size_t k = 1; k <= TASK_MAX; k++)
+    uint n = taskSlots;
+    uint start = cur.slot;
+    for (uint k = 1; k <= n; k++)
     {
-        Task* t = &tasks[(start + k) % TASK_MAX];
+        Task* t = taskAt((start + k) % n);
         if (taskRunnable(t, now))
         {
             t.state = TaskState.Ready;
             return t;
         }
     }
-    return &tasks[0];
+    return taskAt(0);
 }
 
 /// Is any task besides task 0 ready to run? (The main loop only sleeps when none is.)
 bool procOthersReady() @nogc nothrow
 {
     ulong now = clockNowNs();
-    for (uint i = 1; i < TASK_MAX; i++)
-        if (taskRunnable(&tasks[i], now))
+    for (uint i = 1; i < taskSlots; i++)
+        if (taskRunnable(taskAt(i), now))
             return true;
     return false;
 }
@@ -842,7 +886,7 @@ extern(C) void taskFirstRun() @nogc nothrow
 /// End the running task. Never returns.
 void taskExit(long code) @nogc nothrow
 {
-    if (cur is &tasks[0])
+    if (cur is taskAt(0))
         hcf();
     cur.exitCode = code;
     cur.state = TaskState.Zombie;
@@ -856,18 +900,27 @@ void taskKill(Task* t, long code) @nogc nothrow
 {
     if (t is cur)
         taskExit(code);
-    if (t is &tasks[0] || t.state == TaskState.Free || t.state == TaskState.Zombie)
+    if (t is taskAt(0) || t.state == TaskState.Free || t.state == TaskState.Zombie)
         return;
     t.exitCode = code;
     t.state = TaskState.Zombie;
 }
 
+// Give the kernel stack of a task back to the PMM (no-op when it has none).
+void taskFreeStack(Task* t) @nogc nothrow
+{
+    if (t.kstackPhys != 0)
+        pmmFreePages(t.kstackPhys, TASK_STACK_PAGES);
+    t.kstackPhys = 0;
+    t.kstackBase = 0;
+}
+
 // Free the zombies: address space and slot. Runs in task 0 on the kernel page tables.
 void taskReap() @nogc nothrow
 {
-    for (uint i = 1; i < TASK_MAX; i++)
+    for (uint i = 1; i < taskSlots; i++)
     {
-        Task* t = &tasks[i];
+        Task* t = taskAt(i);
         if (t.state != TaskState.Zombie)
             continue;
 
@@ -886,6 +939,7 @@ void taskReap() @nogc nothrow
         t.stdoutId = TTY_CONSOLE;
         if (taskDeathHook !is null)
             taskDeathHook(i, id);               // shared resources (gfxsrv.d) go back now
+        taskFreeStack(t);                       // nobody runs on it: the task is switched out for good
         t.state = TaskState.Free;
 
         if (taskExitHook !is null)
@@ -915,9 +969,12 @@ Task* procFindId(uint id) @nogc nothrow
 {
     if (id == 0)
         return null;
-    for (uint i = 1; i < TASK_MAX; i++)
-        if (tasks[i].state != TaskState.Free && tasks[i].state != TaskState.Zombie && tasks[i].id == id)
-            return &tasks[i];
+    for (uint i = 1; i < taskSlots; i++)
+    {
+        Task* t = taskAt(i);
+        if (t.state != TaskState.Free && t.state != TaskState.Zombie && t.id == id)
+            return t;
+    }
     return null;
 }
 
@@ -939,10 +996,12 @@ uint procForeground(uint id) @nogc nothrow
     if (id != 0)
         t = procFindId(id);
     else
-        for (uint i = 1; i < TASK_MAX; i++)
-            if (tasks[i].state != TaskState.Free && tasks[i].state != TaskState.Zombie &&
-                (t is null || tasks[i].id > t.id))
-                t = &tasks[i];
+        for (uint i = 1; i < taskSlots; i++)
+        {
+            Task* c = taskAt(i);
+            if (c.state != TaskState.Free && c.state != TaskState.Zombie && (t is null || c.id > t.id))
+                t = c;
+        }
     if (t is null)
         return 0;
     keyQueueClear();
@@ -954,9 +1013,9 @@ void procPrintTasks() @nogc nothrow
 {
     cprintf("  ID  STATE   TIME  NAME\n");
     ulong nowMs = clockNowNs() / 1_000_000UL;
-    for (uint i = 1; i < TASK_MAX; i++)
+    for (uint i = 1; i < taskSlots; i++)
     {
-        Task* t = &tasks[i];
+        Task* t = taskAt(i);
         if (t.state == TaskState.Free)
             continue;
         const(char)* st = "run";
@@ -1003,17 +1062,35 @@ extern(C) void procUserTick(InterruptFrame* f) @nogc nothrow
 uint procSpawn(Program* prog, const(char)* args, bool foreground, uint stdoutId) @nogc nothrow
 {
     Task* t = null;
-    for (uint i = 1; i < TASK_MAX; i++)
-        if (tasks[i].state == TaskState.Free)
+    for (uint i = 1; i < taskSlots; i++)
+    {
+        Task* c = taskAt(i);
+        if (c.state == TaskState.Free)
         {
-            t = &tasks[i];
+            t = c;
             break;
         }
+    }
     if (t is null)
     {
-        cprintf("run: too many running programs (max %u)\n", TASK_MAX - 1);
+        // Every slot is taken: grow the pool by one chunk (its first slot is the new task's).
+        uint first = taskSlots;
+        if (!taskPoolGrow())
+        {
+            cprintf("run: too many running programs (%u, no room to add more)\n", taskSlots - 1);
+            return 0;
+        }
+        t = taskAt(first);
+    }
+
+    ulong kphys = pmmAllocContiguous(TASK_STACK_PAGES, 1, 0);
+    if (kphys == 0)
+    {
+        cprintf("run: out of memory for the kernel stack\n");
         return 0;
     }
+    t.kstackPhys = kphys;
+    t.kstackBase = cast(ulong)pmmPhysToVirt(kphys);
 
     procCopyName(t.name.ptr, prog.name.ptr);
     t.pml4Phys = 0;
@@ -1021,6 +1098,7 @@ uint procSpawn(Program* prog, const(char)* args, bool foreground, uint stdoutId)
     {
         procFreeSpace(t.pml4Phys);
         t.pml4Phys = 0;
+        taskFreeStack(t);
         return 0;
     }
     sysfileClear(t.files.ptr);
@@ -1390,9 +1468,9 @@ long sysTaskFind(ulong namePtr) @nogc nothrow
     if (!procCopyPath(namePtr, wanted.ptr, wanted.length))
         return -1;
     uint best = 0;
-    for (uint i = 1; i < TASK_MAX; i++)
+    for (uint i = 1; i < taskSlots; i++)
     {
-        Task* t = &tasks[i];
+        Task* t = taskAt(i);
         if (t.state == TaskState.Free || t.state == TaskState.Zombie)
             continue;
         if (procNameEq(t.name.ptr, wanted.ptr) && (best == 0 || t.id < best))

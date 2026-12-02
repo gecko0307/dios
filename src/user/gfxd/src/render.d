@@ -62,6 +62,8 @@ enum uint COLOR_FRAME_FOCUS  = 0x00EBEBEB;
 enum uint COLOR_OUTLINE      = 0x00707070;
 enum uint COLOR_CLOSE        = 0x00DC5050;
 enum uint COLOR_CLOSE_X      = 0x00FFFFFF;
+enum uint COLOR_BUTTON       = 0x00C4C4C4;      // minimize and maximize buttons, when there is no picture for them
+enum uint COLOR_BUTTON_GLYPH = 0x00202020;
 
 __gshared Canvas renderScene;       // desktop and windows, no cursor
 __gshared Canvas renderScreen;      // scene + cursor: what is presented
@@ -81,31 +83,63 @@ __gshared int renderDy1;
 
 __gshared bool haveCursor;
 
-// The close button of the title bar, from /etc/gfxd/win-close.tga. 0xAARRGGBB, straight alpha.
-// Without the file (haveCloseButton is false) a button is drawn by renderDecoration itself.
-__gshared ImageBGRA closeButton;
-__gshared bool haveCloseButton;
+// Title bar buttons, from /etc/gfxd/*.tga (0xAARRGGBB, straight alpha). Each is optional: without its file
+// (have is false) renderDecoration draws a plain button itself.
+//   win-close.tga      close
+//   win-minimize.tga   minimize
+//   win-maximize.tga   maximize
+//   win-restore.tga    restore, shown instead of the maximize button while the window is maximized.
+//                      Without it win-maximize.tga is used for that, too
+enum int BTN_CLOSE    = 0;
+enum int BTN_MINIMIZE = 1;
+enum int BTN_MAXIMIZE = 2;
+enum int BTN_RESTORE  = 3;
+enum int BTN_KINDS    = 4;
 
-private bool loadCloseButton()
+struct ButtonImage
 {
+    ImageBGRA image;
+    bool have;
+}
+
+__gshared ButtonImage[BTN_KINDS] buttonImages;
+
+private __gshared const(char)*[BTN_KINDS] buttonFiles = [
+    "/etc/gfxd/win-close.tga".ptr,
+    "/etc/gfxd/win-minimize.tga".ptr,
+    "/etc/gfxd/win-maximize.tga".ptr,
+    "/etc/gfxd/win-restore.tga".ptr,
+];
+
+private bool loadButton(int kind)
+{
+    ImageBGRA* img = &buttonImages[kind].image;
     // A missing file is nothing to complain about: there is a built-in button
-    if (!loadTGAFile("/etc/gfxd/win-close.tga".ptr, &closeButton, false))
+    if (!loadTGAFile(buttonFiles[kind], img, false))
         return false;
-    if (closeButton.width == 0 || closeButton.height == 0 || closeButton.data.length < closeButton.width * closeButton.height * 4)
+    if (img.width == 0 || img.height == 0 || img.data.length < img.width * img.height * 4)
     {
-        ufree(closeButton.data.ptr);
-        closeButton = ImageBGRA.init;
+        ufree(img.data.ptr);
+        *img = ImageBGRA.init;
         return false;
     }
     return true;
 }
 
-private void deleteCloseButton()
+private void loadButtons()
 {
-    if (haveCloseButton)
-        ufree(closeButton.data.ptr);
-    closeButton = ImageBGRA.init;
-    haveCloseButton = false;
+    for (int kind = 0; kind < BTN_KINDS; kind++)
+        buttonImages[kind].have = loadButton(kind);
+}
+
+private void deleteButtons()
+{
+    for (int kind = 0; kind < BTN_KINDS; kind++)
+    {
+        if (buttonImages[kind].have)
+            ufree(buttonImages[kind].image.data.ptr);
+        buttonImages[kind] = ButtonImage.init;
+    }
 }
 
 private bool renderAlloc(Canvas* c, uint width, uint height)
@@ -126,7 +160,7 @@ bool renderInit(uint width, uint height)
 {
     renderCursorDrawn = false;
     haveCursor = loadCursor();
-    haveCloseButton = loadCloseButton();
+    loadButtons();
     return renderAlloc(&renderScene, width, height) && renderAlloc(&renderScreen, width, height);
 }
 
@@ -134,7 +168,7 @@ bool renderInit(uint width, uint height)
 void renderRelease()
 {
     deleteCursor();
-    deleteCloseButton();
+    deleteButtons();
 }
 
 // Alpha blending of a cursor pixel (0xAARRGGBB, straight alpha) over a screen pixel.
@@ -259,8 +293,56 @@ private void renderPresentRect(int x, int y, int w, int h)
     ugfxServerPresent(renderScreen.pixels, &r, 0);
 }
 
-// The frame of a window: a black outline, then border and title bar in one colour, a close button on the title bar
-// (a picture from /etc/gfxd/win-close.tga if there is one, otherwise a red square with a cross).
+// Draws a title bar button of kind `kind` into the square at bx, by (WM_BUTTON_SIZE wide): its picture, centered in
+// the square (and cut off by it if it is bigger), or a built-in one if there is no picture.
+private void renderButton(Canvas* c, int kind, int bx, int by)
+{
+    // Restore without a picture of its own looks like maximize
+    int pic = kind;
+    if (pic == BTN_RESTORE && !buttonImages[BTN_RESTORE].have)
+        pic = BTN_MAXIMIZE;
+
+    if (buttonImages[pic].have)
+    {
+        ImageBGRA* img = &buttonImages[pic].image;
+        int iw = cast(int)img.width;
+        int ih = cast(int)img.height;
+        renderBlendImage(c, cast(const(uint)*)img.data.ptr, iw, ih,
+                         bx + (WM_BUTTON_SIZE - iw) / 2, by + (WM_BUTTON_SIZE - ih) / 2,
+                         bx, by, WM_BUTTON_SIZE, WM_BUTTON_SIZE);
+        return;
+    }
+
+    enum int S = WM_BUTTON_SIZE;
+    if (kind == BTN_CLOSE)
+    {
+        c.fillRect(bx + 2, by + 2, S - 4, S - 4, COLOR_CLOSE);
+        c.line(bx + 6, by + 6, bx + S - 7, by + S - 7, COLOR_CLOSE_X);
+        c.line(bx + S - 7, by + 6, bx + 6, by + S - 7, COLOR_CLOSE_X);
+        return;
+    }
+
+    c.fillRect(bx + 2, by + 2, S - 4, S - 4, COLOR_BUTTON);
+    if (kind == BTN_MINIMIZE)
+    {
+        c.fillRect(bx + 6, by + S - 8, S - 12, 2, COLOR_BUTTON_GLYPH);
+    }
+    else if (kind == BTN_MAXIMIZE)
+    {
+        c.rect(bx + 6, by + 6, S - 12, S - 12, COLOR_BUTTON_GLYPH);
+        c.line(bx + 7, by + 7, bx + S - 8, by + 7, COLOR_BUTTON_GLYPH);       // thick top edge
+    }
+    else
+    {
+        // restore: two overlapping windows
+        c.rect(bx + 8, by + 6, S - 14, S - 14, COLOR_BUTTON_GLYPH);
+        c.fillRect(bx + 6, by + 8, S - 14, S - 14, COLOR_BUTTON);
+        c.rect(bx + 6, by + 8, S - 14, S - 14, COLOR_BUTTON_GLYPH);
+    }
+}
+
+// The frame of a window: a black outline, then border and title bar in one colour, and the buttons on the title bar:
+// close, maximize or restore, minimize (see renderButton; which of them the window has is up to wm.d).
 // `c` is a view of the scene that starts at rx, ry: coordinates are shifted by that.
 // A title (text) would go here, as soon as there is a font.
 private void renderDecoration(Canvas* c, const(WmWindow)* w, bool focused, int rx, int ry)
@@ -273,24 +355,13 @@ private void renderDecoration(Canvas* c, const(WmWindow)* w, bool focused, int r
     c.fillRect(fx + WM_OUTLINE, fy + WM_OUTLINE, wmFrameW(w) - 2 * WM_OUTLINE, wmFrameH(w) - 2 * WM_OUTLINE,
                focused ? COLOR_FRAME_FOCUS : COLOR_FRAME);
 
-    // The button is the WM_CLOSE_SIZE square that wmHitPart() reacts to
-    int bx = wmCloseX(w) - rx;
+    // The buttons are the WM_BUTTON_SIZE squares that wmHitPart() reacts to
     int by = wmCloseY(w) - ry;
-    if (haveCloseButton)
-    {
-        // The picture is centered in the square (and cut off by it if it is bigger)
-        int iw = cast(int)closeButton.width;
-        int ih = cast(int)closeButton.height;
-        renderBlendImage(c, cast(const(uint)*)closeButton.data.ptr, iw, ih,
-                         bx + (WM_CLOSE_SIZE - iw) / 2, by + (WM_CLOSE_SIZE - ih) / 2,
-                         bx, by, WM_CLOSE_SIZE, WM_CLOSE_SIZE);
-    }
-    else
-    {
-        c.fillRect(bx + 2, by + 2, WM_CLOSE_SIZE - 4, WM_CLOSE_SIZE - 4, COLOR_CLOSE);
-        c.line(bx + 6, by + 6, bx + WM_CLOSE_SIZE - 7, by + WM_CLOSE_SIZE - 7, COLOR_CLOSE_X);
-        c.line(bx + WM_CLOSE_SIZE - 7, by + 6, bx + 6, by + WM_CLOSE_SIZE - 7, COLOR_CLOSE_X);
-    }
+    renderButton(c, BTN_CLOSE, wmCloseX(w) - rx, by);
+    if (wmHasMaximizeButton(w))
+        renderButton(c, w.maximized ? BTN_RESTORE : BTN_MAXIMIZE, wmMaximizeX(w) - rx, by);
+    if (wmHasMinimizeButton(w))
+        renderButton(c, BTN_MINIMIZE, wmMinimizeX(w) - rx, by);
 }
 
 // Recomposes the part rx, ry, rw, rh (inside the screen) of the scene: desktop first, then the
