@@ -161,7 +161,7 @@ struct GfxRect
 }
 ```
 
-### Functions
+### Protocol Functions
 
 `int ugfxInfo(GfxInfo* info)`
 
@@ -207,11 +207,7 @@ Maps the surface `desc.id` into this program: on success width, height, stride, 
 
 Lets go of a mapped surface. Do this after GFX_EV_SURFACE_GONE, once nothing uses its pixels any more: the memory is only freed then.
 
-## Canvas
-
-TODO
-
-## Window
+## Helper Functions
 
 `bool windowCreate(Window* win, uint width, uint height)`
 
