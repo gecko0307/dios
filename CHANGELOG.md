@@ -1,11 +1,15 @@
 DIOS 0.14.0 - TBD
 -----------------
+- **Kernel**:
+  - Minor USB fixes
 - **ulib**:
-  - TrueType support (`ulib.gfx.truetype` - stb_truetype port)
+  - TrueType fonts support (`ulib.gfx.truetype` based on D port of stb_truetype)
 - **GFXD**:
-  - Use Inter 18pt font for window titles
+  - Inter 18pt font is now used for window titles
+  - New window theme
 - **Desktop**:
-  - Use Inter 18pt font for all text labels.
+  - Inter 18pt font is now used for all text labels
+  - Taskbar clock.
 
 DIOS 0.13.0 - 2 Dec, 2026
 -------------------------
