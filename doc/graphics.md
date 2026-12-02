@@ -10,7 +10,7 @@ The desktop manager is a separate client; it draws the wallpaper and taskbar and
 
 ## Comparison with Other Graphics Subsystems
 
-| Responsibility | DIOS | Unix / X Window System | Wayland | Windows |
+| Responsibility | DIOS | Unix / X Window System | Unix / Wayland | Windows |
 | --- | --- | --- | --- | --- |
 | Display and input endpoint | Kernel framebuffer and input subsystems, exposed to the userspace server through syscalls and events | The X server manages the display and input devices and serves X clients | Kernel DRM/KMS and evdev subsystems, accessed directly by the userspace compositor | Kernel subsystem (`win32k.sys`) and WDDM drivers manage display hardware and raw input, exposing Win32 APIs to clients |
 | Window manager | Part of GFXD server | A separate window manager client that controls placement, stacking, focus, and decorations | Part of the Wayland compositor | Kernel-space window manager (`win32k.sys`), which governs window hierarchy, focus, and message routing |
