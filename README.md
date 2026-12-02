@@ -52,7 +52,7 @@ Userspace:
 - Work-in-progress libc
 - Graphics server (GFXD), windowed applications
 - Work-in-progress desktop manager with a taskbar
-- TTF font rasterization based on stb_truetype
+- TTF font rasterization (with subpixel rendering support) based on stb_truetype
 - A number of basic built-in applications.
 
 ## User Interface
