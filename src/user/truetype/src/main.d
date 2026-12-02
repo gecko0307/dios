@@ -23,7 +23,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
 */
-module demos.truetype_window.src.main;
+module main;
 
 import ulib.dios;
 import ulib.gfx;
@@ -247,19 +247,18 @@ int main(string[] args)
             cast(int)gfxInfo.height / 2 - window.canvas.height / 2);
     }
 
-    //window.canvas.clear(rgb(20, 28, 44));
-    window.canvas.clear(rgb(240, 240, 240));
+    window.canvas.clear(rgb(20, 28, 44));
     window.canvas.fillRect(0, 0, window.canvas.width, 5, rgb(70, 180, 230));
 
-    auto text1Color = rgb(0, 0, 0); //rgb(240, 245, 255);
-    auto text2Color = rgb(0, 0, 0); //rgb(150, 195, 220);
+    auto text1Color = rgb(240, 245, 255);
+    auto text2Color = rgb(150, 195, 220);
 
     auto textMode = TextRenderMode.Subpixel;
     if (!drawText(&font, &window.canvas, "Hello, TrueType!",
                   28, 84, 48, text1Color, textMode) ||
         !drawText(&font, &window.canvas,
                   "Font rasterized with stb_truetype and subpixel rendering",
-                  30, 137, 20, text2Color, textMode))
+                  30, 137, 24, text2Color, textMode))
     {
         uputs("Error: not enough memory to rasterize a glyph\n");
         return 1;
