@@ -21,6 +21,8 @@ You can use DIOS as a basis for creating your own operating system! PRs implemen
 
 ## Features
 
+Kernel:
+
 - DIOS + Limine are compatible with both UEFI and BIOS (but the current build workflow supports only UEFI)
 - UEFI GOP (or VESA) framebuffer
 - SSE2, AVX
@@ -43,8 +45,12 @@ You can use DIOS as a basis for creating your own operating system! PRs implemen
 - RAM filesystem image loaded from a TAR archive (`rootfs.tar`) provided by the bootloader
 - SATA disk partitioning and FAT32 formatting
 - Standard output channels
+
+Userspace:
+
+- Work-in-progress runtime library (ulib)
 - Work-in-progress libc
-- Userspace graphics server (GFXD), windowed applications
+- Graphics server (GFXD), windowed applications
 - Work-in-progress desktop manager with a taskbar
 - TTF font rasterization based on stb_truetype
 - A number of basic built-in applications.
@@ -60,7 +66,8 @@ In the graphics mode, you can open a terminal window by pressing a launcher butt
 - `file /home/hello.txt` - prints a text file
 - `image /home/lake.tga &` - displays a TGA image
 - `blackboard &` - a simple sketching app
-- `clock` - a digital clock.
+- `clock` - a digital clock
+- `truetype /home/fonts/font.ttf &` - font rasterization demo.
 
 Full list of built-in programs is [here](doc/programs.md).
 
