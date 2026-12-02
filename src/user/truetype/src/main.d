@@ -248,7 +248,7 @@ int main(string[] args)
     }
 
     window.canvas.clear(rgb(20, 28, 44));
-    window.canvas.fillRect(0, 0, window.canvas.width, 5, rgb(70, 180, 230));
+    //window.canvas.fillRect(0, 0, window.canvas.width, 5, rgb(70, 180, 230));
 
     auto text1Color = rgb(240, 245, 255);
     auto text2Color = rgb(150, 195, 220);
