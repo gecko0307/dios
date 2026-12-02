@@ -45,6 +45,7 @@ You can use DIOS as a basis for creating your own operating system! PRs implemen
 - Work-in-progress libc
 - Userspace graphics server (GFXD), windowed applications
 - Work-in-progress desktop manager with a taskbar
+- TTF font rasterization based on stb_truetype
 - A number of basic built-in applications.
 
 ## User Interface
