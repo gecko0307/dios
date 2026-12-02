@@ -54,12 +54,6 @@ uint blendCoverage(uint foreground, uint background, uint alpha)
     return rgb(red, green, blue);
 }
 
-enum TextRenderMode
-{
-    Grayscale,
-    Subpixel
-}
-
 uint blendSubpixel(uint foreground, uint background,
                    uint coverage, int channelShift) @nogc nothrow
 {
@@ -69,6 +63,12 @@ uint blendSubpixel(uint foreground, uint background,
     uint inverse = 255 - coverage;
     uint channel = (source * coverage + destination * inverse + 127) / 255;
     return (background & ~mask) | (channel << channelShift);
+}
+
+enum TextRenderMode
+{
+    Grayscale,
+    Subpixel
 }
 
 bool drawText(stbtt_fontinfo* font, Canvas* canvas,
