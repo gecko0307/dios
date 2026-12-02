@@ -85,7 +85,7 @@ enum uint CUR_MAX = 2048;         // longest line: it is split when it gets that
 enum int WHEEL_LINES = 3;  // lines per notch of the mouse wheel
 enum uint COLOR_SCROLLBAR = 0x00806090;
 
-enum uint COLOR_BG     = 0x003a004d; //0x00101820;
+enum uint COLOR_BG     = 0x005a0077; //0x003a004d;
 enum uint COLOR_FG     = 0x00FFFFFF; //0x00C8D0D8;
 enum uint COLOR_CURSOR = 0x00FFFFFF; //0x00C8D0D8;
 

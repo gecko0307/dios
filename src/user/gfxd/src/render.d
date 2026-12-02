@@ -73,9 +73,23 @@ enum uint COLOR_BUTTON       = 0x00525252; // minimize and maximize buttons, whe
 enum uint COLOR_BUTTON_GLYPH = 0x00202020;
 */
 
+/*
 // Dark window theme
 enum uint COLOR_FRAME        = 0x00252525;
-enum uint COLOR_FRAME_FOCUS  = 0x00252525;
+enum uint COLOR_FRAME_FOCUS  = 0x002F2F2F;
+enum uint COLOR_OUTLINE      = 0x00212121;
+enum uint COLOR_CLOSE        = 0x00DC5050;
+enum uint COLOR_CLOSE_X      = 0x00FFFFFF;
+enum uint COLOR_TITLE        = 0x00FFFFFF; // title text of the window that has the keyboard, and of the others
+enum uint COLOR_TITLE_INACTIVE = 0x00CCCCCC;
+enum int  TITLE_PAD          = 4;          // between the left edge of the drawable area and the title text
+enum uint COLOR_BUTTON       = 0x00C4C4C4; // minimize and maximize buttons, when there is no picture for them
+enum uint COLOR_BUTTON_GLYPH = 0x00CCCCCC;
+*/
+
+// Dark blue window theme
+enum uint COLOR_FRAME        = 0x001E2D48;
+enum uint COLOR_FRAME_FOCUS  = 0x001E2D48;
 enum uint COLOR_OUTLINE      = 0x00212121;
 enum uint COLOR_CLOSE        = 0x00DC5050;
 enum uint COLOR_CLOSE_X      = 0x00FFFFFF;

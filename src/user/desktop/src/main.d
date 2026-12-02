@@ -172,6 +172,7 @@ int main(string[] args)
     bool hoverChanged = false;
     bool taskbarChanged = false;
     uint clickedSurface = 0;
+    ulong nextClockCheck = uticks() + 1000;
 
     while(running)
     {
@@ -243,6 +244,11 @@ int main(string[] args)
             }
             
             got = ugfxPoll(&event, 0);
+        }
+        if (uticks() >= nextClockCheck)
+        {
+            nextClockCheck = uticks() + 1000;
+            taskbarChanged = taskbarUpdateClock(&taskbar) || taskbarChanged;
         }
         if (hoverChanged || taskbarChanged)
         {

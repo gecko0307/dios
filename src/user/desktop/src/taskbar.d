@@ -26,8 +26,11 @@ For more information, please refer to <https://unlicense.org>
 module taskbar;
 
 import ulib.gfx;
+import ulib.dios;
 import config;
 import text;
+
+private enum int taskbarClockWidth = 112;
 
 enum TaskbarAction
 {
@@ -71,6 +74,7 @@ struct Taskbar
     uint hoveredTask;
     TaskbarTask[32] tasks;
     uint taskCount;
+    DateTime clock;
 }
 
 void taskbarInit(Taskbar* bar, ImageBGRA* image)
@@ -81,6 +85,22 @@ void taskbarInit(Taskbar* bar, ImageBGRA* image)
     bar.hovered = -1;
     bar.hoveredTask = 0;
     bar.taskCount = 0;
+    udatetime(&bar.clock);
+}
+
+bool taskbarUpdateClock(Taskbar* bar)
+{
+    DateTime now;
+    udatetime(&now);
+    if (bar.clock.year == now.year &&
+        bar.clock.month == now.month &&
+        bar.clock.day == now.day &&
+        bar.clock.hour == now.hour &&
+        bar.clock.minute == now.minute)
+        return false;
+
+    bar.clock = now;
+    return true;
 }
 
 private bool iconAvailable(Taskbar* bar, const(TaskbarIcon)* icon)
@@ -104,7 +124,7 @@ private void drawIcon(Taskbar* bar, Canvas* canvas, const(TaskbarIcon)* icon, in
 private int taskButtonWidth(const(Taskbar)* bar)
 {
     int start = cast(int)(icons.length * iconSize);
-    int available = bar.width - start;
+    int available = bar.width - start - taskbarClockWidth;
     if (available <= 0 || bar.taskCount == 0)
         return 0;
 
@@ -195,6 +215,40 @@ private bool drawTaskLabel(TextFont* font, Canvas* canvas, const(TaskbarTask)* t
                  y + (height - textLineHeight) / 2, 0x00FFFFFF);
 }
 
+private bool drawClock(const(Taskbar)* bar, Canvas* canvas, TextFont* font)
+{
+    if (font is null)
+        return true;
+
+    char[5] timeLabel;
+    timeLabel[0] = cast(char)('0' + bar.clock.hour / 10);
+    timeLabel[1] = cast(char)('0' + bar.clock.hour % 10);
+    timeLabel[2] = ':';
+    timeLabel[3] = cast(char)('0' + bar.clock.minute / 10);
+    timeLabel[4] = cast(char)('0' + bar.clock.minute % 10);
+
+    char[10] dateLabel;
+    dateLabel[0] = cast(char)('0' + bar.clock.day / 10);
+    dateLabel[1] = cast(char)('0' + bar.clock.day % 10);
+    dateLabel[2] = '.';
+    dateLabel[3] = cast(char)('0' + bar.clock.month / 10);
+    dateLabel[4] = cast(char)('0' + bar.clock.month % 10);
+    dateLabel[5] = '.';
+    dateLabel[6] = cast(char)('0' + bar.clock.year / 1000);
+    dateLabel[7] = cast(char)('0' + (bar.clock.year / 100) % 10);
+    dateLabel[8] = cast(char)('0' + (bar.clock.year / 10) % 10);
+    dateLabel[9] = cast(char)('0' + bar.clock.year % 10);
+
+    int top = (bar.height - 2 * textLineHeight) / 2;
+    if (top < 0)
+        top = 0;
+    int right = bar.width - 10;
+    int timeX = right - textMeasure(font, timeLabel[]);
+    int dateX = right - textMeasure(font, dateLabel[]);
+    return textDraw(font, canvas, timeLabel[], timeX, top, 0x00FFFFFF) &&
+        textDraw(font, canvas, dateLabel[], dateX, top + textLineHeight, 0x00FFFFFF);
+}
+
 bool taskbarDraw(Taskbar* bar, Canvas* canvas, TextFont* font)
 {
     textSetHeight(16, 16);
@@ -244,7 +298,7 @@ bool taskbarDraw(Taskbar* bar, Canvas* canvas, TextFont* font)
         if (!drawTaskLabel(font, canvas, task, x, bar.y, buttonWidth, buttonHeight))
             return false;
     }
-    return true;
+    return drawClock(bar, canvas, font);
 }
 
 private int taskbarIconAt(Taskbar* bar, int x, int y)
