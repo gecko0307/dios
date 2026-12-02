@@ -51,6 +51,8 @@ module wm;
  *   POSITION    place the window at a given screen position
  * Together (GFX_WIN_DESKTOP) that is what a desktop background, a taskbar or a widget needs.
  *
+ * A maximized window has no outline or border, only its title bar (wmSideW).
+ *
  * The title bar shows the window's title (render.d), as much of it as fits before the buttons.
  *
  * Title bar buttons, each a WM_BUTTON_SIZE square, right to left: close, maximize / restore, minimize. A button
@@ -255,17 +257,23 @@ bool wmResizable(const(WmWindow)* w)
 
 // The frame: the area including decoration. Without decoration it is the drawable area.
 // It includes the outline, which is the outermost line of it.
-int wmFrameX(const(WmWindow)* w) { return wmDecorated(w) ? w.x - WM_BORDER - WM_OUTLINE : w.x; }
-int wmFrameY(const(WmWindow)* w) { return wmDecorated(w) ? w.y - WM_TITLE_H - WM_BORDER - WM_OUTLINE : w.y; }
-int wmFrameW(const(WmWindow)* w) { return wmDecorated(w) ? w.canvas.width + 2 * (WM_BORDER + WM_OUTLINE) : w.canvas.width; }
-int wmFrameH(const(WmWindow)* w) { return wmDecorated(w) ? w.canvas.height + WM_TITLE_H + 2 * (WM_BORDER + WM_OUTLINE) : w.canvas.height; }
+// A maximized window has no outline and no border: only the title bar is left of the frame, and the drawable area
+// reaches the edges of the work area.
+int wmOutlineW(const(WmWindow)* w) { return w.maximized ? 0 : WM_OUTLINE; }
+int wmBorderW(const(WmWindow)* w) { return w.maximized ? 0 : WM_BORDER; }
+int wmSideW(const(WmWindow)* w) { return wmOutlineW(w) + wmBorderW(w); }       // outline and border together
+
+int wmFrameX(const(WmWindow)* w) { return wmDecorated(w) ? w.x - wmSideW(w) : w.x; }
+int wmFrameY(const(WmWindow)* w) { return wmDecorated(w) ? w.y - WM_TITLE_H - wmSideW(w) : w.y; }
+int wmFrameW(const(WmWindow)* w) { return wmDecorated(w) ? w.canvas.width + 2 * wmSideW(w) : w.canvas.width; }
+int wmFrameH(const(WmWindow)* w) { return wmDecorated(w) ? w.canvas.height + WM_TITLE_H + 2 * wmSideW(w) : w.canvas.height; }
 
 /// Left edge of the close button: it ends at the right edge of the drawable area, with the border to its right
 int wmCloseX(const(WmWindow)* w) { return w.x + w.canvas.width - WM_CLOSE_SIZE; }
 
 /// Top edge of the close button. It is placed so that the frame colour above it (the border and
 /// whatever is left over in the title bar) is as thick as the one below it, between the button and the window.
-int wmCloseY(const(WmWindow)* w) { return w.y - WM_TITLE_H + (WM_TITLE_H - WM_CLOSE_SIZE - WM_BORDER) / 2; }
+int wmCloseY(const(WmWindow)* w) { return w.y - WM_TITLE_H + (WM_TITLE_H - WM_CLOSE_SIZE - wmBorderW(w)) / 2; }
 
 /// Can the user maximize it? It has to be resizable, and movable: maximizing moves it.
 bool wmCanMaximize(const(WmWindow)* w)
@@ -867,7 +875,7 @@ void wmRaise(int idx)
 /// Limits a position of a decorated window so that part of its title bar stays on screen.
 void wmClampPosition(const(WmWindow)* w, int* nx, int* ny)
 {
-    int minY = WM_TITLE_H + WM_BORDER + WM_OUTLINE;     // the outline stays on screen, too
+    int minY = WM_TITLE_H + wmSideW(w);                 // the outline stays on screen, too
     if (*ny < minY)
         *ny = minY;
     if (*ny > wmScreenH - WM_TITLE_H)
@@ -1210,7 +1218,7 @@ void wmSetLimits(int idx, int minW, int minH, int maxW, int maxH)
 /// Brings a wanted size of the drawable area of window `w` within what it can be: the client's limits, but never
 /// smaller than WM_MIN_W x WM_MIN_H, never bigger than the screen can show (decoration included), and
 /// not more than the kernel gives for one surface. If limits contradict each other, the minimum wins.
-private void wmClampSize(const(WmWindow)* w, int* nw, int* nh)
+private void wmClampSize(const(WmWindow)* w, int* nw, int* nh, bool maximized = false)
 {
     int minW = WM_MIN_W;
     int minH = WM_MIN_H;
@@ -1219,8 +1227,9 @@ private void wmClampSize(const(WmWindow)* w, int* nw, int* nh)
     if (w.minH != 0 && cast(int)w.minH > minH)
         minH = cast(int)w.minH;
 
-    int maxW = wmScreenW - 2 * (WM_BORDER + WM_OUTLINE);
-    int maxH = wmScreenH - WM_TITLE_H - 2 * (WM_BORDER + WM_OUTLINE);
+    int side = maximized ? 0 : WM_BORDER + WM_OUTLINE;      // a maximized window has no border: it may be the whole screen wide
+    int maxW = wmScreenW - 2 * side;
+    int maxH = wmScreenH - WM_TITLE_H - 2 * side;
     if (maxW > cast(int)GFX_MAX_SIDE)
         maxW = cast(int)GFX_MAX_SIDE;
     if (maxH > cast(int)GFX_MAX_SIDE)
@@ -1360,10 +1369,9 @@ void wmMaximize(int idx)
 
     int x0, y0, x1, y1;
     wmWorkArea(&x0, &y0, &x1, &y1);
-    int side = WM_BORDER + WM_OUTLINE;
-    int nw = (x1 - x0) - 2 * side;
-    int nh = (y1 - y0) - WM_TITLE_H - 2 * side;
-    wmClampSize(w, &nw, &nh);               // the program's limits count, too
+    int nw = x1 - x0;                       // no border when maximized: only the title bar is above the drawable area
+    int nh = (y1 - y0) - WM_TITLE_H;
+    wmClampSize(w, &nw, &nh, true);         // the program's limits count, too
 
     w.restX = w.x;
     w.restY = w.y;
@@ -1371,7 +1379,7 @@ void wmMaximize(int idx)
     w.restH = w.canvas.height;
     w.refusedW = 0;                         // what was refused during some other drag may work now
     w.refusedH = 0;
-    wmWantSize(idx, nw, nh, 0, 0, 0, true, x0 + side, y0 + side + WM_TITLE_H, true);
+    wmWantSize(idx, nw, nh, 0, 0, 0, true, x0, y0 + WM_TITLE_H, true);
 }
 
 /// Takes a maximized window back to the size and place it had.

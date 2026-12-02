@@ -417,12 +417,13 @@ private void renderTitle(Canvas* c, const(WmWindow)* w, bool focused, int rx, in
 // `c` is a view of the scene that starts at rx, ry: coordinates are shifted by that.
 private void renderDecoration(Canvas* c, const(WmWindow)* w, bool focused, int rx, int ry)
 {
-    // The outline is the outermost WM_OUTLINE pixels of the frame: the whole frame in its colour,
+    // The outline is the outermost wmOutlineW() pixels of the frame: the whole frame in its colour,
     // then the inside of it in the colour of the frame.
     int fx = wmFrameX(w) - rx;
     int fy = wmFrameY(w) - ry;
     c.fillRect(fx, fy, wmFrameW(w), wmFrameH(w), COLOR_OUTLINE);
-    c.fillRect(fx + WM_OUTLINE, fy + WM_OUTLINE, wmFrameW(w) - 2 * WM_OUTLINE, wmFrameH(w) - 2 * WM_OUTLINE,
+    int ol = wmOutlineW(w);                 // 0 when maximized
+    c.fillRect(fx + ol, fy + ol, wmFrameW(w) - 2 * ol, wmFrameH(w) - 2 * ol,
                focused ? COLOR_FRAME_FOCUS : COLOR_FRAME);
 
     // The buttons are the WM_BUTTON_SIZE squares that wmHitPart() reacts to

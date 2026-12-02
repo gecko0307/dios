@@ -8,6 +8,7 @@ You can use DIOS as a basis for creating your own operating system! PRs implemen
 
 [![Screenshot15](media/screenshot15.jpg?raw=true)](media/screenshot15.jpg?raw=true)
 [![Screenshot16](media/screenshot16.jpg?raw=true)](media/screenshot16.jpg?raw=true)
+[![Screenshot17](media/screenshot17.jpg?raw=true)](media/screenshot17.jpg?raw=true)
 
 ## Notes
 
