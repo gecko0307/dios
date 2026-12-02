@@ -67,7 +67,7 @@ In the graphics mode, you can open a terminal window by pressing a launcher butt
 - `image /home/lake.tga &` - displays a TGA image
 - `blackboard &` - a simple sketching app
 - `clock` - a digital clock
-- `truetype /home/fonts/font.ttf &` - font rasterization demo.
+- `truetype /home/fonts/LiberationSans-Regular.ttf &` - TTF font rasterization demo.
 
 Full list of built-in programs is [here](doc/programs.md).
 
