@@ -6,8 +6,8 @@ DIOS does not replicate either Unix or Windows. While some parts of the system a
 
 You can use DIOS as a basis for creating your own operating system! PRs implementing new features are welcome. The code is a bit messy but readable.
 
-[![Screenshot13](media/screenshot13.jpg?raw=true)](media/screenshot13.jpg?raw=true)
-[![Screenshot14](media/screenshot14.jpg?raw=true)](media/screenshot14.jpg?raw=true)
+[![Screenshot15](media/screenshot15.jpg?raw=true)](media/screenshot15.jpg?raw=true)
+[![Screenshot16](media/screenshot16.jpg?raw=true)](media/screenshot16.jpg?raw=true)
 
 ## Notes
 

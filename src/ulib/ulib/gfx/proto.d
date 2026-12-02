@@ -171,10 +171,10 @@ enum uint GFX_INFO_RESIZE  = 4;         // the kernel supports replacing a surfa
 
 struct GfxInfo
 {
-    uint width;         // screen size in pixels
-    uint height;
+    uint width;         // Screen width in pixels
+    uint height;        // Screen height in pixels
     uint flags;         // GFX_INFO_*
-    uint serverTask;    // task id of the server, 0 if none
+    uint serverTask;    // Task id of the server, 0 if none
 }
 
 struct GfxRect
@@ -184,21 +184,21 @@ struct GfxRect
 
 struct GfxSurfaceDesc
 {
-    uint id;            // create: out. server map: in
-    uint width;         // create: in. server map: out
-    uint height;        // create: in. server map: out
-    uint stride;        // out: bytes per row
-    uint* pixels;       // out: first pixel, in the address space of the caller
-    uint owner;         // server map: out: task id of the owner
-    uint replaces;      // create: in: id of one of your surfaces that this one takes over from (0: none), see "Resizing". 0 on output
+    uint id;            // Create: out. server map: in
+    uint width;         // Create: in. server map: out
+    uint height;        // Create: in. server map: out
+    uint stride;        // Out: bytes per row
+    uint* pixels;       // Out: first pixel, in the address space of the caller
+    uint owner;         // Server map: out: task id of the owner
+    uint replaces;      // Create: in: id of one of your surfaces that this one takes over from (0: none), see "Resizing". 0 on output
 }
 
 struct GfxEvent
 {
     uint type;          // GFX_EV_*
-    uint surface;       // the surface it is about, 0 if none
-    int a, b, c, d;
-    uint time;          // milliseconds since boot
+    uint surface;       // The surface it is about, 0 if none
+    int a, b, c, d;     // Type-dependent payload
+    uint time;          // Milliseconds since boot
     uint reserved;
 }
 

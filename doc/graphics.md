@@ -1,59 +1,14 @@
-# The Graphics Stack
+# The Graphics Protocol
 
-The DIOS kernel does not draw windows by itself. Instead, it provides a protocol that connects a userspace graphics server (the program that draws windows) with graphics clients (applications that need a window) using shared memory. This allows to implement any type of graphical interface entirely in the userspace. DIOS has a built-in graphics server, GFXD, that implements classic windowed interface.
+The DIOS kernel does not draw windows by itself. Instead, it provides a protocol that connects a userspace graphics server (the program that draws windows) with graphics clients (applications that need a window). This allows to implement any type of graphical interface entirely in the userspace. DIOS has a built-in graphics server, GFXD, that implements classic windowed interface.
 
 The screen belongs either to the console (the kernel shell) or to the graphics server. `Ctrl+F1` shows the shell, `Ctrl+F2` shows the server, `Ctrl+F3` stops it. If the server crashes, the console comes back. While the server is on screen the console keeps drawing into its scene buffer, so the shell is exactly as it was when you return to it.
 
-A client asks for a drawable BGRA pixel buffer of WxH (4 bytes per pixel, 0xAARRGGBB in little-endian). The kernel allocates the pages and maps them into the client, and into the server when it asks. The client draws, then "commits" (damage rectangle); the server sees that and composes. Pages are freed only when nobody can touch them any more: a surface whose owner is gone stays alive until the server has unmapped it.
-
-The server draws into its own back buffer and asks the kernel to copy it (or a rectangle of it) to video memory. The kernel only does that while the server is on screen, so a server that does not know it was switched away can do no harm.
+The server draws into its own back buffer and asks the kernel to copy it (or a rectangular region of it) to video memory. The kernel only does that while the server is on screen, so a server that does not know it was switched away can do no harm.
 
 ## Graphics Protocol API
 
-### Constants
-
-Events:
-
-- `GFX_EV_NONE` (0)
-
-From the kernel to the server:
-
-- `GFX_EV_SURFACE_NEW (1) - surface created; a = width, b = height, c = owner task id, d = id of the surface it replaces (0: none)
-- `GFX_EV_SURFACE_DAMAGE` (2) - surface damaged; a, b, c, d = x, y, w, h that changed (merged)
-- `GFX_EV_SURFACE_GONE (3) - surface owner is gone. Drop it, then `ugfxServerUnmap` it
-- `GFX_EV_VISIBLE (4) - a = 1: you own the screen now (repaint ALL), 0: you lost it
-- `GFX_EV_KEY` (16) - a = set-1 scancode, b = ASCII (0: none), c = `GFX_MOD_*`. Presses only
-- `GFX_EV_MOUSE` (17) - a = x, b = y, c = buttons (1 left, 2 right, 4 middle), d = wheel delta
-
-From the kernel to the client:
-
-- `GFX_EV_SERVER` (32) - a = 1: a server is running now, 0: it stopped
-
-From the server to the client:
-
-- `GFX_EV_FOCUS` (33) - a = 1 gained, 0 lost keyboard focus
-- `GFX_EV_CLOSE` (34) - the user asked to close the window
-- `GFX_EV_RESIZE` (35) - a, b = width, height the window manager wants for the drawable area
-- `GFX_EV_MOUSE_LEAVE` (36) - the pointer left the window's drawable area
-- `GFX_EV_WM_TASK_STATE` - a = stable window id, b = owner task id, c = `GFX_TASK_*`, d = 1 present / 0 removed
-- `GFX_EV_WM_TASK_RESET` - clear the task list before a task-state snapshot
-- `GFX_EV_WM_TASK_TITLE` - a = stable window id, b, c, d, reserved = NUL-terminated title (max 15 bytes)
-
-Multi-directional:
-
-- `GFX_EV_USER` (0x1000) - from here: custom events
-
-From the client to the server (requests to the window manager, 0x1000..0x10FF range is reserved for these):
-
-- `GFX_EV_WM_HINTS` = `GFX_EV_USER + 0` - surface; a = `GFX_WIN_*` flags, b, c = x, y (only with `GFX_WIN_POSITION`)
-- `GFX_EV_WM_LIMITS` = `GFX_EV_USER + 1` - surface; a, b = smallest width, height the user may resize it to, c, d = largest (0: no limit)
-- `GFX_EV_WM_RESIZE_REFUSED` = `GFX_EV_USER + 2` - surface; a, b = the size from a `GFX_EV_RESIZE` that the client did not take.
-- `GFX_EV_WM_TASK_ACTION` = `GFX_EV_USER + 3` - desktop taskbar request; a = stable window id to activate or minimize
-- `GFX_EV_WM_TITLE` = `GFX_EV_USER + 6` - client window title, packed into a, b, c, d (max 15 bytes)
-
-`GFX_TASK_MINIMIZED` and `GFX_TASK_FOCUSED` are the state bits in `GFX_EV_WM_TASK_STATE.c`.
-
-### Types
+### Graphics Information
 
 ```d
 struct GfxInfo
@@ -65,34 +20,144 @@ struct GfxInfo
 }
 ```
 
-```d
-struct GfxRect
-{
-    int x, y, w, h;
-}
-```
+### Surfaces
+
+A surface is a drawable area simultaneously owned by the server and the client using shared memory. A client asks for a BGRX pixel buffer (4 bytes per pixel, 0xXXRRGGBB in little-endian). The kernel allocates the memory pages and maps them into the client, and into the server when it asks. The client draws to the surface, then "commits" (damages a rectangle). The server sees that and composes the surface. Memory pages are freed only when nobody can use them any more; a surface whose owner client is gone stays alive until the server unmaps it.
+
+On the client side, surfaces are created using `ugfxSurfaceCreate` function that accepts the following descriptor structure:
 
 ```d
 struct GfxSurfaceDesc
 {
-    uint id;           // surface ID
-    uint width;        // surface width in pixels
-    uint height;       // surface height in pixels
-    uint stride;       // bytes per row
-    uint* pixels;      // pointer to the first (upper-left) pixel
-    uint owner;        // task ID of the owner
-    uint replaces;     // on create: ID of a surface that this one takes over from (0: none). 0 on output
+    uint id;           // surface ID (output)
+    uint width;        // surface width in pixels (input)
+    uint height;       // surface height in pixels (input)
+    uint stride;       // bytes per row (output)
+    uint* pixels;      // pointer to the first (upper-left) pixel (output)
+    uint owner;        // task ID of the owner (output)
+    uint replaces;     // ID of a surface that this one should replace; 0: none (input)
 }
 ```
+
+A surface has a fixed size, so a window is resized by replacing its surface:
+
+1. The client creates a new surface of the new size and says which one it replaces (`GfxSurfaceDesc.replaces`). The server gets `GFX_EV_SURFACE_NEW` event with `d` = the old surface ID.
+2. The client puts its picture into the new surface, commits it and destroys the old one.
+3. The server keeps showing the old surface until the new one is committed for the first time, then swaps them. The old surface is unmapped.
+
+### Events
+
+Inter-process communication in the graphics stack works via kernel-based event passing. All events are described using `GfxEvent` structure:
 
 ```d
 struct GfxEvent
 {
-    uint type;          // GFX_EV_*
-    uint surface;       // the surface it is about, 0 if none
-    int a, b, c, d;     // Type-dependent payload
-    uint time;          // milliseconds since boot
+    uint type;       // GFX_EV_*, see below
+    uint surface;    // The surface it is about, 0 if none
+    int a, b, c, d;  // Type-dependent payload
+    uint time;       // Milliseconds since boot
     uint reserved;
+}
+```
+
+Fields a, b, c, d are used to pass event parameters. Their meaning depends on the even type.
+
+Event type constants:
+
+- `GFX_EV_NONE` (0)
+
+From the kernel to the server:
+
+- `GFX_EV_SURFACE_NEW (1) - surface created; a = width; b = height; c = owner process ID; d = id of the surface it replaces (0: none)
+- `GFX_EV_SURFACE_DAMAGE` (2) - surface damaged; a, b, c, d = x, y, w, h that changed (merged)
+- `GFX_EV_SURFACE_GONE (3) - surface owner is gone. Drop it, then `ugfxServerUnmap` it
+- `GFX_EV_VISIBLE (4) - a = 1: you own the screen now (repaint all), a = 0: you lost it
+- `GFX_EV_KEY` (16) - a = set-1 scancode; b = ASCII (0: none); c = `GFX_MOD_*`. Presses only
+- `GFX_EV_MOUSE` (17) - a = x; b = y; c = mouse buttons (1 = left, 2 = right, 4 = middle); d = mouse wheel delta
+
+From the kernel to the client:
+
+- `GFX_EV_SERVER` (32) - a = 1: a server is running now, 0: it stopped
+
+From the server to the client:
+
+- `GFX_EV_FOCUS` (33) - a = 1 gained, 0 lost keyboard focus
+- `GFX_EV_CLOSE` (34) - the user asked to close the window
+- `GFX_EV_RESIZE` (35) - a, b = width, height the window manager wants for the drawable area
+- `GFX_EV_MOUSE_LEAVE` (36) - the pointer left the window's drawable area
+
+Multi-directional:
+
+- `GFX_EV_USER` (0x1000) - from here: custom events
+
+Window manager events, 0x1000..0x10FF range is reserved for these:
+
+- `GFX_EV_WM_HINTS` = `GFX_EV_USER + 0` - [client -> server] surface; a = `GFX_WIN_*` flags; b, c = x, y (required when `GFX_WIN_POSITION` is set)
+- `GFX_EV_WM_LIMITS` = `GFX_EV_USER + 1` - [client -> server] surface; a, b = smallest width, height the user may resize it to; c, d = largest (0: no limit)
+- `GFX_EV_WM_RESIZE_REFUSED` = `GFX_EV_USER + 2` - [client -> server] surface; a, b = the size from a `GFX_EV_RESIZE` that the client did not take.
+- `GFX_EV_WM_TASK_ACTION` = `GFX_EV_USER + 3` - [desktop manager -> server] taskbar task activated/minimized; a = window ID
+- `GFX_EV_WM_TASK_STATE` = `GFX_EV_USER + 4` - [server -> desktop] task state changed; a = window ID; b = owner task id; c = `GFX_TASK_*` state flags; d = present (1)/removed (0)
+- `GFX_EV_WM_TASK_RESET` = `GFX_EV_USER + 5` - [server -> desktop] clear taskbar windows before a state snapshot
+- `GFX_EV_WM_TITLE` = `GFX_EV_USER + 6` - [client -> server] window title: a-d = 16 bytes of it, reserved = `GFX_TITLE_*`
+- `GFX_EV_WM_TASK_TITLE` = `GFX_EV_USER + 7` - [server -> desktop] send one chunk of the window title: a = window ID; b-d = 12 bytes of the title; reserved = `GFX_TITLE_*`
+
+### Window Hints
+
+Hint is a bit flag that indicates a boolean property of the window. It is passed to the server as `GfxEvent.a` of `GFX_EV_WM_HINTS` event.
+
+- `GFX_WIN_BORDERLESS` (1) - no window decoration, the window is just its drawable area
+- `GFX_WIN_FIXED` (2) - the user cannot move the window (it is still can be given a fixed position by setting `GFX_WIN_POSITION`)
+- `GFX_WIN_BOTTOM` (4) - always below all other windows; clicking it does not raise it above them
+- `GFX_WIN_POSITION` (8) - `GfxEvent.b`, `GfxEvent.c` are the screen position of the top left corner of the drawable area
+- `GFX_WIN_TOP` (16) - always above all other windows (popup menus, tooltips). Wins over `GFX_WIN_BOTTOM`
+- `GFX_WIN_RESIZABLE` (32) - the user can drag window's edges and corners; the client receives `GFX_EV_RESIZE` events (ignored when `GFX_WIN_BORDERLESS` is set)
+- `GFX_WIN_NOFOCUS` (64) - clicking the window does not give it keyboard focus
+- `GFX_WIN_ALL` (127) - all flags are set.
+
+For convenience, two special window types are pre-defined:
+
+- `GFX_WIN_DESKTOP` = `GFX_WIN_BORDERLESS | GFX_WIN_FIXED | GFX_WIN_BOTTOM | GFX_WIN_POSITION` - desktop backgrounds and bottom-layer widgets
+- `GFX_WIN_POPUP` = `GFX_WIN_BORDERLESS | GFX_WIN_FIXED | GFX_WIN_TOP | GFX_WIN_POSITION` - a popup menu or a tooltip
+
+### Window Title
+
+Window title is up to `GFX_WM_TITLE_MAX` bytes (without the terminating `null`), longer than what one event can hold, so it is sent in chunks, in order, one event each, the first with index 0:
+
+```d
+GfxEvent.reserved = index;
+```
+
+The last chunk should set `GFX_TITLE_LAST` flag:
+
+```d
+GfxEvent.reserved = index | GFX_TITLE_LAST;
+```
+
+Bytes of the chunk: little endian in [a, b, c, d] (`GFX_EV_WM_TITLE`: `GFX_WM_TITLE_CHUNK` bytes per event), or in [b, c, d] (`GFX_EV_WM_TASK_TITLE`, where a-field is the window ID: `GFX_WM_TASK_TITLE_CHUNK` bytes).
+
+Bytes after the end of the title are 0. A title of n bytes needs max(1, ceil(n / chunk size)) chunks; the empty title is one chunk. The receiver puts the chunks together and takes the new title when the one with `GFX_TITLE_LAST` arrives. A chunk that does not follow the previous one (index 0 always starts a new title) throws away what was collected.
+
+```
+- GFX_WM_TITLE_MAX = 63;
+- GFX_WM_TITLE_CHUNK = 16;              // bytes of title per GFX_EV_WM_TITLE
+- GFX_WM_TASK_TITLE_CHUNK = 12;         // bytes of title per GFX_EV_WM_TASK_TITLE
+- GFX_TITLE_LAST = 0x100;               // GfxEvent.reserved: this is the last chunk
+- GFX_TITLE_INDEX_MASK = 0xFF;          // GfxEvent.reserved: the chunk number
+```
+
+### Task State Flags
+
+`GfxEvent.c` field of `GFX_EV_WM_TASK_STATE` event holds the following flags:
+
+- `GFX_TASK_MINIMIZED` (1) - window is minimized
+- `GFX_TASK_FOCUSED` (2) - window is focused
+
+### Other Types
+
+```d
+struct GfxRect
+{
+    int x, y, w, h;
 }
 ```
 
