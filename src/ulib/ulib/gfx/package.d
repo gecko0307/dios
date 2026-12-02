@@ -32,5 +32,6 @@ public
     import ulib.gfx.image;
     import ulib.gfx.proto;
     import ulib.gfx.tga;
+    import ulib.gfx.truetype;
     import ulib.gfx.window;
 }
