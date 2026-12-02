@@ -28,7 +28,29 @@ module demos.truetype_window.src.main;
 import ulib.dios;
 import ulib.gfx;
 
-private uint blendCoverage(uint foreground, uint background, uint alpha)
+int floorPixel(float position) @nogc nothrow
+{
+    int result = cast(int)position;
+    if (cast(float)result > position)
+        --result;
+    return result;
+}
+
+int floorDiv3(int value) @nogc nothrow
+{
+    int result = value / 3;
+    if (value % 3 < 0)
+        --result;
+    return result;
+}
+
+int mod3(int value) @nogc nothrow
+{
+    int result = value % 3;
+    return result < 0 ? result + 3 : result;
+}
+
+uint blendCoverage(uint foreground, uint background, uint alpha)
 {
     uint inverse = 255 - alpha;
     uint red = (((foreground >> 16) & 0xFF) * alpha +
@@ -40,7 +62,18 @@ private uint blendCoverage(uint foreground, uint background, uint alpha)
     return rgb(red, green, blue);
 }
 
-private bool drawText(stbtt_fontinfo* font, Canvas* canvas,
+uint blendSubpixel(uint foreground, uint background,
+                   uint coverage, int channelShift) @nogc nothrow
+{
+    uint mask = 0xFF << channelShift;
+    uint source = (foreground >> channelShift) & 0xFF;
+    uint destination = (background >> channelShift) & 0xFF;
+    uint inverse = 255 - coverage;
+    uint channel = (source * coverage + destination * inverse + 127) / 255;
+    return (background & ~mask) | (channel << channelShift);
+}
+
+bool drawText(stbtt_fontinfo* font, Canvas* canvas,
                       const(char)[] text, int x, int baseline,
                       int pixelHeight, uint color)
 {
@@ -99,6 +132,87 @@ private bool drawText(stbtt_fontinfo* font, Canvas* canvas,
         int advanceWidth;
         stbtt_GetCodepointHMetrics(font, codepoint, &advanceWidth, null);
         penX += cast(int)(advanceWidth * scale);
+        previousCodepoint = codepoint;
+    }
+
+    return true;
+}
+
+bool drawTextSubpixel(stbtt_fontinfo* font, Canvas* canvas,
+                      const(char)[] text, int x, int baseline,
+                      int pixelHeight, uint color)
+{
+    float scale = stbtt_ScaleForPixelHeight(font, pixelHeight);
+    float penX = cast(float)x;
+    int previousCodepoint = 0;
+    immutable int[5] filter = [0x08, 0x4D, 0x56, 0x4D, 0x08]; // FreeType LCD filter
+
+    foreach (char character; text)
+    {
+        int codepoint = character;
+        if (previousCodepoint != 0)
+            penX += stbtt_GetCodepointKernAdvance(
+                font, previousCodepoint, codepoint) * scale;
+
+        int penPixelX = floorPixel(penX);
+        float shiftX = (penX - penPixelX) * 3.0f;
+        int x0, y0, x1, y1;
+        stbtt_GetCodepointBitmapBoxSubpixel(
+            font, codepoint, scale * 3.0f, scale, shiftX, 0.0f,
+            &x0, &y0, &x1, &y1);
+
+        int glyphWidth = x1 - x0;
+        int glyphHeight = y1 - y0;
+        if (glyphWidth > 0 && glyphHeight > 0)
+        {
+            auto glyphBitmap = cast(ubyte*)ucalloc(
+                cast(size_t)glyphWidth, cast(size_t)glyphHeight);
+            if (glyphBitmap is null)
+                return false;
+
+            stbtt_MakeCodepointBitmapSubpixel(
+                font, glyphBitmap, glyphWidth, glyphHeight, glyphWidth,
+                scale * 3.0f, scale, shiftX, 0.0f, codepoint);
+
+            for (int gy = 0; gy < glyphHeight; ++gy)
+            {
+                int targetY = baseline + y0 + gy;
+                if (targetY < 0 || targetY >= canvas.height)
+                    continue;
+
+                for (int sample = 0; sample < glyphWidth + 6; ++sample)
+                {
+                    uint filtered = 0;
+                    int source = sample - 3;
+                    for (int tap = 0; tap < 5; ++tap)
+                    {
+                        int sourceX = source + tap - 2;
+                        if (sourceX >= 0 && sourceX < glyphWidth)
+                            filtered += glyphBitmap[gy * glyphWidth + sourceX] *
+                                filter[tap];
+                    }
+                    uint coverage = (filtered + 128) / 256;
+                    if (coverage == 0)
+                        continue;
+
+                    int subpixelX = penPixelX * 3 + x0 - 3 + sample;
+                    int targetX = floorDiv3(subpixelX);
+                    if (targetX < 0 || targetX >= canvas.width)
+                        continue;
+
+                    int channelShift = 16 - mod3(subpixelX) * 8;
+                    uint background = canvas.getPixel(targetX, targetY);
+                    canvas.setPixel(targetX, targetY,
+                        blendSubpixel(color, background, coverage, channelShift));
+                }
+            }
+
+            ufree(glyphBitmap);
+        }
+
+        int advanceWidth;
+        stbtt_GetCodepointHMetrics(font, codepoint, &advanceWidth, null);
+        penX += advanceWidth * scale;
         previousCodepoint = codepoint;
     }
 
@@ -172,13 +286,15 @@ int main(string[] args)
             cast(int)gfxInfo.height / 2 - window.canvas.height / 2);
     }
 
-    window.canvas.clear(rgb(20, 28, 44));
+    //window.canvas.clear(rgb(20, 28, 44));
+    window.canvas.clear(rgb(230, 230, 230));
     window.canvas.fillRect(0, 0, window.canvas.width, 5, rgb(70, 180, 230));
 
-    if (!drawText(&font, &window.canvas, "Hello, TrueType!",
-                  28, 84, 48, rgb(240, 245, 255)) ||
-        !drawText(&font, &window.canvas, "Font rasterized with stb_truetype",
-                  30, 137, 22, rgb(150, 195, 220)))
+    auto text1Color = rgb(0, 0, 0); //rgb(240, 245, 255);
+    auto text2Color = rgb(0, 0, 0); //rgb(150, 195, 220);
+
+    if (!drawTextSubpixel(&font, &window.canvas, "Hello, TrueType!", 28, 84, 48, text1Color) ||
+        !drawTextSubpixel(&font, &window.canvas, "Font rasterized with stb_truetype and subpixel rendering", 30, 137, 16, text2Color))
     {
         uputs("Error: not enough memory to rasterize a glyph\n");
         return 1;
