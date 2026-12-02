@@ -55,6 +55,7 @@ import ulib.gfx;
 import wm;
 import cursor;
 import tgafile;
+import text;
 
 enum uint COLOR_DESKTOP      = 0x00203A5A;
 enum uint COLOR_FRAME        = 0x00E4E4E4;
@@ -62,7 +63,10 @@ enum uint COLOR_FRAME_FOCUS  = 0x00EBEBEB;
 enum uint COLOR_OUTLINE      = 0x00707070;
 enum uint COLOR_CLOSE        = 0x00DC5050;
 enum uint COLOR_CLOSE_X      = 0x00FFFFFF;
-enum uint COLOR_BUTTON       = 0x00C4C4C4;      // minimize and maximize buttons, when there is no picture for them
+enum uint COLOR_TITLE        = 0x00707070; // title text of the window that has the keyboard, and of the others
+enum uint COLOR_TITLE_INACTIVE = 0x00808080;
+enum int  TITLE_PAD          = 4;          // between the left edge of the drawable area and the title text
+enum uint COLOR_BUTTON       = 0x00C4C4C4; // minimize and maximize buttons, when there is no picture for them
 enum uint COLOR_BUTTON_GLYPH = 0x00202020;
 
 __gshared Canvas renderScene;       // desktop and windows, no cursor
@@ -142,6 +146,35 @@ private void deleteButtons()
     }
 }
 
+// The title font: /etc/gfxd/font.tga, a 16 x 8 atlas of 8 x 14 glyphs with alpha (see text.d). Optional: without it
+// (haveFont is false) title bars have no text. The atlas is the image itself, so the image stays until renderRelease().
+__gshared ImageBGRA fontImage;
+__gshared TextFont titleFont;
+__gshared bool haveFont;
+
+private void loadFont()
+{
+    haveFont = false;
+    if (!loadTGAFile("/etc/gfxd/font.tga".ptr, &fontImage, false))
+        return;
+    haveFont = textFontInit(&titleFont, &fontImage);
+    if (!haveFont)
+    {
+        uprintf("Error: \"/etc/gfxd/font.tga\" is not a font atlas (16 x 8 glyphs of 8 x 14 pixels)\n");
+        ufree(fontImage.data.ptr);
+        fontImage = ImageBGRA.init;
+    }
+}
+
+private void deleteFont()
+{
+    if (fontImage.data.ptr !is null)
+        ufree(fontImage.data.ptr);
+    fontImage = ImageBGRA.init;
+    titleFont = TextFont.init;
+    haveFont = false;
+}
+
 private bool renderAlloc(Canvas* c, uint width, uint height)
 {
     void* mem = umalloc(cast(size_t)width * cast(size_t)height * 4);
@@ -161,6 +194,7 @@ bool renderInit(uint width, uint height)
     renderCursorDrawn = false;
     haveCursor = loadCursor();
     loadButtons();
+    loadFont();
     return renderAlloc(&renderScene, width, height) && renderAlloc(&renderScreen, width, height);
 }
 
@@ -169,6 +203,7 @@ void renderRelease()
 {
     deleteCursor();
     deleteButtons();
+    deleteFont();
 }
 
 // Alpha blending of a cursor pixel (0xAARRGGBB, straight alpha) over a screen pixel.
@@ -341,10 +376,45 @@ private void renderButton(Canvas* c, int kind, int bx, int by)
     }
 }
 
+// Writes the title of a window on its title bar, vertically centered with the buttons. A title that does not fit before
+// the buttons is cut off and ends with "...".
+private void renderTitle(Canvas* c, const(WmWindow)* w, bool focused, int rx, int ry)
+{
+    if (!haveFont)
+        return;
+    uint length = 0;
+    while (length < w.title.length && w.title[length] != 0)
+        length++;
+    if (length == 0)
+        return;
+
+    int x = w.x + TITLE_PAD;
+    int maxChars = (wmButtonsLeft(w) - TITLE_PAD - x) / textCellWidth;
+    if (maxChars <= 0)
+        return;
+
+    char[GFX_WM_TITLE_MAX + 1] shown;
+    uint n = 0;
+    if (length <= cast(uint)maxChars)
+    {
+        for (; n < length; n++)
+            shown[n] = w.title[n];
+    }
+    else
+    {
+        uint keep = maxChars > 3 ? cast(uint)maxChars - 3 : 0;
+        for (; n < keep; n++)
+            shown[n] = w.title[n];
+        for (uint i = 0; i < 3 && n < cast(uint)maxChars; i++)
+            shown[n++] = '.';
+    }
+    int y = wmCloseY(w) + (WM_BUTTON_SIZE - textLineHeight) / 2;
+    textDraw(&titleFont, c, shown[0..n], x - rx, y - ry, focused ? COLOR_TITLE : COLOR_TITLE_INACTIVE);
+}
+
 // The frame of a window: a black outline, then border and title bar in one colour, and the buttons on the title bar:
-// close, maximize or restore, minimize (see renderButton; which of them the window has is up to wm.d).
+// the title, close, maximize or restore, minimize (see renderButton; which of them the window has is up to wm.d).
 // `c` is a view of the scene that starts at rx, ry: coordinates are shifted by that.
-// A title (text) would go here, as soon as there is a font.
 private void renderDecoration(Canvas* c, const(WmWindow)* w, bool focused, int rx, int ry)
 {
     // The outline is the outermost WM_OUTLINE pixels of the frame: the whole frame in its colour,
@@ -356,6 +426,7 @@ private void renderDecoration(Canvas* c, const(WmWindow)* w, bool focused, int r
                focused ? COLOR_FRAME_FOCUS : COLOR_FRAME);
 
     // The buttons are the WM_BUTTON_SIZE squares that wmHitPart() reacts to
+    renderTitle(c, w, focused, rx, ry);
     int by = wmCloseY(w) - ry;
     renderButton(c, BTN_CLOSE, wmCloseX(w) - rx, by);
     if (wmHasMaximizeButton(w))

@@ -115,7 +115,7 @@ int main(string[] args)
         uprintf("Error: could not create a window\n");
         return 1;
     }
-    windowSetTitle(&window, "Image Viewer");
+    windowSetTitle(&window, path);
     
     if (!window.serverRunning)
         uprintf("Warning: no graphics server running\n");

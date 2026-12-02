@@ -51,6 +51,8 @@ module wm;
  *   POSITION    place the window at a given screen position
  * Together (GFX_WIN_DESKTOP) that is what a desktop background, a taskbar or a widget needs.
  *
+ * The title bar shows the window's title (render.d), as much of it as fits before the buttons.
+ *
  * Title bar buttons, each a WM_BUTTON_SIZE square, right to left: close, maximize / restore, minimize. A button
  * fires when the mouse is released on the button it was pressed on.
  *   close      sends the client GFX_EV_CLOSE (it decides what to do)
@@ -287,6 +289,16 @@ bool wmHasMinimizeButton(const(WmWindow)* w)
 
 /// Left edge of the maximize button: left of the close button. Same top edge as the close button.
 int wmMaximizeX(const(WmWindow)* w) { return wmCloseX(w) - WM_BUTTON_GAP - WM_BUTTON_SIZE; }
+
+/// Left edge of the leftmost title bar button: the title text has to end before it.
+int wmButtonsLeft(const(WmWindow)* w)
+{
+    if (wmHasMinimizeButton(w))
+        return wmMinimizeX(w);
+    if (wmHasMaximizeButton(w))
+        return wmMaximizeX(w);
+    return wmCloseX(w);
+}
 
 /// Left edge of the minimize button: left of the maximize button, or of the close button if there is no such button.
 int wmMinimizeX(const(WmWindow)* w)
@@ -690,7 +702,11 @@ void wmSetTitle(uint surface, const(GfxEvent)* ev)
         w.title[i] = title[i];
     }
     if (changed)
+    {
         wmNotifyTaskbarTitle(idx);
+        if (wmDecorated(w) && !w.minimized)
+            wmDamageFrame(idx);             // the title bar shows it
+    }
 }
 
 private int wmNextFocusable(int exclude)
