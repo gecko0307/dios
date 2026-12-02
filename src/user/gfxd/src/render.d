@@ -162,31 +162,24 @@ private void deleteButtons()
     }
 }
 
-// The title font: /etc/gfxd/font.tga, a 16 x 8 atlas of 8 x 14 glyphs with alpha (see text.d). Optional: without it
-// (haveFont is false) title bars have no text. The atlas is the image itself, so the image stays until renderRelease().
-__gshared ImageBGRA fontImage;
+// Title bars are text-rendered from the system TrueType font when it is available.
 __gshared TextFont titleFont;
 __gshared bool haveFont;
 
 private void loadFont()
 {
     haveFont = false;
-    if (!loadTGAFile("/etc/gfxd/font.tga".ptr, &fontImage, false))
-        return;
-    haveFont = textFontInit(&titleFont, &fontImage);
-    if (!haveFont)
+    if (!textFontLoad(&titleFont, "/etc/fonts/Inter/Inter-18pt-Medium.ttf".ptr))
     {
-        uprintf("Error: \"/etc/gfxd/font.tga\" is not a font atlas (16 x 8 glyphs of 8 x 14 pixels)\n");
-        ufree(fontImage.data.ptr);
-        fontImage = ImageBGRA.init;
+        uprintf("Warning: could not load /etc/fonts/Inter/Inter-18pt-Medium.ttf; window titles hidden\n");
+        return;
     }
+    haveFont = true;
 }
 
 private void deleteFont()
 {
-    if (fontImage.data.ptr !is null)
-        ufree(fontImage.data.ptr);
-    fontImage = ImageBGRA.init;
+    textFontDispose(&titleFont);
     titleFont = TextFont.init;
     haveFont = false;
 }
@@ -405,27 +398,58 @@ private void renderTitle(Canvas* c, const(WmWindow)* w, bool focused, int rx, in
         return;
 
     int x = w.x + TITLE_PAD;
-    int maxChars = (wmButtonsLeft(w) - TITLE_PAD - x) / textCellWidth;
-    if (maxChars <= 0)
+    int availableWidth = wmButtonsLeft(w) - TITLE_PAD - x;
+    if (availableWidth <= 0)
         return;
 
     char[GFX_WM_TITLE_MAX + 1] shown;
-    uint n = 0;
-    if (length <= cast(uint)maxChars)
+    if (textMeasure(&titleFont, w.title[0..length]) <= availableWidth)
     {
-        for (; n < length; n++)
-            shown[n] = w.title[n];
+        if (!textDraw(&titleFont, c, w.title[0..length], x - rx,
+                      wmCloseY(w) + (WM_BUTTON_SIZE - textLineHeight) / 2 - ry,
+                      focused ? COLOR_TITLE : COLOR_TITLE_INACTIVE))
+            uprintf("gfxd: could not rasterize a window title\n");
+        return;
+    }
+
+    uint maxKeep = length > 3 ? length - 3 : 0;
+    uint bestKeep = 0;
+    for (uint keep = 0; keep <= maxKeep; keep++)
+    {
+        for (uint i = 0; i < keep; i++)
+            shown[i] = w.title[i];
+        uint n = keep;
+        shown[n++] = '.';
+        shown[n++] = '.';
+        shown[n++] = '.';
+        if (textMeasure(&titleFont, shown[0..n]) <= availableWidth)
+            bestKeep = keep;
+    }
+    uint n = 0;
+    if (bestKeep != 0 || textMeasure(&titleFont, "...") <= availableWidth)
+    {
+        for (uint i = 0; i < bestKeep; i++)
+            shown[i] = w.title[i];
+        n = bestKeep;
+        shown[n++] = '.';
+        shown[n++] = '.';
+        shown[n++] = '.';
     }
     else
     {
-        uint keep = maxChars > 3 ? cast(uint)maxChars - 3 : 0;
-        for (; n < keep; n++)
-            shown[n] = w.title[n];
-        for (uint i = 0; i < 3 && n < cast(uint)maxChars; i++)
-            shown[n++] = '.';
+        for (uint i = 1; i <= length; i++)
+            if (textMeasure(&titleFont, w.title[0..i]) <= availableWidth)
+                n = i;
+        if (n == 0)
+            return;
+        for (uint i = 0; i < n; i++)
+            shown[i] = w.title[i];
     }
+
     int y = wmCloseY(w) + (WM_BUTTON_SIZE - textLineHeight) / 2;
-    textDraw(&titleFont, c, shown[0..n], x - rx, y - ry, focused ? COLOR_TITLE : COLOR_TITLE_INACTIVE);
+    if (!textDraw(&titleFont, c, shown[0..n], x - rx, y - ry,
+                  focused ? COLOR_TITLE : COLOR_TITLE_INACTIVE))
+        uprintf("gfxd: could not rasterize a window title\n");
 }
 
 // The frame of a window: a black outline, then border and title bar in one colour, and the buttons on the title bar:
