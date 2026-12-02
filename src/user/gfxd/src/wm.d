@@ -132,6 +132,8 @@ struct WmWindow
     int x, y;           // screen position of the top left corner of the drawable area
     uint flags;         // GFX_WIN_* (BORDERLESS, FIXED, BOTTOM, TOP, RESIZABLE), set by the client with GFX_EV_WM_HINTS
     char[GFX_WM_TITLE_MAX + 1] title;
+    char[GFX_WM_TITLE_BUF] titleNew;    // a title that is arriving in chunks (GFX_EV_WM_TITLE), not complete yet
+    uint titleNext;                     // the number of the chunk that is expected next (0: a new title starts)
     Canvas canvas;      // the client's pixels, mapped into this program. Read only for us, by convention
 
     // Limits for the user resizing it (GFX_EV_WM_LIMITS), 0: none
@@ -572,26 +574,47 @@ private void wmNotifyTaskbar(int idx)
     }
 }
 
+/// Tells the taskbar the title of window `idx`: in chunks of GFX_WM_TASK_TITLE_CHUNK bytes (see "Window titles" in
+/// ulib.gfx.proto). The desktop takes it when the last one has arrived.
 private void wmNotifyTaskbarTitle(int idx)
 {
     WmWindow* w = &wmWindows[idx];
     if (!wmHasTaskButton(w))
         return;
-
-    uint[4] words;
-    for (uint i = 0; i < w.title.length; i++)
-        words[i / 4] |= cast(uint)(cast(ubyte)w.title[i]) << ((i % 4) * 8);
-
-    GfxEvent e;
-    e.type = GFX_EV_WM_TASK_TITLE;
-    e.a = cast(int)w.taskId;
-    e.b = cast(int)words[0];
-    e.c = cast(int)words[1];
-    e.d = cast(int)words[2];
-    e.reserved = words[3];
     int desktop = wmDesktopWindow();
-    if (desktop >= 0 && ugfxSend(wmTarget(&wmWindows[desktop]), &e) != 0)
-        uprintf("gfxd: could not send a window title to the desktop taskbar\n");
+    if (desktop < 0)
+        return;
+
+    uint length = 0;
+    while (length < GFX_WM_TITLE_MAX && w.title[length] != 0)
+        length++;
+    uint chunks = (length + GFX_WM_TASK_TITLE_CHUNK - 1) / GFX_WM_TASK_TITLE_CHUNK;
+    if (chunks == 0)
+        chunks = 1;
+
+    for (uint k = 0; k < chunks; k++)
+    {
+        uint[3] words;
+        for (uint i = 0; i < GFX_WM_TASK_TITLE_CHUNK; i++)
+        {
+            uint pos = k * GFX_WM_TASK_TITLE_CHUNK + i;
+            if (pos < length)
+                words[i / 4] |= cast(uint)(cast(ubyte)w.title[pos]) << ((i % 4) * 8);
+        }
+
+        GfxEvent e;
+        e.type = GFX_EV_WM_TASK_TITLE;
+        e.a = cast(int)w.taskId;
+        e.b = cast(int)words[0];
+        e.c = cast(int)words[1];
+        e.d = cast(int)words[2];
+        e.reserved = k | (k + 1 == chunks ? GFX_TITLE_LAST : 0);
+        if (ugfxSend(wmTarget(&wmWindows[desktop]), &e) != 0)
+        {
+            uprintf("gfxd: could not send a window title to the desktop taskbar\n");
+            return;                         // the rest would not make a title
+        }
+    }
 }
 
 private void wmNotifyTaskbarSnapshot()
@@ -614,32 +637,57 @@ private void wmNotifyTaskbarSnapshot()
     }
 }
 
-/// Stores a client-provided title and updates the taskbar entry, if the window has one.
+/// A chunk of a client's title (GFX_EV_WM_TITLE, see "Window titles" in ulib.gfx.proto). The chunks are put together;
+/// with the last one the window has the new title, and the taskbar is told if it is not the one it had.
 void wmSetTitle(uint surface, const(GfxEvent)* ev)
 {
     int idx = wmFindAny(surface);
     if (idx < 0)
         return;
+    WmWindow* w = &wmWindows[idx];
+
+    uint chunk = ev.reserved & GFX_TITLE_INDEX_MASK;
+    bool last = (ev.reserved & GFX_TITLE_LAST) != 0;
+    if (chunk == 0)
+    {
+        w.titleNew[] = 0;                   // a new title starts
+        w.titleNext = 0;
+    }
+    if (chunk != w.titleNext || (chunk + 1) * GFX_WM_TITLE_CHUNK > w.titleNew.length)
+    {
+        w.titleNext = 0;                    // a chunk got lost or the title is too long: what we have is useless
+        return;
+    }
 
     uint[4] words;
     words[0] = cast(uint)ev.a;
     words[1] = cast(uint)ev.b;
     words[2] = cast(uint)ev.c;
     words[3] = cast(uint)ev.d;
+    for (uint i = 0; i < GFX_WM_TITLE_CHUNK; i++)
+        w.titleNew[chunk * GFX_WM_TITLE_CHUNK + i] = cast(char)((words[i / 4] >> ((i % 4) * 8)) & 0xFF);
+    w.titleNext = chunk + 1;
+    if (!last)
+        return;
+    w.titleNext = 0;
+
+    // Complete: it ends at the first NUL, or at the longest title there can be
     char[GFX_WM_TITLE_MAX + 1] title;
-    for (uint i = 0; i < GFX_WM_TITLE_MAX; i++)
+    uint n = 0;
+    while (n < GFX_WM_TITLE_MAX && w.titleNew[n] != 0)
     {
-        title[i] = cast(char)((words[i / 4] >> ((i % 4) * 8)) & 0xFF);
-        if (title[i] == 0)
-            break;
+        title[n] = w.titleNew[n];
+        n++;
     }
+    while (n < title.length)
+        title[n++] = 0;
 
     bool changed = false;
     for (uint i = 0; i < title.length; i++)
     {
-        if (wmWindows[idx].title[i] != title[i])
+        if (w.title[i] != title[i])
             changed = true;
-        wmWindows[idx].title[i] = title[i];
+        w.title[i] = title[i];
     }
     if (changed)
         wmNotifyTaskbarTitle(idx);

@@ -94,17 +94,34 @@ private void windowSendTitle(Window* win) @nogc nothrow
     if (win.id == 0)
         return;
 
-    uint[4] words;
-    for (uint i = 0; i < win.title.length; i++)
-        words[i / 4] |= cast(uint)(cast(ubyte)win.title[i]) << ((i % 4) * 8);
+    // The title goes in chunks of GFX_WM_TITLE_CHUNK bytes (see "Window titles" in ulib.gfx.proto)
+    uint length = 0;
+    while (length < GFX_WM_TITLE_MAX && win.title[length] != 0)
+        length++;
+    uint chunks = (length + GFX_WM_TITLE_CHUNK - 1) / GFX_WM_TITLE_CHUNK;
+    if (chunks == 0)
+        chunks = 1;
 
-    GfxEvent e;
-    e.type = GFX_EV_WM_TITLE;
-    e.a = cast(int)words[0];
-    e.b = cast(int)words[1];
-    e.c = cast(int)words[2];
-    e.d = cast(int)words[3];
-    ugfxSend(win.id, &e);
+    for (uint k = 0; k < chunks; k++)
+    {
+        uint[4] words;
+        for (uint i = 0; i < GFX_WM_TITLE_CHUNK; i++)
+        {
+            uint pos = k * GFX_WM_TITLE_CHUNK + i;
+            if (pos < length)
+                words[i / 4] |= cast(uint)(cast(ubyte)win.title[pos]) << ((i % 4) * 8);
+        }
+
+        GfxEvent e;
+        e.type = GFX_EV_WM_TITLE;
+        e.a = cast(int)words[0];
+        e.b = cast(int)words[1];
+        e.c = cast(int)words[2];
+        e.d = cast(int)words[3];
+        e.reserved = k | (k + 1 == chunks ? GFX_TITLE_LAST : 0);
+        if (ugfxSend(win.id, &e) != 0)
+            return;                     // the rest would not make a title
+    }
 }
 
 private void windowSendResizeRefused(Window* win, int w, int h) @nogc nothrow
@@ -178,8 +195,8 @@ void windowSetPosition(Window* win, int x, int y) @nogc nothrow
 }
 
 /**
- * Sets the window's taskbar name. Up to GFX_WM_TITLE_MAX bytes are kept; the name is
- * retained and sent again when a graphics server starts.
+ * Sets the window's title (what the taskbar shows). Up to GFX_WM_TITLE_MAX bytes (63) are kept, the rest is cut off;
+ * the title is retained and sent again when a graphics server starts.
  */
 void windowSetTitle(Window* win, const(char)[] title) @nogc nothrow
 {

@@ -14,6 +14,7 @@ __gshared uint taskbarTaskFocusedColor = 0x00353535;
 __gshared uint taskbarTaskMinimizedColor = 0x00282828; //0x001E1E1E;
 __gshared uint taskbarTaskUnderlineColor = 0x0080A0C0;
 __gshared uint taskbarTaskUnderlineHeight = 3;
+enum uint taskbarTitleMaxChars = 24;        // longest title shown on a task button; a longer one ends with "..."
 
 __gshared uint menuWidth = 220;
 __gshared int headerHeight = 28;

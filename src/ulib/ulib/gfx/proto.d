@@ -88,10 +88,29 @@ enum uint GFX_EV_WM_RESIZE_REFUSED = GFX_EV_USER + 2;   // surface; a, b = the s
 enum uint GFX_EV_WM_TASK_ACTION = GFX_EV_USER + 3;  // desktop -> server; a = taskbar window id to activate/minimize
 enum uint GFX_EV_WM_TASK_STATE  = GFX_EV_USER + 4;  // server -> desktop; a = window id, b = owner task id, c = GFX_TASK_*, d = present
 enum uint GFX_EV_WM_TASK_RESET  = GFX_EV_USER + 5;  // server -> desktop; clear taskbar windows before a state snapshot
-enum uint GFX_EV_WM_TITLE       = GFX_EV_USER + 6;  // client -> server; a-d = NUL-terminated title, max 15 bytes
-enum uint GFX_EV_WM_TASK_TITLE  = GFX_EV_USER + 7;  // server -> desktop; a = window id, b-d/reserved = title
+enum uint GFX_EV_WM_TITLE       = GFX_EV_USER + 6;  // client -> server; one chunk of the title: a-d = 16 bytes of it, reserved = GFX_TITLE_* (see below)
+enum uint GFX_EV_WM_TASK_TITLE  = GFX_EV_USER + 7;  // server -> desktop; one chunk: a = window id, b-d = 12 bytes of the title, reserved = GFX_TITLE_*
 
-enum uint GFX_WM_TITLE_MAX = 15;
+/*
+ * Window titles. A title is up to GFX_WM_TITLE_MAX bytes (without the terminating NUL), longer than what one event can
+ * hold, so it is sent in chunks, in order, one event each, the first with index 0:
+ *
+ *   GfxEvent.reserved = index | GFX_TITLE_LAST (the flag only on the last chunk)
+ *   bytes of the chunk: little endian in a, b, c, d (GFX_EV_WM_TITLE: GFX_WM_TITLE_CHUNK bytes per event), or in
+ *                       b, c, d (GFX_EV_WM_TASK_TITLE, where `a` is the window id: GFX_WM_TASK_TITLE_CHUNK bytes)
+ *
+ * Bytes after the end of the title are 0. A title of n bytes needs max(1, ceil(n / chunk size)) chunks; the empty title
+ * is one chunk. The receiver puts the chunks together and takes the new title when the one with GFX_TITLE_LAST arrives.
+ * A chunk that does not follow the previous one (index 0 always starts a new title) throws away what was collected.
+ */
+enum uint GFX_WM_TITLE_MAX = 63;
+enum uint GFX_WM_TITLE_CHUNK = 16;              // bytes of title per GFX_EV_WM_TITLE
+enum uint GFX_WM_TASK_TITLE_CHUNK = 12;         // bytes of title per GFX_EV_WM_TASK_TITLE
+enum uint GFX_TITLE_LAST = 0x100;               // GfxEvent.reserved: this is the last chunk
+enum uint GFX_TITLE_INDEX_MASK = 0xFF;          // GfxEvent.reserved: the chunk number
+enum uint GFX_WM_TITLE_BUF = ((GFX_WM_TITLE_MAX + GFX_WM_TITLE_CHUNK) / GFX_WM_TITLE_CHUNK) * GFX_WM_TITLE_CHUNK;
+                                                // a buffer that holds all chunks of a title (and the NUL)
+enum uint GFX_WM_TASK_TITLE_BUF = ((GFX_WM_TITLE_MAX + GFX_WM_TASK_TITLE_CHUNK) / GFX_WM_TASK_TITLE_CHUNK) * GFX_WM_TASK_TITLE_CHUNK;
 
 // GfxEvent.a of GFX_EV_WM_HINTS: how the window manager treats the window. The flags are independent.
 enum uint GFX_WIN_BORDERLESS = 1;       // no frame, no title bar, no close button: the window is just its drawable area

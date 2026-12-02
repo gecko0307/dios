@@ -55,6 +55,8 @@ private struct TaskbarTask
     uint owner;
     int state;
     char[GFX_WM_TITLE_MAX + 1] title;
+    char[GFX_WM_TASK_TITLE_BUF] titleNew;   // a title that is arriving in chunks (GFX_EV_WM_TASK_TITLE), not complete yet
+    uint titleNext;                         // the chunk that is expected next
 }
 
 struct Taskbar
@@ -115,14 +117,31 @@ private void drawTaskLabel(TextFont* font, Canvas* canvas, const(TaskbarTask)* t
     if (font is null || width < textCellWidth + 12)
         return;
 
+    // At most taskbarTitleMaxChars, and at most what fits in the button
     uint maxChars = cast(uint)((width - 12) / textCellWidth);
+    if (maxChars > taskbarTitleMaxChars)
+        maxChars = taskbarTitleMaxChars;
     uint titleLength = 0;
     while (titleLength < task.title.length && task.title[titleLength] != 0)
         titleLength++;
     if (titleLength != 0)
     {
-        uint shown = titleLength < maxChars ? titleLength : maxChars;
-        textDraw(font, canvas, task.title[0..shown], x + 6,
+        if (titleLength <= maxChars)
+        {
+            textDraw(font, canvas, task.title[0..titleLength], x + 6,
+                     y + (height - textLineHeight) / 2, 0x00FFFFFF);
+            return;
+        }
+
+        // Too long: what fits, with "..." in place of the last three characters
+        char[taskbarTitleMaxChars + 1] shortTitle;
+        uint keep = maxChars > 3 ? maxChars - 3 : 0;
+        uint n = 0;
+        for (; n < keep; n++)
+            shortTitle[n] = task.title[n];
+        for (uint i = 0; i < 3 && n < maxChars; i++)
+            shortTitle[n++] = '.';
+        textDraw(font, canvas, shortTitle[0..n], x + 6,
                  y + (height - textLineHeight) / 2, 0x00FFFFFF);
         return;
     }
@@ -274,6 +293,8 @@ bool taskbarSetTask(Taskbar* bar, uint id, uint owner, int state, bool present)
             return false;
         bar.taskCount++;
         bar.tasks[index].title[] = 0;
+        bar.tasks[index].titleNew[] = 0;
+        bar.tasks[index].titleNext = 0;
     }
     TaskbarTask* task = &bar.tasks[index];
     if (!added && task.owner == owner && task.state == state)
@@ -284,6 +305,8 @@ bool taskbarSetTask(Taskbar* bar, uint id, uint owner, int state, bool present)
     return true;
 }
 
+/// A chunk of a window title (GFX_EV_WM_TASK_TITLE, see "Window titles" in ulib.gfx.proto). The chunks are put
+/// together; true if the last one arrived and the title is not the one the task had.
 bool taskbarSetTaskTitle(Taskbar* bar, const(GfxEvent)* ev)
 {
     uint id = cast(uint)ev.a;
@@ -292,22 +315,48 @@ bool taskbarSetTaskTitle(Taskbar* bar, const(GfxEvent)* ev)
         index++;
     if (index == bar.taskCount)
         return false;
+    TaskbarTask* task = &bar.tasks[index];
 
-    uint[4] words;
+    uint chunk = ev.reserved & GFX_TITLE_INDEX_MASK;
+    bool last = (ev.reserved & GFX_TITLE_LAST) != 0;
+    if (chunk == 0)
+    {
+        task.titleNew[] = 0;                // a new title starts
+        task.titleNext = 0;
+    }
+    if (chunk != task.titleNext || (chunk + 1) * GFX_WM_TASK_TITLE_CHUNK > task.titleNew.length)
+    {
+        task.titleNext = 0;                 // a chunk got lost: keep the title we have
+        return false;
+    }
+
+    uint[3] words;
     words[0] = cast(uint)ev.b;
     words[1] = cast(uint)ev.c;
     words[2] = cast(uint)ev.d;
-    words[3] = ev.reserved;
+    for (uint i = 0; i < GFX_WM_TASK_TITLE_CHUNK; i++)
+        task.titleNew[chunk * GFX_WM_TASK_TITLE_CHUNK + i] = cast(char)((words[i / 4] >> ((i % 4) * 8)) & 0xFF);
+    task.titleNext = chunk + 1;
+    if (!last)
+        return false;
+    task.titleNext = 0;
+
     char[GFX_WM_TITLE_MAX + 1] title;
-    for (uint i = 0; i < GFX_WM_TITLE_MAX; i++)
-        title[i] = cast(char)((words[i / 4] >> ((i % 4) * 8)) & 0xFF);
+    uint n = 0;
+    while (n < GFX_WM_TITLE_MAX && task.titleNew[n] != 0)
+    {
+        title[n] = task.titleNew[n];
+        n++;
+    }
+    while (n < title.length)
+        title[n++] = 0;
 
     bool changed = false;
     for (uint i = 0; i < title.length; i++)
     {
-        if (bar.tasks[index].title[i] != title[i])
+        if (task.title[i] != title[i])
             changed = true;
-        bar.tasks[index].title[i] = title[i];
+        task.title[i] = title[i];
     }
     return changed;
 }
