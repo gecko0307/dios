@@ -175,6 +175,8 @@ private void loadFont()
         return;
     }
     haveFont = true;
+    
+    textSetHeight(16, 16);
 }
 
 private void deleteFont()

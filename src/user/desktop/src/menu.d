@@ -74,6 +74,8 @@ private bool menuDraw(AppMenu* menu)
                   (headerHeight - textLineHeight) / 2, menuText))
         return false;
 
+    textSetHeight(16, 16);
+
     foreach (i, ref entry; entries)
     {
         int y = headerHeight + cast(int)i * rowHeight;

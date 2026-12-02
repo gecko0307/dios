@@ -33,13 +33,19 @@ import ulib.dios;
 import ulib.gfx.canvas;
 import ulib.gfx.truetype;
 
-enum int textPixelHeight = 16;
-enum int textLineHeight = 16;
+__gshared uint textPixelHeight = 16;
+__gshared uint textLineHeight = 16;
 
 struct TextFont
 {
     private ubyte* data;
     private stbtt_fontinfo face;
+}
+
+void textSetHeight(uint fontHeight, uint lineHeight)
+{
+    textPixelHeight = fontHeight;
+    textLineHeight = lineHeight;
 }
 
 bool textFontLoad(TextFont* font, const(char)* path) @nogc nothrow

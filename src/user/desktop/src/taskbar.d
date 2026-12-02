@@ -197,6 +197,8 @@ private bool drawTaskLabel(TextFont* font, Canvas* canvas, const(TaskbarTask)* t
 
 bool taskbarDraw(Taskbar* bar, Canvas* canvas, TextFont* font)
 {
+    textSetHeight(16, 16);
+    
     bar.y = 0;
     bar.height = canvas.height;
     bar.width = canvas.width;

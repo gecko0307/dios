@@ -1,7 +1,11 @@
 DIOS 0.14.0 - TBD
 -----------------
 - **ulib**:
-  - TrueType support (`ulib.gfx.truetype` - stb_truetype port).
+  - TrueType support (`ulib.gfx.truetype` - stb_truetype port)
+- **GFXD**:
+  - Use Inter 18pt font for window titles
+- **Desktop**:
+  - Use Inter 18pt font for all text labels.
 
 DIOS 0.13.0 - 2 Dec, 2026
 -------------------------
