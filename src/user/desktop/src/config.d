@@ -17,7 +17,7 @@ __gshared uint taskbarTaskUnderlineHeight = 3;
 enum uint taskbarTitleMaxChars = 24;        // longest title shown on a task button; a longer one ends with "..."
 
 __gshared uint menuWidth = 220;
-__gshared int headerHeight = 28;
+__gshared int headerHeight = 30;
 __gshared int rowHeight = 30;
 __gshared uint menuBackground = 0x00161616;
 __gshared uint menuHeader = 0x00304058;

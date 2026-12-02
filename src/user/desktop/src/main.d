@@ -101,17 +101,13 @@ int main(string[] args)
     Taskbar taskbar;
     taskbarInit(&taskbar, &iconsImg);
 
-    ImageBGRA fontImg;
-    bool fontImagePresent = loadImage("/etc/desktop/font.tga", &fontImg);
-    scope(exit)
-    {
-        if (fontImg.data.length)
-            ufree(fontImg.data.ptr);
-    }
     TextFont menuFont;
-    bool menuFontPresent = fontImagePresent && textFontInit(&menuFont, &fontImg);
-    if (fontImagePresent && !menuFontPresent)
-        uprintf("Warning: /etc/desktop/font.tga is not a supported bitmap font; applications menu is unavailable\n");
+    if (!textFontLoad(&menuFont, "/etc/fonts/Inter/Inter-18pt-Medium.ttf".ptr))
+    {
+        uputs("Error: could not load /etc/fonts/Inter/Inter-18pt-Medium.ttf\n");
+        return 1;
+    }
+    scope(exit) textFontDispose(&menuFont);
     
     ImageBGRA wallpaperImg;
     bool wallpaperPresent = loadImage("/etc/desktop/wallpaper.tga", &wallpaperImg);
@@ -152,7 +148,13 @@ int main(string[] args)
     windowSetHints(&taskbarWindow,
         GFX_WIN_BORDERLESS | GFX_WIN_FIXED | GFX_WIN_TOP | GFX_WIN_POSITION | GFX_WIN_NOFOCUS,
         0, barY);
-    taskbarDraw(&taskbar, &taskbarWindow.canvas, menuFontPresent ? &menuFont : null);
+    if (!taskbarDraw(&taskbar, &taskbarWindow.canvas, &menuFont))
+    {
+        uputs("Error: could not rasterize taskbar text\n");
+        windowClose(&taskbarWindow);
+        windowClose(&desktop);
+        return 1;
+    }
     windowCommit(&taskbarWindow);
     
     // TODO: configurable autorun
@@ -230,7 +232,11 @@ int main(string[] args)
                     menuClose(&menu);
                 else if (event.type == GFX_EV_MOUSE)
                 {
-                    selectedAction = menuHandleMouse(&menu, event.a, event.b, event.c);
+                    if (!menuHandleMouse(&menu, event.a, event.b, event.c, &selectedAction))
+                    {
+                        uputs("Error: could not rasterize applications menu text\n");
+                        running = false;
+                    }
                     if (selectedAction != MenuAction.none)
                         menuClose(&menu);
                 }
@@ -240,8 +246,13 @@ int main(string[] args)
         }
         if (hoverChanged || taskbarChanged)
         {
-            taskbarDraw(&taskbar, &taskbarWindow.canvas, menuFontPresent ? &menuFont : null);
-            windowCommit(&taskbarWindow);
+            if (!taskbarDraw(&taskbar, &taskbarWindow.canvas, &menuFont))
+            {
+                uputs("Error: could not rasterize taskbar text\n");
+                running = false;
+            }
+            else
+                windowCommit(&taskbarWindow);
         }
         
         if (clicked)
@@ -254,13 +265,8 @@ int main(string[] args)
             {
                 if (menuWasOpen)
                     menuClose(&menu);
-                else if (menuFontPresent)
-                {
-                    if (!menuOpen(&menu, &menuFont, gfxInfo.width, gfxInfo.height, 0, barY))
-                        uprintf("Warning: could not open applications menu\n");
-                }
-                else
-                    uprintf("Warning: applications menu is unavailable without /etc/desktop/font.tga\n");
+                else if (!menuOpen(&menu, &menuFont, gfxInfo.width, gfxInfo.height, 0, barY))
+                    uprintf("Warning: could not open applications menu\n");
             }
             else if (action == TaskbarAction.terminal)
                 openTerminal();

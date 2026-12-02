@@ -7,9 +7,9 @@ binary, for any purpose, commercial or non-commercial, and by any means.
 
 In jurisdictions that recognize copyright laws, the author or authors
 of this software dedicate any and all copyright interest in the software
-to the public domain. We make this dedication for the benefit of the
-public at large and to the detriment of our heirs and successors.
-We intend this dedication to be an overt act of relinquishment in
+to the public domain. We make this dedication for the benefit of
+the public at large and to the detriment of our heirs and successors.
+We intend this to be an overt act of relinquishment in
 perpetuity of all present and future rights to this software under
 copyright law.
 
@@ -23,105 +23,217 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
 */
-module user.desktop.src.text;
+module text;
 
+import ulib.dios;
 import ulib.gfx;
 
-enum int textCellWidth = 7;
-enum int textLineHeight = 14;
-
-private enum int glyphWidth = 8;
-private enum int glyphHeight = 14;
-private enum int atlasColumns = 16;
-private enum int atlasRows = 8;
+enum int textPixelHeight = 16;
+enum int textLineHeight = 16;
 
 struct TextFont
 {
-    private Canvas atlas;
+    private ubyte* data;
+    private stbtt_fontinfo face;
 }
 
-bool textFontInit(TextFont* font, ImageBGRA* image) @nogc nothrow
+bool textFontLoad(TextFont* font, const(char)* path) @nogc nothrow
 {
-    if (font is null)
+    if (font is null || path is null)
         return false;
 
-    font.atlas = Canvas.init;
-    if (image is null ||
-        image.width < atlasColumns * glyphWidth ||
-        image.height < atlasRows * glyphHeight)
+    font.data = null;
+    font.face = stbtt_fontinfo.init;
+
+    UStat stat;
+    if (ustat(path, &stat) != 0 || stat.isDir != 0 ||
+        stat.size < 12 || stat.size > int.max)
         return false;
 
-    imageAsCanvas(image, &font.atlas);
-    if (!font.atlas.valid())
+    int file = uopen(path, O_RDONLY);
+    if (file < 0)
+        return false;
+    scope(exit) uclose(file);
+
+    size_t fontSize = cast(size_t)stat.size;
+    auto data = cast(ubyte*)umalloc(fontSize);
+    if (data is null)
+        return false;
+
+    if (ureadfull(file, data, fontSize) != cast(long)fontSize)
     {
-        font.atlas = Canvas.init;
+        ufree(data);
         return false;
     }
 
+    int fontOffset = stbtt_GetFontOffsetForIndex(data, 0);
+    if (fontOffset < 0 || stbtt_InitFont(&font.face, data, fontOffset) == 0)
+    {
+        font.face = stbtt_fontinfo.init;
+        ufree(data);
+        return false;
+    }
+
+    font.data = data;
     return true;
 }
 
-private uint blend(uint foreground, uint background, uint alpha) @nogc nothrow pure
+void textFontDispose(TextFont* font) @nogc nothrow
 {
-    immutable uint inverseAlpha = 255 - alpha;
-    uint result = 0;
-    foreach (shift; [16, 8, 0])
-    {
-        immutable uint fg = (foreground >> shift) & 0xFF;
-        immutable uint bg = (background >> shift) & 0xFF;
-        result |= (((fg * alpha + bg * inverseAlpha + 127) / 255) & 0xFF) << shift;
-    }
+    if (font is null)
+        return;
+    if (font.data !is null)
+        ufree(font.data);
+    font.data = null;
+    font.face = stbtt_fontinfo.init;
+}
+
+private uint blendSubpixel(uint foreground, uint background,
+                           uint coverage, int channelShift) @nogc nothrow
+{
+    uint mask = 0xFF << channelShift;
+    uint source = (foreground >> channelShift) & 0xFF;
+    uint destination = (background >> channelShift) & 0xFF;
+    uint inverse = 255 - coverage;
+    uint channel = (source * coverage + destination * inverse + 127) / 255;
+    return (background & ~mask) | (channel << channelShift);
+}
+
+private int floorDiv3(int value) @nogc nothrow
+{
+    int result = value / 3;
+    if (value % 3 < 0)
+        --result;
     return result;
 }
 
-private void drawGlyph(TextFont* font, Canvas* canvas, ubyte code, int x, int y, uint color)
-    @nogc nothrow
+private int mod3(int value) @nogc nothrow
 {
-    immutable int glyphX = (code % atlasColumns) * glyphWidth;
-    immutable int glyphY = (code / atlasColumns) * glyphHeight;
-
-    for (int py = 0; py < glyphHeight; py++)
-    for (int px = 0; px < glyphWidth; px++)
-    {
-        immutable uint alpha = font.atlas.getPixel(glyphX + px, glyphY + py) >>> 24;
-        if (alpha == 0)
-            continue;
-        if (alpha == 255)
-        {
-            canvas.setPixel(x + px, y + py, color);
-            continue;
-        }
-
-        immutable uint background = canvas.getPixel(x + px, y + py);
-        canvas.setPixel(x + px, y + py, blend(color, background, alpha));
-    }
+    int result = value % 3;
+    return result < 0 ? result + 3 : result;
 }
 
-void textDraw(TextFont* font, Canvas* canvas, const(char)[] value, int x, int y, uint color)
-    @nogc nothrow
+int textMeasure(TextFont* font, const(char)[] value) @nogc nothrow
 {
-    if (font is null || !font.atlas.valid() || canvas is null || !canvas.valid())
-        return;
+    if (font is null || font.data is null)
+        return 0;
 
-    immutable int startX = x;
-    foreach (char c; value)
+    float scale = stbtt_ScaleForPixelHeight(&font.face, textPixelHeight);
+    int width = 0;
+    int previousCodepoint = 0;
+    foreach (char character; value)
     {
-        if (c == '\n')
-        {
-            x = startX;
-            y += textLineHeight;
-            continue;
-        }
-        if (c == '\r')
+        if (character == '\n')
+            break;
+        if (character == '\r')
             continue;
 
-        if (c != ' ')
-        {
-            ubyte code = cast(ubyte)c;
-            if (code >= atlasColumns * atlasRows)
-                code = '?';
-            drawGlyph(font, canvas, code, x, y, color);
-        }
-        x += textCellWidth;
+        int codepoint = character;
+        if (previousCodepoint != 0)
+            width += cast(int)(stbtt_GetCodepointKernAdvance(
+                &font.face, previousCodepoint, codepoint) * scale);
+
+        int advanceWidth;
+        stbtt_GetCodepointHMetrics(&font.face, codepoint, &advanceWidth, null);
+        width += cast(int)(advanceWidth * scale);
+        previousCodepoint = codepoint;
     }
+    return width;
+}
+
+bool textDraw(TextFont* font, Canvas* canvas, const(char)[] value,
+              int x, int y, uint color) @nogc nothrow
+{
+    if (font is null || font.data is null || canvas is null || !canvas.valid())
+        return false;
+
+    float scale = stbtt_ScaleForPixelHeight(&font.face, textPixelHeight);
+    int ascent;
+    stbtt_GetFontVMetrics(&font.face, &ascent, null, null);
+    int baseline = y + cast(int)(ascent * scale);
+    int penX = x;
+    int previousCodepoint = 0;
+    immutable int[5] filter = [0x08, 0x4D, 0x56, 0x4D, 0x08];
+
+    foreach (char character; value)
+    {
+        if (character == '\n')
+        {
+            penX = x;
+            baseline += textLineHeight;
+            previousCodepoint = 0;
+            continue;
+        }
+        if (character == '\r')
+            continue;
+
+        int codepoint = character;
+        if (previousCodepoint != 0)
+            penX += cast(int)(stbtt_GetCodepointKernAdvance(
+                &font.face, previousCodepoint, codepoint) * scale);
+
+        int x0, y0, x1, y1;
+        stbtt_GetCodepointBitmapBoxSubpixel(
+            &font.face, codepoint, scale * 3.0f, scale, 0.0f, 0.0f,
+            &x0, &y0, &x1, &y1);
+
+        int glyphWidth = x1 - x0;
+        int glyphHeight = y1 - y0;
+        if (glyphWidth > 0 && glyphHeight > 0)
+        {
+            if (cast(size_t)glyphWidth >
+                size_t.max / cast(size_t)glyphHeight)
+                return false;
+
+            auto glyphBitmap = cast(ubyte*)ucalloc(
+                cast(size_t)glyphWidth, cast(size_t)glyphHeight);
+            if (glyphBitmap is null)
+                return false;
+
+            scope(exit) ufree(glyphBitmap);
+            stbtt_MakeCodepointBitmapSubpixel(
+                &font.face, glyphBitmap, glyphWidth, glyphHeight, glyphWidth,
+                scale * 3.0f, scale, 0.0f, 0.0f, codepoint);
+
+            for (int gy = 0; gy < glyphHeight; ++gy)
+            {
+                int targetY = baseline + y0 + gy;
+                if (targetY < 0 || targetY >= canvas.height)
+                    continue;
+
+                for (int sample = 0; sample < glyphWidth + 6; ++sample)
+                {
+                    uint filtered = 0;
+                    int source = sample - 3;
+                    for (int tap = 0; tap < 5; ++tap)
+                    {
+                        int sourceX = source + tap - 2;
+                        if (sourceX >= 0 && sourceX < glyphWidth)
+                            filtered += glyphBitmap[gy * glyphWidth + sourceX] *
+                                filter[tap];
+                    }
+                    uint coverage = (filtered + 128) / 256;
+                    if (coverage == 0)
+                        continue;
+
+                    int subpixelX = penX * 3 + x0 - 3 + sample;
+                    int targetX = floorDiv3(subpixelX);
+                    if (targetX < 0 || targetX >= canvas.width)
+                        continue;
+
+                    int channelShift = 16 - mod3(subpixelX) * 8;
+                    uint background = canvas.getPixel(targetX, targetY);
+                    canvas.setPixel(targetX, targetY,
+                        blendSubpixel(color, background, coverage, channelShift));
+                }
+            }
+        }
+
+        int advanceWidth;
+        stbtt_GetCodepointHMetrics(&font.face, codepoint, &advanceWidth, null);
+        penX += cast(int)(advanceWidth * scale);
+        previousCodepoint = codepoint;
+    }
+
+    return true;
 }

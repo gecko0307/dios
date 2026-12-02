@@ -65,22 +65,27 @@ private int menuHeight()
     return headerHeight + cast(int)entries.length * rowHeight + 2;
 }
 
-private void menuDraw(AppMenu* menu)
+private bool menuDraw(AppMenu* menu)
 {
     Canvas* canvas = &menu.window.canvas;
     canvas.clear(menuBackground);
     canvas.fillRect(1, 1, canvas.width - 2, headerHeight - 1, menuHeader);
-    textDraw(menu.font, canvas, "Applications", 12, 7, menuText);
+    if (!textDraw(menu.font, canvas, "Applications", 12,
+                  (headerHeight - textLineHeight) / 2, menuText))
+        return false;
 
     foreach (i, ref entry; entries)
     {
         int y = headerHeight + cast(int)i * rowHeight;
         if (menu.hovered == cast(int)i)
             canvas.fillRect(1, y, canvas.width - 2, rowHeight, menuHover);
-        textDraw(menu.font, canvas, entry.label, 12, y + (rowHeight - textLineHeight) / 2, menuText);
+        if (!textDraw(menu.font, canvas, entry.label, 12,
+                      y + (rowHeight - textLineHeight) / 2, menuText))
+            return false;
     }
 
     canvas.rect(0, 0, canvas.width, canvas.height, menuBorder);
+    return true;
 }
 
 bool menuIsOpen(AppMenu* menu)
@@ -111,7 +116,11 @@ bool menuOpen(AppMenu* menu, TextFont* font, uint screenWidth, uint screenHeight
     menu.font = font;
     menu.hovered = -1;
     menu.mouseDown = false;
-    menuDraw(menu);
+    if (!menuDraw(menu))
+    {
+        menuClose(menu);
+        return false;
+    }
     windowCommit(&menu.window);
     return true;
 }
@@ -134,28 +143,34 @@ private int menuEntryAt(AppMenu* menu, int x, int y)
     return (y - headerHeight) / rowHeight;
 }
 
-MenuAction menuHandleMouse(AppMenu* menu, int x, int y, int buttons)
+bool menuHandleMouse(AppMenu* menu, int x, int y, int buttons, MenuAction* action)
 {
+    if (action is null)
+        return false;
+    *action = MenuAction.none;
     if (!menuIsOpen(menu))
-        return MenuAction.none;
+        return true;
 
     int hovered = menuEntryAt(menu, x, y);
     if (hovered != menu.hovered)
     {
         menu.hovered = hovered;
-        menuDraw(menu);
+        if (!menuDraw(menu))
+            return false;
         windowCommit(&menu.window);
     }
 
     if ((buttons & GFX_BTN_LEFT) != 0)
     {
         menu.mouseDown = true;
-        return MenuAction.none;
+        return true;
     }
 
     if (!menu.mouseDown)
-        return MenuAction.none;
+        return true;
 
     menu.mouseDown = false;
-    return hovered < 0 ? MenuAction.none : entries[hovered].action;
+    if (hovered >= 0)
+        *action = entries[hovered].action;
+    return true;
 }

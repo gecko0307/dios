@@ -23,7 +23,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
 */
-module user.desktop.src.taskbar;
+module taskbar;
 
 import ulib.gfx;
 import config;
@@ -112,38 +112,63 @@ private int taskButtonWidth(const(Taskbar)* bar)
     return width > 180 ? 180 : width;
 }
 
-private void drawTaskLabel(TextFont* font, Canvas* canvas, const(TaskbarTask)* task, int x, int y, int width, int height)
+private bool drawTaskLabel(TextFont* font, Canvas* canvas, const(TaskbarTask)* task, int x, int y, int width, int height)
 {
-    if (font is null || width < textCellWidth + 12)
-        return;
+    if (font is null || width < 13)
+        return true;
 
-    // At most taskbarTitleMaxChars, and at most what fits in the button
-    uint maxChars = cast(uint)((width - 12) / textCellWidth);
-    if (maxChars > taskbarTitleMaxChars)
-        maxChars = taskbarTitleMaxChars;
+    int availableWidth = width - 12;
     uint titleLength = 0;
     while (titleLength < task.title.length && task.title[titleLength] != 0)
         titleLength++;
     if (titleLength != 0)
     {
-        if (titleLength <= maxChars)
+        uint maxLength = titleLength;
+        if (maxLength > taskbarTitleMaxChars)
+            maxLength = taskbarTitleMaxChars;
+        int labelY = y + (height - textLineHeight) / 2;
+        if (titleLength <= maxLength &&
+            textMeasure(font, task.title[0..titleLength]) <= availableWidth)
         {
-            textDraw(font, canvas, task.title[0..titleLength], x + 6,
-                     y + (height - textLineHeight) / 2, 0x00FFFFFF);
-            return;
+            return textDraw(font, canvas, task.title[0..titleLength], x + 6,
+                            labelY, 0x00FFFFFF);
         }
 
-        // Too long: what fits, with "..." in place of the last three characters
         char[taskbarTitleMaxChars + 1] shortTitle;
-        uint keep = maxChars > 3 ? maxChars - 3 : 0;
-        uint n = 0;
-        for (; n < keep; n++)
-            shortTitle[n] = task.title[n];
-        for (uint i = 0; i < 3 && n < maxChars; i++)
+        uint maxKeep = maxLength > 3 ? maxLength - 3 : 0;
+        uint bestKeep = 0;
+        for (uint keep = 0; keep <= maxKeep; keep++)
+        {
+            for (uint i = 0; i < keep; i++)
+                shortTitle[i] = task.title[i];
+            uint n = keep;
             shortTitle[n++] = '.';
-        textDraw(font, canvas, shortTitle[0..n], x + 6,
-                 y + (height - textLineHeight) / 2, 0x00FFFFFF);
-        return;
+            shortTitle[n++] = '.';
+            shortTitle[n++] = '.';
+            if (textMeasure(font, shortTitle[0..n]) <= availableWidth)
+                bestKeep = keep;
+        }
+        if (bestKeep != 0 || textMeasure(font, "...") <= availableWidth)
+        {
+            for (uint i = 0; i < bestKeep; i++)
+                shortTitle[i] = task.title[i];
+            uint n = bestKeep;
+            shortTitle[n++] = '.';
+            shortTitle[n++] = '.';
+            shortTitle[n++] = '.';
+            return textDraw(font, canvas, shortTitle[0..n], x + 6,
+                            labelY, 0x00FFFFFF);
+        }
+
+        uint bestLength = 0;
+        for (uint n = 1; n <= maxLength; n++)
+        {
+            if (textMeasure(font, task.title[0..n]) <= availableWidth)
+                bestLength = n;
+        }
+        return bestLength == 0 ||
+            textDraw(font, canvas, task.title[0..bestLength], x + 6,
+                     labelY, 0x00FFFFFF);
     }
 
     char[10] digits;
@@ -156,19 +181,21 @@ private void drawTaskLabel(TextFont* font, Canvas* canvas, const(TaskbarTask)* t
     }
     while (owner != 0 && count < digits.length);
 
-    uint shown = maxChars;
-    if (shown > count)
-        shown = count;
-    if (shown == 0)
-        return;
-
     char[10] label;
-    for (uint i = 0; i < shown; i++)
+    for (uint i = 0; i < count; i++)
         label[i] = digits[count - 1 - i];
-    textDraw(font, canvas, label[0..shown], x + 6, y + (height - textLineHeight) / 2, 0x00FFFFFF);
+    uint shown = 0;
+    for (uint n = 1; n <= count; n++)
+    {
+        if (textMeasure(font, label[0..n]) <= availableWidth)
+            shown = n;
+    }
+    return shown == 0 ||
+        textDraw(font, canvas, label[0..shown], x + 6,
+                 y + (height - textLineHeight) / 2, 0x00FFFFFF);
 }
 
-void taskbarDraw(Taskbar* bar, Canvas* canvas, TextFont* font)
+bool taskbarDraw(Taskbar* bar, Canvas* canvas, TextFont* font)
 {
     bar.y = 0;
     bar.height = canvas.height;
@@ -212,8 +239,10 @@ void taskbarDraw(Taskbar* bar, Canvas* canvas, TextFont* font)
                 buttonWidth - 4, taskbarTaskUnderlineHeight, taskbarTaskUnderlineColor);
         }
         
-        drawTaskLabel(font, canvas, task, x, bar.y, buttonWidth, buttonHeight);
+        if (!drawTaskLabel(font, canvas, task, x, bar.y, buttonWidth, buttonHeight))
+            return false;
     }
+    return true;
 }
 
 private int taskbarIconAt(Taskbar* bar, int x, int y)

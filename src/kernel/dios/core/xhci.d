@@ -57,6 +57,8 @@ enum uint XHCI_RING_TRBS = 256;     // one 4 KiB page per ring
 enum uint XHCI_RPT_BUFS = 16;       // report buffers kept queued on the mouse endpoint
 enum uint XHCI_RPT_STRIDE = 64;
 enum uint XHCI_MAX_EP_ERRORS = 5;   // consecutive transfer errors an interrupt endpoint may recover from
+enum uint XHCI_ENUM_TRIES = 3;      // attempts (port reset + bring-up) per device before giving up for now
+enum uint XHCI_MAX_PORT_RETRIES = 5; // later retries of a root port whose device could not be brought up
 // Scratch page layout: [0,1024) control data, [1024,2048) mouse reports, [2048,3072) keyboard reports
 enum uint XHCI_KBD_BUF_OFF = 2048;
 
@@ -91,7 +93,8 @@ enum : uint
     TRB_IDT = 1 << 6,       // immediate data (setup stage)
     TRB_DIR_IN = 1 << 16,
 
-    CC_SUCCESS = 1, CC_SHORT_PACKET = 13, CC_STALL = 6, CC_BABBLE = 3, CC_TRANSACTION_ERROR = 4
+    CC_SUCCESS = 1, CC_SHORT_PACKET = 13, CC_STALL = 6, CC_BABBLE = 3, CC_TRANSACTION_ERROR = 4,
+    CC_DATA_BUFFER_ERROR = 2, CC_SPLIT_TRANSACTION_ERROR = 36
 }
 
 enum : uint
@@ -263,6 +266,7 @@ struct XhciUsbDevice
     uint rptsDumped;
     bool mouseRecover;          // endpoint halted by a transfer error, to be reset by xhciRecoverInputs()
     ubyte mouseErrs;            // consecutive transfer errors
+    bool reenum;                // an input endpoint died for good: xhciReapDead() re-enumerates the device (a soft re-plug)
 }
 
 struct XhciController
@@ -293,6 +297,9 @@ struct XhciController
 
     // hot-plug bookkeeping
     ubyte[256] rootChild;       // per root port: slot of the attached device, 0 none, XHCI_PORT_FAILED
+    bool[256] rootForce;        // per root port: the next bring-up must reset the port even if it is enabled
+    ubyte[256] rootFails;       // per root port: failed bring-ups since the device was plugged in
+    ulong[256] rootRetryAt;     // per root port: clock (ns) before which it is not tried again
     ulong nextRootScan;         // clock (ns) of the next look at the root ports
     ulong nextHubScan;          // ... and at the hubs
 
@@ -651,7 +658,8 @@ void xhciProcessReport(XhciUsbDevice* d, ubyte* rpt, uint got) @nogc nothrow
 // Completion codes that leave the endpoint halted but the device usable.
 bool xhciRecoverableCode(uint code) @nogc nothrow
 {
-    return code == CC_TRANSACTION_ERROR || code == CC_BABBLE || code == CC_STALL;
+    return code == CC_TRANSACTION_ERROR || code == CC_BABBLE || code == CC_STALL
+        || code == CC_DATA_BUFFER_ERROR || code == CC_SPLIT_TRANSACTION_ERROR;
 }
 
 void xhciHandleMouseEvent(XhciUsbDevice* d, uint code, uint residual) @nogc nothrow
@@ -668,8 +676,9 @@ void xhciHandleMouseEvent(XhciUsbDevice* d, uint code, uint residual) @nogc noth
             d.mouseRecover = true;
             return;
         }
-        kprintf("USB mouse: transfer error %u, stopping\n", code);
+        kprintf("USB mouse: transfer error %u, re-enumerating the device\n", code);
         d.mouseActive = false;
+        d.reenum = true;
         return;
     }
     d.mouseErrs = 0;
@@ -707,8 +716,9 @@ void xhciHandleKeyboardEvent(XhciUsbDevice* d, uint code, uint residual) @nogc n
             k.recover = true;
             return;
         }
-        kprintf("USB keyboard: transfer error %u, stopping\n", code);
+        kprintf("USB keyboard: transfer error %u, re-enumerating the device\n", code);
         k.active = false;
+        d.reenum = true;
         return;
     }
     k.errs = 0;
@@ -1341,8 +1351,9 @@ void xhciRecoverInputs() @nogc nothrow
                 }
                 else
                 {
-                    kprintf("USB mouse: could not recover from a transfer error, stopping\n");
+                    kprintf("USB mouse: could not recover from a transfer error, re-enumerating the device\n");
                     d.mouseActive = false;
+                    d.reenum = true;
                 }
             }
         }
@@ -1364,8 +1375,9 @@ void xhciRecoverInputs() @nogc nothrow
                 }
                 else
                 {
-                    kprintf("USB keyboard: could not recover from a transfer error, stopping\n");
+                    kprintf("USB keyboard: could not recover from a transfer error, re-enumerating the device\n");
                     k.active = false;
+                    d.reenum = true;
                 }
             }
         }
@@ -1826,12 +1838,16 @@ uint xhciSetupDevice(uint port, uint speed, XhciUsbDevice* parent, uint parentPo
 }
 
 // Reset a port and return its speed id, or 0 if no enabled device results.
-uint xhciResetPort(uint port) @nogc nothrow
+// An enabled port is normally left alone (a SuperSpeed link is trained and enabled by the
+// controller itself). `force` resets it anyway: needed when the device is already addressed
+// (a retry after a half-finished bring-up, a "soft re-plug"), because a device that still
+// holds an address does not answer Set Address and the bring-up would fail again.
+uint xhciResetPort(uint port, bool force) @nogc nothrow
 {
     size_t off = OP_PORTS + (port - 1) * 0x10;
     uint sc = xhciRd32(xhci.op, off);
 
-    if (!(sc & PORT_PED))
+    if (force || !(sc & PORT_PED))
     {
         xhciWr32(xhci.op, off, (sc & PORT_PRESERVE) | PORT_PR);
         if (!xhciWaitReg(xhci.op, off, PORT_PRC, PORT_PRC, 500))
@@ -1849,6 +1865,36 @@ uint xhciResetPort(uint port) @nogc nothrow
     if (!(sc & PORT_PED))
         return 0;
     return (sc >> 10) & 0xF;
+}
+
+// Reset a root port and bring up whatever is on it. A device that has just been reset or
+// powered up often fails its first Set Address / descriptor request, so that is retried a few
+// times (with a forced port reset in between, as an OS would). Returns the slot, or
+// XHCI_PORT_FAILED when nothing usable came out of it.
+ubyte xhciBringUpRootPort(uint p, bool force) @nogc nothrow
+{
+    size_t off = OP_PORTS + (p - 1) * 0x10;
+    for (uint attempt = 0; attempt < XHCI_ENUM_TRIES; attempt++)
+    {
+        if (attempt > 0)
+        {
+            clockDelayMs(200);
+            force = true;
+            if (!(xhciRd32(xhci.op, off) & PORT_CCS))
+                break;                                  // unplugged meanwhile
+            kprintf("USB: port %u: trying again (%u of %u)\n", p, attempt + 1, XHCI_ENUM_TRIES);
+        }
+        uint speed = xhciResetPort(p, force);
+        if (speed == 0)
+        {
+            kprintf("USB: port %u: reset failed\n", p);
+            continue;
+        }
+        uint slot = xhciSetupDevice(p, speed, null, 0);
+        if (slot != 0)
+            return cast(ubyte)slot;
+    }
+    return XHCI_PORT_FAILED;
 }
 
 void xhciEnumeratePorts() @nogc nothrow
@@ -1882,15 +1928,14 @@ void xhciEnumeratePorts() @nogc nothrow
         if (!(sc & PORT_CCS))
             continue;
         kprintf("xHCI: port %u: PORTSC %x\n", p, sc);
-        uint speed = xhciResetPort(p);
-        if (speed == 0)
+        ubyte child = xhciBringUpRootPort(p, false);
+        xhci.rootChild[p] = child;
+        if (child == XHCI_PORT_FAILED)
         {
-            kprintf("xHCI: port %u: reset failed\n", p);
-            xhci.rootChild[p] = XHCI_PORT_FAILED;
-            continue;
+            // Not given up on: xhciRootScan() tries this port again a few times
+            xhci.rootFails[p] = 1;
+            xhci.rootRetryAt[p] = clockNowNs() + 2_000_000_000UL;
         }
-        uint slot = xhciSetupDevice(p, speed, null, 0);
-        xhci.rootChild[p] = slot != 0 ? cast(ubyte)slot : XHCI_PORT_FAILED;
     }
 
     // Everything that happened up to now has been dealt with: forget the connect changes.
@@ -1917,10 +1962,24 @@ void xhciRootScan() @nogc nothrow
         // Something is plugged in that nobody has looked at: the same as a change. The change bit alone is
         // not enough: it is cleared at the end of xhciEnumeratePorts(), and a device that connected while
         // the others were being set up (slow ones, or on battery) was lost that way.
-        bool unseen = (sc & PORT_CCS) != 0 && xhci.rootChild[p] == 0;
-        if (!(sc & PORT_CSC) && !unseen)
+        // A device whose bring-up failed is tried again every couple of seconds (a few times), with
+        // a forced port reset: waiting for the user to re-plug it is not acceptable. Likewise a
+        // device that xhciReapDead() took out of service because its mouse/keyboard endpoint died.
+        bool due = clockNowNs() >= xhci.rootRetryAt[p];
+        bool unseen = (sc & PORT_CCS) != 0 && xhci.rootChild[p] == 0 && due;
+        bool retry = (sc & PORT_CCS) != 0 && xhci.rootChild[p] == XHCI_PORT_FAILED
+                     && xhci.rootFails[p] < XHCI_MAX_PORT_RETRIES && due;
+        bool changed = (sc & PORT_CSC) != 0;
+        if (!changed && !unseen && !retry)
             continue;
         xhciWr32(xhci.op, off, (sc & PORT_PRESERVE) | PORT_CHANGE_BITS);   // acknowledge
+        if (changed)
+        {
+            xhci.rootFails[p] = 0;                      // a real plug/unplug: start afresh
+            xhci.rootForce[p] = false;
+        }
+        else if (retry)
+            xhci.rootForce[p] = true;
 
         ubyte child = xhci.rootChild[p];
         if (child != 0 && child != XHCI_PORT_FAILED)
@@ -1940,15 +1999,51 @@ void xhciRootScan() @nogc nothrow
             continue;                                   // gone again; the next change event will say so
         xhciWr32(xhci.op, off, (sc & PORT_PRESERVE) | PORT_CHANGE_BITS);
 
-        uint speed = xhciResetPort(p);
-        if (speed == 0)
+        bool force = xhci.rootForce[p];
+        xhci.rootForce[p] = false;
+        ubyte newChild = xhciBringUpRootPort(p, force);
+        xhci.rootChild[p] = newChild;
+        if (newChild == XHCI_PORT_FAILED)
         {
-            kprintf("USB: port %u: reset failed\n", p);
-            xhci.rootChild[p] = XHCI_PORT_FAILED;
-            continue;
+            if (xhci.rootFails[p] < 255)
+                xhci.rootFails[p]++;
+            xhci.rootRetryAt[p] = clockNowNs() + 2_000_000_000UL;
         }
-        uint slot = xhciSetupDevice(p, speed, null, 0);
-        xhci.rootChild[p] = slot != 0 ? cast(ubyte)slot : XHCI_PORT_FAILED;
+        else
+            xhci.rootFails[p] = 0;
+    }
+}
+
+// Devices whose mouse/keyboard endpoint died for good (see the transfer error handling):
+// take them out of service and let the hot-plug scan bring them up again, the software
+// equivalent of the re-plug that used to be the only cure. At most once a second per port.
+void xhciReapDead() @nogc nothrow
+{
+    for (uint s = 1; s <= XHCI_MAX_SLOTS; s++)
+    {
+        XhciUsbDevice* d = &xhci.devs[s];
+        if (!d.present || !d.reenum)
+            continue;
+
+        uint port = d.port;
+        uint parentSlot = d.parentSlot;
+        uint parentPort = d.parentPort;
+        kprintf("USB: re-enumerating the device on slot %u\n", s);
+        xhciRemoveSlot(s);
+
+        if (parentSlot != 0)
+        {
+            // The hub scan sees a connected port without a child and enumerates it (it resets the port).
+            if (parentSlot <= XHCI_MAX_SLOTS && parentPort < 16)
+                xhci.devs[parentSlot].hubChild[parentPort] = 0;
+        }
+        else if (port != 0)
+        {
+            xhci.rootChild[port] = 0;
+            xhci.rootForce[port] = true;                // the device still has its address: reset the port
+            xhci.rootFails[port] = 0;
+            xhci.rootRetryAt[port] = clockNowNs() + 1_000_000_000UL;
+        }
     }
 }
 
@@ -1975,6 +2070,7 @@ public void xhciHotplugTick() @nogc nothrow
         if (!x.running)
             continue;
         xhci = x;
+        xhciReapDead();
         if (clockNowNs() >= x.nextRootScan)
         {
             xhciRootScan();
