@@ -10,14 +10,14 @@ The desktop manager is a separate client; it draws the wallpaper and taskbar and
 
 ## Comparison with Other Graphics Subsystems
 
-| Responsibility | DIOS | Unix / X Window System | Windows |
-| --- | --- | --- | --- |
-| Display and input endpoint | Kernel framebuffer/input code, exposed to the user-space server through syscalls and events | The X server manages the display and input devices and serves X clients | Kernel-mode subsystem (`win32k.sys`) and WDDM drivers manage display hardware and raw input, exposing Win32 APIs to clients |
-| Window manager | Part of GFXD | A separate window manager client; it controls placement, stacking, focus, and decorations | Built into the kernel-mode window manager (`win32k.sys`), which governs window hierarchy, focus, and message routing |
-| Composition | GFXD composes client surfaces, then asks the kernel to present pixels | A separate compositing manager is optional in the traditional model; X clients can also draw through the X server | User-space Desktop Window Manager (`dwm.exe`) composes client surfaces and renders decorations via DirectX |
-| Desktop shell | Separate userspace application | Separate userspace application | Separate userspace application (`explorer.exe`) |
+| Responsibility | DIOS | Unix / X Window System | Wayland | Windows |
+| --- | --- | --- | --- | --- |
+| Display and input endpoint | Kernel framebuffer/input subsystems, exposed to the userspace server through syscalls and events | The X server manages the display and input devices and serves X clients | Kernel DRM/KMS and evdev subsystems, accessed directly by the userspace compositor | Kernel-mode subsystem (`win32k.sys`) and WDDM drivers manage display hardware and raw input, exposing Win32 APIs to clients |
+| Window manager | Part of GFXD | A separate window manager client; it controls placement, stacking, focus, and decorations | Part of the Wayland compositor | Built into the kernel-mode window manager (`win32k.sys`), which governs window hierarchy, focus, and message routing |
+| Composition | GFXD composes client surfaces (shared memory), then asks the kernel to present pixels | A separate compositing manager is optional in the traditional model; X clients can also draw through the X server | The compositor combines client buffers (shared memory or DMA-BUF) and presents the frame via DRM/KMS | Userspace Desktop Window Manager (`dwm.exe`) composes client surfaces and renders decorations via DirectX |
+| Desktop shell | Separate application | Separate application | Often separate application, though sometimes built into the compositor | Separate application (`explorer.exe`) |
 
-DIOS is conceptually closest to a small, local display server plus window manager and compositor in one process. Unlike the usual X11 split, GFXD combines those roles; unlike Windows, its graphics server and desktop manager are ordinary userspace programs connected by the kernel event protocol.
+DIOS graphics stack is conceptually closest to Wayland, combining the display server, window manager, and compositor in one userspace process. Unlike the usual X11 split, GFXD unifies those roles; unlike Windows, its graphics server and desktop manager are ordinary userspace programs. Compared to Wayland, DIOS avoids a complex userspace wire protocol and socket layer by routing small, fixed-size events and shared-memory surface lifecycles directly through kernel syscalls.
 
 ## Graphics Protocol API
 
@@ -73,7 +73,7 @@ struct GfxEvent
 }
 ```
 
-Fields a, b, c, d are used to pass event parameters. Their meaning depends on the even type.
+Fields a, b, c, d are used to pass event parameters. Their meaning depends on the event type.
 
 Event type constants:
 
@@ -119,7 +119,7 @@ Window manager events, 0x1000..0x10FF range is reserved for these:
 Hint is a bit flag that indicates a boolean property of the window. It is passed to the server as `GfxEvent.a` of `GFX_EV_WM_HINTS` event.
 
 - `GFX_WIN_BORDERLESS` (1) - no window decoration, the window is just its drawable area
-- `GFX_WIN_FIXED` (2) - the user cannot move the window (it is still can be given a fixed position by setting `GFX_WIN_POSITION`)
+- `GFX_WIN_FIXED` (2) - the user cannot move the window (it can still be given a fixed position by setting `GFX_WIN_POSITION`)
 - `GFX_WIN_BOTTOM` (4) - always below all other windows; clicking it does not raise it above them
 - `GFX_WIN_POSITION` (8) - `GfxEvent.b`, `GfxEvent.c` are the screen position of the top left corner of the drawable area
 - `GFX_WIN_TOP` (16) - always above all other windows (popup menus, tooltips). Wins over `GFX_WIN_BOTTOM`
@@ -173,6 +173,10 @@ struct GfxRect
     int x, y, w, h;
 }
 ```
+
+### Protocol System Calls
+
+TODO
 
 ### Protocol Functions
 
@@ -234,7 +238,7 @@ Asks the window manager to treat the window in a special way: `flags` is a combi
 
 `void windowSetTitle(Window* win, const(char)[] title)`
 
-Sets the name shown on the desktop taskbar. GFXD keeps up to 15 bytes per window and sends the title to the desktop manager; the window library retains it and resends it when a graphics server starts. If no title is set, the taskbar falls back to the owner task ID.
+Sets the name shown on the desktop taskbar. GFXD keeps up to 63 bytes per window and sends the title to the desktop manager; the window library retains it and resends it when a graphics server starts. If no title is set, the taskbar falls back to the owner task ID.
 
 `void windowSetPosition(Window* win, int x, int y)`
 
