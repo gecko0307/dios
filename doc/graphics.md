@@ -1,10 +1,23 @@
 # The Graphics Protocol
 
-The DIOS kernel does not draw windows by itself. Instead, it provides a protocol that connects a userspace graphics server (the program that draws windows) with graphics clients (applications that need a window). This allows to implement any type of graphical interface entirely in the userspace. DIOS has a built-in graphics server, GFXD, that implements classic windowed interface.
+The DIOS kernel does not draw windows by itself. Instead, it manages the hardware framebuffer (supplied by the Limine bootloader) and implements a protocol that connects a userspace graphics server (the program that draws graphics) with graphics clients (applications that need graphics). This allows to implement any type of graphical interface entirely in the userspace. DIOS has a built-in graphics server, GFXD. It is also the window manager: it maps application surfaces, decides their order and focus, draws decorations, routes keyboard and mouse events to clients, combines the desktop and windows in memory, and presents the result through a kernel call.
 
 The screen belongs either to the console (the kernel shell) or to the graphics server. `Ctrl+F1` shows the shell, `Ctrl+F2` shows the server, `Ctrl+F3` stops it. If the server crashes, the console comes back. While the server is on screen the console keeps drawing into its scene buffer, so the shell is exactly as it was when you return to it.
 
-The server draws into its own back buffer and asks the kernel to copy it (or a rectangular region of it) to video memory. The kernel only does that while the server is on screen, so a server that does not know it was switched away can do no harm.
+The current presentation path is software composition and memory copying to the framebuffer; this protocol is not a GPU-accelerated graphics API. The server draws into its own back buffer and asks the kernel to copy it (or a rectangular region of it) to video memory. The kernel only does that while the server is on screen, so a server that does not know it was switched away can do no harm.
+
+The desktop manager is a separate client; it draws the wallpaper and taskbar and can launch applications.
+
+## Comparison with Other Graphics Subsystems
+
+| Responsibility | DIOS | Unix / X Window System | Windows |
+| --- | --- | --- | --- |
+| Display and input endpoint | Kernel framebuffer/input code, exposed to the user-space server through syscalls and events | The X server manages the display and input devices and serves X clients | Kernel-mode subsystem (`win32k.sys`) and WDDM drivers manage display hardware and raw input, exposing Win32 APIs to clients |
+| Window manager | Part of GFXD | A separate window manager client; it controls placement, stacking, focus, and decorations | Built into the kernel-mode window manager (`win32k.sys`), which governs window hierarchy, focus, and message routing |
+| Composition | GFXD composes client surfaces, then asks the kernel to present pixels | A separate compositing manager is optional in the traditional model; X clients can also draw through the X server | User-space Desktop Window Manager (`dwm.exe`) composes client surfaces and renders decorations via DirectX |
+| Desktop shell | Separate userspace application | Separate userspace application | Separate userspace application (`explorer.exe`) |
+
+DIOS is conceptually closest to a small, local display server plus window manager and compositor in one process. Unlike the usual X11 split, GFXD combines those roles; unlike Windows, its graphics server and desktop manager are ordinary userspace programs connected by the kernel event protocol.
 
 ## Graphics Protocol API
 
