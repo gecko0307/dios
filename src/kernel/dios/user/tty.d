@@ -23,7 +23,7 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.io.tty;
+module dios.user.tty;
 
 /**
  * Output channels ("ttys") for the standard output of user programs.
@@ -47,8 +47,8 @@ module dios.io.tty;
  * All of this runs in the kernel's single-threaded, non-preemptive context: no locks.
  */
 
-import dios.core.proc;
 import dios.memory.paging;
+import dios.user.proc;
 
 enum uint TTY_BUF_SIZE = 4096;          // bytes per channel, power of two
 enum uint TTY_IN_SIZE = 256;            // bytes of input (keys) per channel, power of two

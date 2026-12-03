@@ -82,7 +82,7 @@ import dios.drivers.framebuffer;
 import dios.drivers.keyboard;
 import dios.drivers.mouse;
 import dios.gfx.gfx;
-import dios.core.proc;
+import dios.user.proc;
 import dios.io.stdio;
 
 enum ulong SYS_GFX_INFO            = 0;

@@ -23,7 +23,7 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.core.proc;
+module dios.user.proc;
 
 /**
  * User-space processes.
@@ -99,9 +99,9 @@ import dios.fs.sysfile;
 import dios.gfx.gfx;
 import dios.gfx.console;
 import dios.io.stdio;
-import dios.io.tty;
 import dios.io.error;
 import dios.time.datetime;
+import dios.user.tty;
 import dios.core._version;
 
 enum ulong USER_IMAGE_MIN = 0x400000;

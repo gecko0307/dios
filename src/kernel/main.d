@@ -52,12 +52,12 @@ import dios.gfx.cursor;
 import dios.gfx.font;
 import dios.gfx.console;
 import dios.time.datetime;
-import dios.core.proc;
-import dios.core._version;
+import dios.user.proc;
 import dios.rng.csprng;
 import dios.io.stdio;
 import dios.io.error;
 import dios.shell.shell;
+import dios.core._version;
 
 struct BootInfo
 {

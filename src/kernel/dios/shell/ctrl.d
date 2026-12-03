@@ -44,7 +44,7 @@ import dios.drivers.ps2;
 import dios.gfx.gfx;
 import dios.gfx.console;
 import dios.io.stdio;
-import dios.core.proc;
+import dios.user.proc;
 
 struct DiagFlag
 {
