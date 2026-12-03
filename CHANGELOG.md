@@ -1,3 +1,8 @@
+DIOS 0.15.0 - TBD
+-----------------
+- **Kernel**:
+  - Kernel source code cleanup: all modules from `dios.core` are now organized into packages.
+
 DIOS 0.14.0 - 3 Dec
 -------------------
 - **Kernel**:
