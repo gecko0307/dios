@@ -63,12 +63,11 @@ size_t alignUp(size_t value, size_t alignment) @nogc nothrow
 
 version(X86_64)
 {
-    // All implemented in mem.s (see the comment there for why).
+    // Implemented in mem.s
     void* memcpy(void* dest, const(void)* src, size_t n) @nogc nothrow;
     void* memmove(void* dest, const(void)* src, size_t n) @nogc nothrow;
     void* memset(void* s, int c, size_t n) @nogc nothrow;
     int memcmp(const(void)* a, const(void)* b, size_t n) @nogc nothrow;
-
     void* fastMemcpyNT(void* dest, const(void)* src, size_t size) @nogc nothrow;
 }
 

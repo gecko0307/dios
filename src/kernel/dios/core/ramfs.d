@@ -26,13 +26,14 @@ DEALINGS IN THE SOFTWARE.
 module dios.core.ramfs;
 
 /**
- * The root file system: a tree that lives in RAM ("initramfs"). It is read-only except for
- * the directory /home, where files and directories can be created, changed, renamed and removed
- * (nothing survives a reboot).
+ * The root file system: a tree that lives in RAM (analogous to Linux initramfs).
+ * It is read-only except for the directory /home, where files and directories
+ * can be created, changed, renamed and removed (nothing survives a reboot).
  *
  * The bootloader loads one module, "rootfs.tar" (an ustar archive made by build.py), and
  * this file indexes it into a table of nodes. The data is not copied: a file node points
- * into the archive (a file in /home that is written to gets its own copy first). Everything the system needs to start (/bin, /etc, ...) comes from
+ * into the archive (a file in /home that is written to gets its own copy first).
+ * Everything the system needs to start (/bin, /etc, ...) comes from
  * here, so nothing depends on a disk being present or on other boot modules.
  *
  * Disks are mounted below /mnt (see fs.d). /mnt and /home always exist, even when the archive

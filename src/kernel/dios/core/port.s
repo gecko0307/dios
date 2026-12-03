@@ -1,6 +1,4 @@
-; -------------------------
-; dios/core/port.s
-; -------------------------
+; port.s
 bits 64
 
 global kPortReadByte
