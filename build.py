@@ -385,7 +385,7 @@ def compile_user(user_out: Path, ulib_out: Path, flag_sets: dict, only=None):
             *[str(obj.relative_to(ROOT)) for obj in objects],
             str(ulib_out.relative_to(ROOT)),
         ])
-        print(f"user: {out.relative_to(ROOT)}")
+        print(f"Compiled user program {out.relative_to(ROOT)}")
 
 
 def compile_kernel(kernel_out: Path, flag_sets: dict):
@@ -401,6 +401,7 @@ def compile_kernel(kernel_out: Path, flag_sets: dict):
         "-o", str(kernel_out.relative_to(ROOT)),
         *[str(obj.relative_to(ROOT)) for obj in objects],
     ])
+    print(f"Compiled kernel {kernel_out.relative_to(ROOT)}")
 
 
 def build_rootfs(user_out: Path, programs):

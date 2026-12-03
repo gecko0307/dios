@@ -56,6 +56,7 @@ extern(C)
     // A failed assert ends the program.
     void _d_assert(string file, uint line) @nogc nothrow
     {
+        // TODO: assertionError(file, line) from ulib.core.error
         uexit(1);
     }
 }

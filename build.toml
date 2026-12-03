@@ -33,8 +33,8 @@ d_base = [
 d_release = ["-release", "-O3"]
 d_debug = ["-O0", "-g", "-d-debug"]
 d_kernel = ["-I=src/kernel", "-code-model=kernel"]
-d_ulib = ["-I=src/ulib"]
-d_user = ["-I=src/ulib"]
+d_ulib = ["-I=src/ulib", "--d-version=DIOS"]
+d_user = ["-I=src/ulib", "--d-version=DIOS"]
 ld_kernel = [
     "-m", "elf_x86_64",
     "-z", "max-page-size=0x1000",
