@@ -42,8 +42,8 @@ import dios.drivers.xhci;
 import dios.drivers.keyboard;
 import dios.drivers.ps2;
 import dios.gfx.gfx;
+import dios.gfx.console;
 import dios.core.stdio;
-import dios.core.console;
 import dios.core.proc;
 
 struct DiagFlag

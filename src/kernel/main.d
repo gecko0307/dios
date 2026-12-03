@@ -50,12 +50,12 @@ import dios.gfx.proto;
 import dios.gfx.logo;
 import dios.gfx.cursor;
 import dios.gfx.font;
+import dios.gfx.console;
 import dios.core.proc;
 import dios.core.error;
 import dios.core._version;
 import dios.core.datetime;
 import dios.core.csprng;
-import dios.core.console;
 import dios.core.stdio;
 import dios.shell.shell;
 

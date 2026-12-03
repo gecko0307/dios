@@ -26,7 +26,7 @@ DEALINGS IN THE SOFTWARE.
 module dios.core.stdio;
 
 import core.stdc.stdarg;
-import dios.core.console;
+import dios.gfx.console;
 import dios.gfx.gfx;
 
 enum StdioMode
