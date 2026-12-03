@@ -26,11 +26,10 @@ For more information, please refer to <https://unlicense.org>
 module ulib.core.process;
 
 import ulib.dios.sys;
+public import ulib.libc.stdlib: exit;
 
 pragma(inline, true)
 uint processId() nothrow @nogc
 {
     return cast(uint)ugetpid();
 }
-
-alias exit = ulib.dios.sys.uexit;

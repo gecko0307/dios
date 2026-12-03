@@ -56,7 +56,6 @@ extern(C)
     // A failed assert ends the program.
     void _d_assert(string file, uint line) @nogc nothrow
     {
-        sys_call(0, 134, 0, 0);
-        for (;;) {}
+        uexit(1);
     }
 }
