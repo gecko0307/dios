@@ -23,6 +23,10 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/*
+ * x86_64 CPU control and features.
+ */
 module dios.x86_64.cpu;
 
 extern(C):
@@ -174,16 +178,42 @@ private bool avxEnable(uint ecx1) @nogc nothrow
     return true;
 }
 
+///
 void gdtFlush(const(void)* gdtr) @nogc nothrow;
 void idtLoad(const(void)* idtr) @nogc nothrow;
 void tssLoad(ushort selector) @nogc nothrow;
 
+/**
+ * Loads a new PML4 physical address into the CR3 control register,
+ * switching the active virtual address space.
+ * Writing to CR3 automatically flushes all non-global TLB entries
+ * (entries without `PTE_GLOBAL` set when `CR4.PGE` is enabled).
+ * Implemented in assembly (`dios/x86_64/cpu.s`).
+ *
+ * Params:
+ *   pml4_phys = 4 KiB-aligned physical address of the target PML4 table.
+ */
+void cpuWriteCR3(ulong pml4_phys) @nogc nothrow;
+
+/**
+ * Reads and returns the current value of the CR3 control register.
+ * Implemented in assembly (`dios/x86_64/cpu.s`).
+ *
+ * Returns:
+ *   Physical address of the currently active PML4 table (plus any 
+ *   PCID/flag bits in lower 12 bits, if enabled).
+ */
+ulong cpuReadCR3() @nogc nothrow;
+
+///
 ulong cpuReadCR4() @nogc nothrow;
 void cpuWriteCR4(ulong value) @nogc nothrow;
 
+///
 ulong cpuXgetbv0() @nogc nothrow;
 void cpuXsetbv0(ulong value) @nogc nothrow;
 
+///
 ulong cpuReadMsr(uint msr) @nogc nothrow;
 void cpuWriteMsr(uint msr, ulong value) @nogc nothrow;
 void cpuCpuid(uint leaf, uint subleaf, uint* outEaxEbxEcxEdx) @nogc nothrow;
@@ -203,6 +233,7 @@ void cpuHlt() @nogc nothrow;
 /// Reset the machine by deliberately triple-faulting. Does not return.
 void cpuTripleFault() @nogc nothrow;
 
+///
 void* isrStubAddress(uint vector) @nogc nothrow;
 
 enum uint MSR_APIC_BASE = 0x1B;
@@ -215,6 +246,7 @@ bool cpuHasApic() @nogc nothrow
     return (r[3] & (1u << 9)) != 0;
 }
 
+///
 bool cpuHasX2Apic() @nogc nothrow
 {
     uint[4] r;
@@ -222,6 +254,7 @@ bool cpuHasX2Apic() @nogc nothrow
     return (r[2] & (1u << 21)) != 0;
 }
 
+///
 bool cpuHasRdrand() @nogc nothrow
 {
     uint[4] r;

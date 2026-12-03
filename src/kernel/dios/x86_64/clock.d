@@ -25,7 +25,7 @@ DEALINGS IN THE SOFTWARE.
 */
 
 /**
- * Time keeping. Replaces the legacy pitTimeTicks().
+ * Time keeping. Replaces the legacy `pitTimeTicks`.
  *
  *  - Monotonic nanosecond clock: the HPET main counter (ACPI HPET table).
  *    If the machine has no HPET we fall back to the PIT (and keep it fed

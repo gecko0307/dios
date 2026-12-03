@@ -1,8 +1,6 @@
 ; mem.s
 bits 64
 
-global getCR3
-global setCR3
 global fastMemcpyNT
 global vmemInvalidatePage
 global memcpy
@@ -11,17 +9,6 @@ global memset
 global memcmp
 
 section .text
-
-getCR3:
-    mov rax, cr3
-    ret
-
-; Caller provides the physical address of the PML4 in RDI (SysV ABI).
-setCR3:
-    mov rax, rdi
-    and rax, 0xFFFFFFFFFFFFF000
-    mov cr3, rax
-    ret
 
 ; void vmemInvalidatePage(ulong vaddr)
 vmemInvalidatePage:

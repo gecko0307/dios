@@ -57,11 +57,10 @@ DEALINGS IN THE SOFTWARE.
  */
 module dios.memory.vmem;
 
+public import dios.x86_64.cpu: cpuWriteCR3, cpuReadCR3;
 import dios.memory.mem;
 import dios.memory.paging;
 import dios.io.stdio;
-
-version(X86_64):
 
 extern(C):
 
@@ -155,28 +154,6 @@ __gshared ulong PML4_PHYS;
 __gshared ulong MMIO_NEXT = 0xffffff1fc0000000UL;
 
 /**
- * Loads a new PML4 physical address into the CR3 control register,
- * switching the active virtual address space.
- * Writing to CR3 automatically flushes all non-global TLB entries
- * (entries without `PTE_GLOBAL` set when `CR4.PGE` is enabled).
- * Implemented in assembly (`mem.s`).
- *
- * Params:
- *   pml4_phys = 4 KiB-aligned physical address of the target PML4 table.
- */
-void setCR3(ulong pml4_phys) @nogc nothrow;
-
-/**
- * Reads and returns the current value of the CR3 control register.
- * Implemented in assembly (`mem.s`).
- *
- * Returns:
- *   Physical address of the currently active PML4 table (plus any 
- *   PCID/flag bits in lower 12 bits, if enabled).
- */
-ulong getCR3() @nogc nothrow;
-
-/**
  * Invalidates the TLB entry for a single virtual address using the
  * `invlpg` instruction. Must be called after modifying or unmapping 
  * an existing page table entry so the CPU does not continue using a 
@@ -242,7 +219,7 @@ void* vmemAllocTable(ulong* out_phys) @nogc nothrow
  * Sets `HHDM_OFFSET` from `ramInfo`, allocates a fresh root PML4 table, clones
  * the bootloader's top-level PML4 entries so existing mappings (kernel image,
  * HHDM, stack, framebuffer) remain valid, stores the new root in `PML4_PHYS`,
- * and activates it via `setCR3`.
+ * and activates it via `cpuWriteCR3`.
  *
  * Note:
  *   Only the top-level PML4 table is copied; lower-level tables (PDPT, PD, PT)
@@ -265,11 +242,11 @@ int vmemInit(RAMInfo* ramInfo) @nogc nothrow
     void* pml4_virt = vmemAllocTable(&pml4_phys);
     if (!pml4_virt) return -1;
 
-    ulong old_pml4 = getCR3() & PTE_ADDR_MASK;
+    ulong old_pml4 = cpuReadCR3() & PTE_ADDR_MASK;
     memcpy(pml4_virt, cast(void*)vmemPhysToVirt(old_pml4), 4096);
 
     PML4_PHYS = pml4_phys;
-    setCR3(pml4_phys);
+    cpuWriteCR3(pml4_phys);
     return 0;
 }
 
@@ -409,7 +386,7 @@ bool vmemTranslate(ulong vaddr, ulong* phys) @nogc nothrow
     if (top != 0 && top != 0x1FFFF)
         return false;                       // not canonical
 
-    ulong e = vmemReadEntry(cast(void*)vmemPhysToVirt(getCR3() & PTE_ADDR_MASK), idx_pml4(vaddr));
+    ulong e = vmemReadEntry(cast(void*)vmemPhysToVirt(cpuReadCR3() & PTE_ADDR_MASK), idx_pml4(vaddr));
     if (!(e & PTE_PRESENT)) return false;
     e = vmemReadEntry(cast(void*)vmemPhysToVirt(e & PTE_ADDR_MASK), idx_pdpt(vaddr));
     if (!(e & PTE_PRESENT)) return false;

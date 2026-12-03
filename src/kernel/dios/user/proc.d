@@ -809,8 +809,10 @@ bool taskRunnable(const(Task)* t, ulong nowNs) @nogc nothrow
     }
 }
 
-// Round robin, starting after the current task; the current task comes last. Task 0 is
-// always Ready, so something is always found.
+/**
+ * Round robin, starting after the current task; the current task comes last.
+ * Task 0 is always Ready, so something is always found.
+ */
 Task* taskPick() @nogc nothrow
 {
     ulong now = clockNowNs();
@@ -828,7 +830,7 @@ Task* taskPick() @nogc nothrow
     return taskAt(0);
 }
 
-/// Is any task besides task 0 ready to run? (The main loop only sleeps when none is.)
+/// Is any task besides task 0 ready to run? The main loop only sleeps when none is.
 bool procOthersReady() @nogc nothrow
 {
     ulong now = clockNowNs();
@@ -838,9 +840,11 @@ bool procOthersReady() @nogc nothrow
     return false;
 }
 
-/// Give the CPU to the next runnable task; returns when this task is picked again. The
-/// caller sets its own state first (Ready to just yield, Sleep/WaitKey to block). Interrupts
-/// are off during the switch and restored to this task's own setting afterwards.
+/**
+ * Give the CPU to the next runnable task; returns when this task is picked again. The
+ * caller sets its own state first (Ready to just yield, Sleep/WaitKey to block). Interrupts
+ * are off during the switch and restored to this task's own setting afterwards.
+ */
 void taskSchedule() @nogc nothrow
 {
     ulong flags = cpuIrqSave();
@@ -850,8 +854,8 @@ void taskSchedule() @nogc nothrow
     {
         cur = next;
         ulong want = (next.pml4Phys != 0) ? next.pml4Phys : PML4_PHYS;
-        if ((getCR3() & PTE_ADDR_MASK) != want)
-            setCR3(want);
+        if ((cpuReadCR3() & PTE_ADDR_MASK) != want)
+            cpuWriteCR3(want);
         if (next.pml4Phys != 0)
         {
             // The next ring 3 -> ring 0 transition (interrupt or syscall) lands on its stack.
@@ -860,7 +864,7 @@ void taskSchedule() @nogc nothrow
             syscallSetStack(top);
         }
         sysfileBind(next.files.ptr);
-        procCwdCopy(prev.cwd.ptr, fsCwd.ptr);       // each task has its own current directory
+        procCwdCopy(prev.cwd.ptr, fsCwd.ptr); // each task has its own current directory
         procCwdCopy(fsCwd.ptr, next.cwd.ptr);
         sliceTicks = 0;
         taskSwitch(&prev.savedSp, next.savedSp);

@@ -23,6 +23,11 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/*
+ * Legacy PIT timer.
+ * On modern computers HPET is used instead (see clock.d).
+ */
 module dios.x86_64.pit;
 
 import dios.x86_64.port;
@@ -49,8 +54,10 @@ ushort pitRead() @nogc nothrow
     return cast(ushort)((pitHigh << 8) | pitLow);
 }
 
-// Program channel 0 ourselves: rate generator (mode 2), reload 65536.
-// Under UEFI nobody promises the PIT is configured.
+/**
+ * Program channel 0 ourselves: rate generator (mode 2), reload 65536.
+ * Under UEFI nobody promises the PIT is configured.
+ */
 void pitInit() @nogc nothrow
 {
     kPortWriteByte(PIT.CommandPort, 0x34);
@@ -60,8 +67,10 @@ void pitInit() @nogc nothrow
     pitPrevCount = pitRead();
 }
 
-// Must be called at least once every ~54 ms (one full counter wrap).
-// The counter counts DOWN, so elapsed = prev - cur, modulo 65536.
+/**
+ * Must be called at least once every ~54 ms (one full counter wrap).
+ * The counter counts DOWN, so elapsed = prev - cur, modulo 65536.
+ */
 ulong pitTimeTicks() @nogc nothrow
 {
     ushort cur = pitRead();

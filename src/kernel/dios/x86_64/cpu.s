@@ -9,6 +9,8 @@ global fpuUseXsave
 global gdtFlush
 global idtLoad
 global tssLoad
+global cpuReadCR3
+global cpuWriteCR3
 global cpuReadCR4
 global cpuWriteCR4
 global cpuXgetbv0
@@ -286,6 +288,18 @@ taskTrampolineAddress:
 tssLoad:
     mov ax, di
     ltr ax
+    ret
+
+; ulong cpuReadCR3()
+cpuReadCR3:
+    mov rax, cr3
+    ret
+
+; void cpuWriteCR3(ulong pml4_phys)
+cpuWriteCR3:
+    mov rax, rdi
+    and rax, 0xFFFFFFFFFFFFF000
+    mov cr3, rax
     ret
 
 ; ulong cpuReadCR4()
