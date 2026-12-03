@@ -61,7 +61,7 @@ enum ubyte PCI_CONFIG_BAR5 = 0x24;
 enum ushort PCI_CMD_IO = 0x1;
 enum ushort PCI_CMD_MEMORY = 0x2;
 enum ushort PCI_CMD_BUSMASTER = 0x4;
-enum ushort PCI_CMD_INTX_OFF = 0x400;       // bit 10: the device may not raise its INTx line
+enum ushort PCI_CMD_INTX_OFF = 0x400; // bit 10: the device may not raise its INTx line
 
 enum ushort PCI_VENDOR_INTEL = 0x8086;
 enum ushort PCI_VENDOR_NVIDIA = 0x10DE;

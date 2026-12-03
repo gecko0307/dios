@@ -25,9 +25,87 @@ DEALINGS IN THE SOFTWARE.
 */
 module dios.drivers.gpu.intel;
 
+import core.volatile;
+import dios.io.stdio;
+
 enum ushort GPU_DEV_INTEL_IRIS_XE_GRAPHICS = 0x9A49;
+
+enum PLANE_CTL_1_A = 0x70180;
+enum PLANE_STRIDE_1_A = 0x70188;
+enum PLANE_SIZE_1_A = 0x70190;
+enum PLANE_SURF_1_A = 0x7019C;
+
+enum FORCEWAKE_RENDER_GEN9 = 0xA278;
+enum FORCEWAKE_ACK_RENDER_GEN9 = 0xD84;
+enum FORCEWAKE_MT = 0xA188;
+enum FORCEWAKE_MT_ACK = 0x130044;
+
+struct IntelGpu
+{
+    ubyte* mmioBase;
+    ulong* ggttBase; // In Gen12 each GGTT record (PTE) is 64-bit long
+
+    uint read32(uint reg) const nothrow @nogc
+    {
+        return volatileLoad(cast(uint*)(mmioBase + reg));
+    }
+
+    void write32(uint reg, uint val) nothrow @nogc
+    {
+        volatileStore(cast(uint*)(mmioBase + reg), val);
+    }
+
+    // Write a Page Table Entry to GGTT
+    void writeGgtt(uint pageIndex, ulong physAddr, bool valid = true) nothrow @nogc
+    {
+        // Bits 45:12 - physical address of a page (4KiB-aligned)
+        // Bit 0 - valid (1 = page is active)
+        ulong pte = (physAddr & 0x00003FFFFFFFF000UL) | (valid ? 1UL : 0UL);
+        volatileStore(&ggttBase[pageIndex], pte);
+    }
+}
+
+void forcewakeEnable(IntelXeGpu* gpu) nothrow @nogc
+{
+    // Enable GT/Render
+    gpu.write32(FORCEWAKE_MT, 0x00010001);
+    
+    // Wait for the hardware
+    while ((gpu.read32(FORCEWAKE_MT_ACK) & 0x1) == 0) {
+        // pause
+    }
+}
 
 void gpuIntelIrisXeInit(void* gttmmadr) nothrow @nogc
 {
+    // GTTMMADR:
+    // 0x000000..0x7FFFFF - MMIO registers
+    // 0x800000..0xFFFFFF - Global Graphics Translation Table (GGTT)
+    auto base = cast(ubyte*)gttmmadr;
+    IntelGpu gpu = {
+        mmioBase: base,
+        ggttBase: cast(ulong*)(base + 0x800000)
+    };
+    
+    // Plane 1A Control
+    uint planeCtl = gpu.read32(PLANE_CTL_1_A);
+    if (planeCtl == 0xFFFFFFFF)
+        // Error: BAR0 is not mapped
+        return;
+    
+    uint planeSize = gpu.read32(PLANE_SIZE_1_A);
+    uint width = (planeSize & 0xFFFF) + 1;
+    uint height = ((planeSize >> 16) & 0x1FFF) + 1;
+
+    uint strideBlocks = gpu.read32(PLANE_STRIDE_1_A) & 0x7FF;
+    uint pitchBytes = strideBlocks * 64;
+
+    // Framebuffer offset in GGTT (usually 0)
+    uint currentSurfOffset = gpu.read32(PLANE_SURF_1_A) & 0xFFFFF000;
+    
+    kprintf("Plane size: %ux%u\n", width, height);
+    kprintf("Plane pitch: %u byte(s)\n", pitchBytes);
+    kprintf("Framebuffer offset: %llx\n", currentSurfOffset);
+
     // TODO
 }
