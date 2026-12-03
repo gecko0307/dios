@@ -84,7 +84,7 @@ enum uint CMD_HISTORY = 32;       // commands that can be brought back with the 
 enum uint CUR_MAX = 2048;         // longest line: it is split when it gets that long
 enum int WHEEL_LINES = 3;  // lines per notch of the mouse wheel
 
-enum uint COLOR_BG     = 0x001E2D48;
+enum uint COLOR_BG     = 0x00141C2C; //0x001E2D48;
 enum uint COLOR_FG     = 0x00FFFFFF;
 enum uint COLOR_CURSOR = 0x00FFFFFF;
 enum uint COLOR_SCROLLBAR = 0x00536484;
