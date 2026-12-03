@@ -23,47 +23,54 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.core.acpi;
 
 /**
- * Minimal ACPI table reader: RSDP -> XSDT/RSDT -> MADT (interrupt controller
- * layout) and HPET (high precision timer). No AML interpreter - we only need
- * static tables.
+ * Advanced Configuration and Power Interface is an open standard
+ * that brings power management under the control of the operating system.
  *
+ * This module provides a minimal ACPI table reader:
+ * RSDP -> XSDT/RSDT -> MADT (interrupt controller layout) and HPET (high precision timer).
+ * No AML interpreter - we only need static tables.
  * Every table is mapped explicitly (read-only, write-back like the HHDM) instead
  * of assuming the bootloader's HHDM covers firmware regions. The mappings are
  * never freed - there are a handful of tables and virtual space is plentiful.
  * Everything in the tables is little-endian and not necessarily aligned, so
  * fields are read byte-wise.
  */
+module dios.core.acpi;
+
 import dios.bootloader.limine;
 import dios.core.stdio;
 import dios.core.vmem;
 import dios.core.cpu;
 import dios.core.port;
 
-enum uint ACPI_MAX_IOAPICS = 8;
-enum uint ACPI_MAX_ISOS    = 32;
+///
+enum: uint
+{
+    ACPI_MAX_IOAPICS = 8,
+    ACPI_MAX_ISOS    = 32,
+    ACPI_MAX_TABLES  = 40
+}
 
-struct AcpiIoApic
+/// Input/Output Advanced Programmable Interrupt Controller.
+struct ACPI_IOAPIC
 {
     ubyte id;
     uint addr;
     uint gsiBase;
 }
 
-// Interrupt Source Override: ISA IRQ `source` is wired to global system interrupt `gsi`.
-struct AcpiIso
+/// Interrupt Source Override: ISA IRQ `source` is wired to global system interrupt `gsi`.
+struct ACPI_ISO
 {
     ubyte source;
     uint gsi;
-    ushort flags;   // bits 0-1 polarity, bits 2-3 trigger (0 = bus default)
+    ushort flags; // bits 0-1 polarity, bits 2-3 trigger (0 = bus default)
 }
 
-enum uint ACPI_MAX_TABLES = 40;
-
-// One entry of the RSDT/XSDT, cached for the `acpi` shell command.
-struct AcpiTableRef
+/// One entry of the RSDT/XSDT, cached for the `acpi` shell command.
+struct ACPITableRef
 {
     char[4] sig;
     ubyte revision;
@@ -71,13 +78,13 @@ struct AcpiTableRef
     ulong phys;
 }
 
-struct AcpiInfo
+struct ACPIInfo
 {
     bool valid;
     ubyte rsdpRevision;
     bool rootIsXsdt;
     uint numTables;
-    AcpiTableRef[ACPI_MAX_TABLES] tables;
+    ACPITableRef[ACPI_MAX_TABLES] tables;
     bool resetSupported;    // FADT RESET_REG usable
     ubyte resetSpace;       // address space: 0 memory, 1 I/O, 2 PCI config
     ulong resetAddr;
@@ -88,9 +95,9 @@ struct AcpiInfo
     ulong lapicAddr;
     uint cpuCount;          // enabled / online-capable processors
     uint numIoApics;
-    AcpiIoApic[ACPI_MAX_IOAPICS] ioapics;
+    ACPI_IOAPIC[ACPI_MAX_IOAPICS] ioapics;
     uint numIsos;
-    AcpiIso[ACPI_MAX_ISOS] isos;
+    ACPI_ISO[ACPI_MAX_ISOS] isos;
     ulong hpetAddr;
     bool fadtFound;
     bool s5Found;
@@ -101,7 +108,7 @@ struct AcpiInfo
     ubyte sleepTypeB;
 }
 
-__gshared AcpiInfo acpi;
+__gshared ACPIInfo acpi;
 
 extern(C):
 
@@ -118,7 +125,7 @@ ushort acpiRd16(const(ubyte)* p, size_t off) @nogc nothrow
 uint acpiRd32(const(ubyte)* p, size_t off) @nogc nothrow
 {
     return cast(uint)p[off] | (cast(uint)p[off + 1] << 8) |
-           (cast(uint)p[off + 2] << 16) | (cast(uint)p[off + 3] << 24);
+          (cast(uint)p[off + 2] << 16) | (cast(uint)p[off + 3] << 24);
 }
 
 ulong acpiRd64(const(ubyte)* p, size_t off) @nogc nothrow
@@ -189,7 +196,7 @@ void acpiParseMadt(const(ubyte)* t, uint len) @nogc nothrow
         {
             if (acpi.numIoApics < ACPI_MAX_IOAPICS)
             {
-                AcpiIoApic* io = &acpi.ioapics[acpi.numIoApics++];
+                ACPI_IOAPIC* io = &acpi.ioapics[acpi.numIoApics++];
                 io.id = t[off + 2];
                 io.addr = acpiRd32(t, off + 4);
                 io.gsiBase = acpiRd32(t, off + 8);
@@ -199,7 +206,7 @@ void acpiParseMadt(const(ubyte)* t, uint len) @nogc nothrow
         {
             if (t[off + 2] == 0 && acpi.numIsos < ACPI_MAX_ISOS)    // bus 0 = ISA
             {
-                AcpiIso* iso = &acpi.isos[acpi.numIsos++];
+                ACPI_ISO* iso = &acpi.isos[acpi.numIsos++];
                 iso.source = t[off + 3];
                 iso.gsi = acpiRd32(t, off + 4);
                 iso.flags = acpiRd16(t, off + 8);
@@ -306,8 +313,10 @@ bool acpiAmlInteger(const(ubyte)* aml, uint amlLen, uint* offset,
     return false;
 }
 
-// This is deliberately not a general AML interpreter. It recognizes the
-// conventional Name (_S5_, Package (...) { SleepTypeA, SleepTypeB, ... }).
+/**
+ * This is deliberately not a general AML interpreter. It recognizes the
+ * conventional Name (_S5_, Package (...) { SleepTypeA, SleepTypeB, ... }).
+ */
 bool acpiFindS5(const(ubyte)* dsdt, uint len, ubyte* typeA, ubyte* typeB) @nogc nothrow
 {
     if (len < 8)
@@ -418,8 +427,10 @@ void acpiParseFadt(const(ubyte)* t, uint len) @nogc nothrow
     acpi.s5Found = acpiFindS5(dsdt, dsdtLen, &acpi.sleepTypeA, &acpi.sleepTypeB);
 }
 
-/// Pulse the FADT reset register. Returns false if the firmware does not offer
-/// one; on success the machine normally resets before this returns.
+/**
+ * Pulse the FADT reset register. Returns false if the firmware does not offer
+ * one; on success the machine normally resets before this returns.
+ */
 bool acpiReset() @nogc nothrow
 {
     if (!acpi.resetSupported)
@@ -439,8 +450,10 @@ bool acpiReset() @nogc nothrow
     return true;
 }
 
-/// Request ACPI S5 (soft power-off). Returns false if firmware data is absent.
-/// A successful request normally powers the machine off before this returns.
+/**
+ * Request ACPI S5 (soft power-off). Returns false if firmware data is absent.
+ * A successful request normally powers the machine off before this returns.
+ */
 bool acpiPoweroff() @nogc nothrow
 {
     if (!acpi.s5Found || acpi.pm1aControlPort == 0 || acpi.pm1ControlLength < 2)
@@ -474,7 +487,7 @@ bool acpiPoweroff() @nogc nothrow
 
 bool acpiInit(ulong hhdmOffset) @nogc nothrow
 {
-    acpi = AcpiInfo.init;
+    acpi = ACPIInfo.init;
 
     if (rsdpRequest.response is null || rsdpRequest.response.address is null)
         return false;
@@ -528,7 +541,7 @@ bool acpiInit(ulong hhdmOffset) @nogc nothrow
             continue;
         if (acpi.numTables < ACPI_MAX_TABLES)
         {
-            AcpiTableRef* r = &acpi.tables[acpi.numTables++];
+            ACPITableRef* r = &acpi.tables[acpi.numTables++];
             for (uint k = 0; k < 4; k++)
                 r.sig[k] = cast(char)hdr[k];
             r.length = acpiRd32(hdr, 4);

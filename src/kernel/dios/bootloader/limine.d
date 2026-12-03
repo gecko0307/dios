@@ -23,6 +23,20 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/**
+ * Limine boot protocol, base revision 1.
+ *
+ * Limine is a portable bootloader that simplifies running a kernel in long mode.
+ * It also provides a request ABI to retrieve important information such as
+ * the memory map, linear framebuffer, kernel file info and other.
+ *
+ * DIOS is a higher-half kernel that is placed in the topmost 2 GiB of the address space,
+ * which is mandatory by the protocol (see linker.ld).
+ * Standard base virtual address 0xffffffff80000000 is used.
+ * After loading, limine recognizes and fills in symbols in the ".limine_requests" section,
+ * and they are readily available for reading by the kernel.
+ */
 module dios.bootloader.limine;
 
 import ldc.attributes;
@@ -300,6 +314,7 @@ __gshared ulong[4] limineRequestsStart = [0xf6b8f4b39de7d1ae, 0xfab91a6940fcb9cf
 @(section(".limine_requests_end"))
 __gshared ulong[2] limineRequestsEnd = [0xadc0e0531bb10d03, 0x9572709f31764c62];
 
+// TODO: replace this with reading blob from a file
 bool limineIsBiosBlobPath(const(char)* path) @nogc nothrow
 {
     const(char)* tail = "limine-bios-hdd.bin";

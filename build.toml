@@ -32,7 +32,7 @@ d_base = [
 ]
 d_release = ["-release", "-O3"]
 d_debug = ["-O0", "-g", "-d-debug"]
-d_kernel = ["-I=src/kernel", "-code-model=medium"]
+d_kernel = ["-I=src/kernel", "-code-model=kernel"]
 d_ulib = ["-I=src/ulib"]
 d_user = ["-I=src/ulib"]
 ld_kernel = [
