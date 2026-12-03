@@ -23,11 +23,14 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
 */
+
+/**
+ * Minimal D runtime for DIOS user programs.
+ */
 module object;
 
 import ulib.dios.sys;
 
-// Minimal runtime for user programs (the kernel has its own, in src/object.d).
 alias size_t = typeof(int.init.sizeof);
 alias ptrdiff_t = typeof(cast(void*)0 - cast(void*)0);
 alias string = immutable(char)[];
