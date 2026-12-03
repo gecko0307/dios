@@ -26,8 +26,24 @@ DEALINGS IN THE SOFTWARE.
 
 /*
  * Virtual memory manager.
+ * Maps virtual address spaces to physical memory pages, which allows
+ * each process have its own isolated memory.
  *
- * Maps virtual address spaces to physical memory pages.
+ * x86_64 virtual memory model utilizes table-based address translation.
+ * DIOS uses Level-4 Page Map Table (PML4) that allows to map 48-bit
+ * virtual addresses to 52-bit physical addresses.
+ * PML4 contains 512 64-bit entries, each pointing to a lower-level
+ * page map table: PML4 -> PDP -> PD -> PT -> offset.
+ *
+ * Structure of a virtual address is as follows:
+ * - bits 47-39 point to a Page Directory Pointer Table (PDP) inside PML4
+ * - bits 38-30 point to a Page Directory (PD) inside a PDP
+ * - bits 29-21 point to a Page Table (PT) inside a PD
+ * - bits 11-0 point is a byte offset inside a PT.
+ *
+ * Bits 63-48 store copies of bit 47 (sign extend).
+ * It bit 47 is 0, the address is in user space.
+ * If bit 47 is 1, the address is in kernel space.
  */
 module dios.memory.vmem;
 
