@@ -33,6 +33,11 @@ module main;
  * instead of the kernel console. It reads the channel (chRead) and draws the characters
  * into rows of characters: 80x25 to begin with, and as many as fit when the user resizes the window.
  *
+ * Text is drawn with a TrueType font: /etc/gterm/font.ttf, or Inter (the system UI font) when that is
+ * missing. The glyphs are rendered once at start (ulib.gfx.text, TextCellFont) and the size of a character
+ * cell follows from the font, so a monospace font is the best choice; with a proportional one the characters
+ * are centered in cells as wide as a digit.
+ *
  * Bytes GTerm understands: printable ASCII, '\n', '\r' (back to the start of the line), 8 (backspace),
  * 9 (tab), 12 (clear).
  *
@@ -64,30 +69,25 @@ module main;
 
 import ulib.dios;
 import ulib.gfx;
+import ulib.gfx.text;
 
 enum uint INIT_COLS = 80; // the size of the grid when the window opens
 enum uint INIT_ROWS = 25;
-enum int CELL_W = 7; // distance between two characters
-enum int CELL_H = 14;
-enum int GLYPH_W = 8; // size of a glyph in the font picture (wider than CELL_W: they overlap)
-enum int GLYPH_H = 14;
-enum int ATLAS_COLS = 16; // glyph c is at column c % 16, row c / 16
+enum int FONT_PIXEL_HEIGHT = 18; // ascent to descent of the font, in pixels; the cell size comes from it
 enum int MARGIN = 6; // empty border around the text, in pixels
-enum int PAD_W = (GLYPH_W - CELL_W) + 2 * MARGIN; // window width that is not for the grid
+enum int PAD_W = 2 * MARGIN; // window width that is not for the grid
 enum int PAD_H = 2 * MARGIN;
-enum uint WIN_W = INIT_COLS * CELL_W + PAD_W;
-enum uint WIN_H = INIT_ROWS * CELL_H + PAD_H;
 enum uint MIN_COLS = 20; // the user cannot make the window smaller than this
 enum uint MIN_ROWS = 4;
 enum uint HIST_SIZE = 512 * 1024; // bytes of finished lines that are kept
 enum uint CMD_HISTORY = 32;       // commands that can be brought back with the Up key
 enum uint CUR_MAX = 2048;         // longest line: it is split when it gets that long
 enum int WHEEL_LINES = 3;  // lines per notch of the mouse wheel
-enum uint COLOR_SCROLLBAR = 0x00806090;
 
-enum uint COLOR_BG     = 0x005a0077; //0x003a004d;
-enum uint COLOR_FG     = 0x00FFFFFF; //0x00C8D0D8;
-enum uint COLOR_CURSOR = 0x00FFFFFF; //0x00C8D0D8;
+enum uint COLOR_BG     = 0x001E2D48;
+enum uint COLOR_FG     = 0x00FFFFFF;
+enum uint COLOR_CURSOR = 0x00FFFFFF;
+enum uint COLOR_SCROLLBAR = 0x00536484;
 
 enum uint LINE_MAX = 200; // longest command line (the kernel allows 255 bytes of arguments)
 enum uint NAME_MAX = 64;
@@ -99,8 +99,9 @@ enum uint MAX_READS_PER_FRAME = 16; // 16 x 256 bytes: a chatty program must not
 enum ulong BLINK_MS = 500;
 
 __gshared Window win;
-__gshared ImageBGRA fontImage;
-__gshared Canvas font;
+__gshared TextCellFont cellFont;
+__gshared int cellW; // distance between two characters (from the font)
+__gshared int cellH; // distance between two rows
 __gshared int tty = -1;
 
 __gshared uint cols; // the size of the window in characters
@@ -248,13 +249,13 @@ void termClear() @nogc nothrow
 /// The grid that fits in a window of w x h pixels.
 uint colsFor(int w) @nogc nothrow
 {
-    int c = (w - PAD_W) / CELL_W;
+    int c = (w - PAD_W) / cellW;
     return c < 1 ? 1 : cast(uint)c;
 }
 
 uint rowsFor(int h) @nogc nothrow
 {
-    int r = (h - PAD_H) / CELL_H;
+    int r = (h - PAD_H) / cellH;
     return r < 1 ? 1 : cast(uint)r;
 }
 
@@ -400,43 +401,6 @@ void notifyJob(uint id, const(char)* text) @nogc nothrow
 
 // Drawing
 
-void drawGlyph(char c, int px, int py) @nogc nothrow
-{
-    immutable int gx = (cast(int)c % ATLAS_COLS) * GLYPH_W;
-    immutable int gy = (cast(int)c / ATLAS_COLS) * GLYPH_H;
-
-    for (int y = 0; y < GLYPH_H; y++)
-    {
-        for (int x = 0; x < GLYPH_W; x++)
-        {
-            immutable uint a = font.getPixel(gx + x, gy + y) >>> 24;  // coverage
-            if (a == 0)                      // fully transparent: leave background
-                continue;
-            if (a == 255)                    // fully opaque: no read needed
-            {
-                win.canvas.setPixel(px + x, py + y, COLOR_FG);
-                continue;
-            }
-            immutable uint dst = win.canvas.getPixel(px + x, py + y);
-            win.canvas.setPixel(px + x, py + y, blend(COLOR_FG, dst, a));
-        }
-    }
-}
-
-// result = fg * a/255 + bg * (255-a)/255, per channel
-uint blend(uint fg, uint bg, uint a) @nogc nothrow pure
-{
-    immutable uint ia = 255 - a;
-    uint result = 0;
-    foreach (shift; [16, 8, 0])              // R, G, B (order doesn't matter)
-    {
-        immutable uint f = (fg >> shift) & 0xFF;
-        immutable uint b = (bg >> shift) & 0xFF;
-        result |= (((f * a + b * ia + 127) / 255) & 0xFF) << shift;
-    }
-    return result;                           // alpha byte left as 0
-}
-
 /// Draws a line of len characters whose first row is row `top` of all the text; first is the row
 /// of all the text that is at the top of the window.
 void drawLine(const(char)* text, uint len, int top, int nrows, int first) @nogc nothrow
@@ -453,9 +417,9 @@ void drawLine(const(char)* text, uint len, int top, int nrows, int first) @nogc 
         for (uint i = from; i < to; i++)
         {
             if (text[i] != ' ')
-                drawGlyph(text[i],
-                          MARGIN + cast(int)((i - from) * CELL_W),
-                          MARGIN + (vr - first) * CELL_H);
+                textCellFontDraw(&cellFont, &win.canvas, text[i],
+                                 MARGIN + cast(int)((i - from) * cellW),
+                                 MARGIN + (vr - first) * cellH, COLOR_FG);
         }
     }
 }
@@ -492,9 +456,9 @@ void render() @nogc nothrow
 
     int cy = histRows + cast(int)(curPos / cols) - first;
     if (!busy && (blinkPhase & 1) == 0 && cy >= 0 && cy < cast(int)rows)
-        win.canvas.fillRect(MARGIN + cast(int)((curPos % cols) * CELL_W),
-                            MARGIN + cy * CELL_H + CELL_H - 3,
-                            CELL_W, 2, COLOR_CURSOR);
+        win.canvas.fillRect(MARGIN + cast(int)((curPos % cols) * cellW),
+                            MARGIN + cy * cellH + cellH - 3,
+                            cellW, 2, COLOR_CURSOR);
     if (viewOff > 0)
     {
         // a thin bar at the right edge: where the view is in all the text
@@ -504,7 +468,7 @@ void render() @nogc nothrow
         if (th < 4)
             th = 4;
         int ty = cast(int)(cast(ulong)(h - th) * (mx - viewOff) / mx);
-        win.canvas.fillRect(win.canvas.width - 4, MARGIN + ty, 2, th, COLOR_SCROLLBAR);
+        win.canvas.fillRect(win.canvas.width - 3, MARGIN + ty, 2, th, COLOR_SCROLLBAR);
     }
     windowCommit(&win);
 }
@@ -954,40 +918,33 @@ void service() @nogc nothrow
 
 // Start
 
-bool loadFont(const(char)* path) @nogc nothrow
+/// Loads the terminal font and renders its glyphs; sets the cell size. The font file itself is not
+/// needed afterwards.
+bool loadFont() @nogc nothrow
 {
-    UStat st;
-    if (ustat(path, &st) != 0 || st.size < TGAHeader.sizeof)
-        return false;
-    size_t len = cast(size_t)st.size;
-    int f = uopen(path, O_RDONLY);
-    if (f < 0)
-        return false;
-    ubyte* buf = cast(ubyte*)umalloc(len);
-    if (buf is null)
-    {
-        uclose(f);
-        return false;
-    }
-    bool ok = ureadfull(f, buf, len) == cast(long)len;
-    uclose(f);
-    ok = ok && loadTGA(buf[0 .. len], &fontImage);
-    ufree(buf);
+    TextFont face;
+    bool ok = textFontLoad(&face, "/etc/gterm/font.ttf".ptr) ||
+              textFontLoad(&face, "/etc/fonts/JetBrainsMono/JetBrainsMono-Medium.ttf".ptr);
     if (!ok)
         return false;
-    imageAsCanvas(&fontImage, &font);
-    // glyphs are read from (c % 16) * 10, (c / 16) * 12: the picture must be that big for c < 128
-    return font.width >= ATLAS_COLS * GLYPH_W && font.height >= 8 * GLYPH_H;
+    ok = textCellFontBuild(&cellFont, &face, FONT_PIXEL_HEIGHT);
+    textFontDispose(&face);
+    if (!ok)
+        return false;
+    cellW = cellFont.cellWidth;
+    cellH = cellFont.cellHeight;
+    return true;
 }
 
 int main(string[] args)
 {
-    if (!loadFont("/etc/gterm/font.tga"))
+    if (!loadFont())
     {
-        uputs("gterm: cannot load /etc/gterm/font.tga\n");
+        uputs("gterm: cannot load a TrueType font (/etc/gterm/font.ttf, /etc/fonts/JetBrainsMono/JetBrainsMono-Medium.ttf)\n");
         return 1;
     }
-    if (!windowCreate(&win, WIN_W, WIN_H))
+    if (!windowCreate(&win, cast(uint)(INIT_COLS * cellW + PAD_W),
+                            cast(uint)(INIT_ROWS * cellH + PAD_H)))
     {
         uputs("gterm: could not create a window\n");
         return 1;
@@ -998,8 +955,8 @@ int main(string[] args)
 
     // The user can resize the window, down to a few characters
     windowSetResizable(&win, true);
-    windowSetSizeLimits(&win, MIN_COLS * CELL_W + PAD_W, MIN_ROWS * CELL_H + PAD_H,
-                        0, 0);
+    windowSetSizeLimits(&win, cast(uint)(MIN_COLS * cellW + PAD_W),
+                        cast(uint)(MIN_ROWS * cellH + PAD_H), 0, 0);
 
     tty = chCreate();
     if (tty < 0)
@@ -1045,7 +1002,6 @@ int main(string[] args)
     chClose(tty); // programs still running lose their output
     windowClose(&win);
     ufree(hist);
-    if (fontImage.data.length > 0)
-        ufree(fontImage.data.ptr);
+    textCellFontDispose(&cellFont);
     return 0;
 }
