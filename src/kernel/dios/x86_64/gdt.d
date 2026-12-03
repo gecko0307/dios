@@ -23,7 +23,6 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.x86_64.gdt;
 
 /**
  * GDT + TSS
@@ -39,6 +38,8 @@ module dios.x86_64.gdt;
  * fault and machine check get their own stack (IST2) so a blown kernel stack
  * still produces a register dump instead of a triple fault.
  */
+module dios.x86_64.gdt;
+
 import dios.x86_64.cpu;
 
 enum ushort GDT_KERNEL_CODE = 0x08;

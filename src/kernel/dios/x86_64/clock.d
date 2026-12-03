@@ -23,7 +23,6 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.x86_64.clock;
 
 /**
  * Time keeping. Replaces the legacy pitTimeTicks().
@@ -36,6 +35,8 @@ module dios.x86_64.clock;
  *    and is the future scheduler tick. See lapic.d for how it is calibrated -
  *    against this clock.
  */
+module dios.x86_64.clock;
+
 import core.volatile;
 import dios.x86_64.acpi;
 import dios.x86_64.cpu;
@@ -46,6 +47,7 @@ import dios.memory.vmem;
 import dios.io.stdio;
 
 enum ulong NS_PER_SEC = 1_000_000_000UL;
+
 // Frequency of the timer interrupt. It is the resolution of everything that waits: a task that sleeps
 // wakes at the first tick after its deadline (the main loop sleeps in HLT between interrupts), and it is
 // the unit of the time slices (proc.d). Higher means shorter delays but more interrupts, which costs

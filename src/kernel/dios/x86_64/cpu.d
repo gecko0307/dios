@@ -25,19 +25,25 @@ DEALINGS IN THE SOFTWARE.
 */
 module dios.x86_64.cpu;
 
-// Thin D bindings for cpu.s.
-
 extern(C):
 
 void sseEnable() @nogc nothrow;
 
-/// Makes the context switching code (interrupts, system calls: cpu.s) save the whole vector state with XSAVE
-/// instead of FXSAVE, `xcr0` being the state components that are enabled. Call it right after they were enabled.
+/**
+ * Makes the context switching code (interrupts, system calls: cpu.s)
+ * save the whole vector state with XSAVE instead of FXSAVE,
+ * `xcr0` being the state components that are enabled.
+ * Call it right after they were enabled.
+ */
 void fpuUseXsave(ulong xcr0) @nogc nothrow;
 
-/// What the CPU can do and the kernel lets programs do (see simdInit): a mask of these. Programs get it with SYS_CPUFEATURES.
-/// The vector instruction sets that work on YMM registers are only set if the kernel saves their state when it
-/// switches tasks, the others are just what CPUID says.
+/**
+ * What the CPU can do and the kernel lets programs do (see simdInit): 
+ * a mask of these. Programs get it with SYS_CPUFEATURES.
+ * The vector instruction sets that work on YMM registers are only set
+ * if the kernel saves their state when it switches tasks,
+ * the others are just what CPUID says.
+ */
 enum: uint
 {
     SIMD_SSE2  = 1u << 0,
@@ -79,8 +85,10 @@ enum uint XSAVE_AREA_MAX = 1024;
 
 __gshared uint simdFeatures;
 
-/// Turns on SSE, and AVX if there is. Finds out what the CPU can do (simdFeatures). Call it once, first thing,
-/// before any task exists.
+/**
+ * Turns on SSE, and AVX if there is. Finds out what the CPU can do (simdFeatures). Call it once, first thing,
+ * before any task exists.
+ */
 uint simdInit() @nogc nothrow
 {
     sseEnable();
@@ -183,12 +191,15 @@ ulong cpuReadCr2() @nogc nothrow;
 
 /// Disable interrupts and return the previous RFLAGS. Pair with cpuIrqRestore.
 ulong cpuIrqSave() @nogc nothrow;
+
 /// Re-enable interrupts if (and only if) they were enabled in `flags`.
 void cpuIrqRestore(ulong flags) @nogc nothrow;
 void cpuSti() @nogc nothrow;
 void cpuCli() @nogc nothrow;
+
 /// STI;HLT - sleep until the next interrupt (leaves interrupts enabled).
 void cpuHlt() @nogc nothrow;
+
 /// Reset the machine by deliberately triple-faulting. Does not return.
 void cpuTripleFault() @nogc nothrow;
 

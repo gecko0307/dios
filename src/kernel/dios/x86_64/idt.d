@@ -23,7 +23,6 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.x86_64.idt;
 
 /**
  * IDT, interrupt dispatch and CPU exception reporting.
@@ -42,6 +41,8 @@ module dios.x86_64.idt;
  * short and must NOT call kprintf (the main loop may be in the middle of
  * drawing): record what happened, and let the main loop do the real work.
  */
+module dios.x86_64.idt;
+
 import dios.x86_64.cpu;
 import dios.x86_64.gdt;
 import dios.x86_64.lapic;

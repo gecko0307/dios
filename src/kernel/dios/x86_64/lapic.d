@@ -23,13 +23,15 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.x86_64.lapic;
 
 /**
- * Local APIC: per-CPU interrupt controller. Replaces the 8259 PIC and the PIT
- * interrupt. Works in xAPIC (memory-mapped) mode, and in x2APIC (MSR) mode if
- * the firmware already switched to it - we never switch modes ourselves.
+ * Local APIC: per-CPU interrupt controller.
+ * Replaces the 8259 PIC and the PIT interrupt. Works in xAPIC (memory-mapped)
+ * mode, and in x2APIC (MSR) mode if the firmware already switched to it - 
+ * we never switch modes ourselves.
  */
+module dios.x86_64.lapic;
+
 import core.volatile;
 import dios.x86_64.cpu;
 import dios.x86_64.idt;

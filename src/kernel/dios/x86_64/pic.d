@@ -23,14 +23,15 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.x86_64.pic;
 
 /**
  * The legacy 8259 PIC. We do not use it - the IOAPIC replaces it - but it
- * powers up wired to vectors 0x08-0x0F, which collide with CPU exceptions, and
- * firmware may have left lines unmasked. So: remap it out of the exception
+ * powers up wired to vectors 0x08-0x0F, which collide with CPU exceptions,
+ * and firmware may have left lines unmasked. So: remap it out of the exception
  * range, then mask every line.
  */
+module dios.x86_64.pic;
+
 import dios.x86_64.port;
 import dios.x86_64.idt;
 

@@ -23,7 +23,6 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.x86_64.irq;
 
 /**
  * Brings up the modern interrupt stack, in dependency order, and degrades
@@ -34,6 +33,8 @@ module dios.x86_64.irq;
  *   interruptsInit()        ACPI -> clock (HPET) -> legacy PIC off -> LAPIC ->
  *                           IOAPIC -> the tick (TICK_HZ). Needs vmemInit() (MMIO mappings).
  */
+module dios.x86_64.irq;
+
 import dios.x86_64.acpi;
 import dios.x86_64.cpu;
 import dios.x86_64.gdt;

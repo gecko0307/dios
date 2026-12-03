@@ -23,7 +23,6 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.x86_64.ioapic;
 
 /**
  * I/O APIC: routes device interrupt lines (global system interrupts, GSIs)
@@ -33,6 +32,8 @@ module dios.x86_64.ioapic;
  * access IOWIN (+0x10). Redirection entry n is registers 0x10+2n (low dword)
  * and 0x11+2n (high dword; destination APIC id in bits 24-31).
  */
+module dios.x86_64.ioapic;
+
 import core.volatile;
 
 import dios.x86_64.acpi;
