@@ -9,7 +9,10 @@ DIOS 0.14.0 - TBD
   - New window theme
 - **Desktop**:
   - Inter 18pt font is now used for all text labels
-  - Taskbar clock.
+  - Taskbar clock
+- **GTerm**:
+  - JetBrainsMono font is now used
+  - New color theme.
 
 DIOS 0.13.0 - 2 Dec, 2026
 -------------------------

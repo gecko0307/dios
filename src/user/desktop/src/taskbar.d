@@ -111,14 +111,41 @@ private bool iconAvailable(Taskbar* bar, const(TaskbarIcon)* icon)
         iconSize <= bar.sourceHeight;
 }
 
-private void drawIcon(Taskbar* bar, Canvas* canvas, const(TaskbarIcon)* icon, int x)
+private void drawIcon(Taskbar* bar, Canvas* canvas, const(TaskbarIcon)* icon, int x, int y = 0)
 {
     for (uint py = 0; py < iconSize; py++)
     for (uint px = 0; px < iconSize; px++)
     {
-        uint color = bar.pixels[py * bar.sourceWidth + icon.sourceX + px];
-        canvas.setPixel(x + cast(int)px, bar.y + cast(int)py, color);
+        int dstx = x + cast(int)px;
+        int dsty = y + cast(int)py;
+        uint pix = bar.pixels[py * bar.sourceWidth + icon.sourceX + px];
+        //canvas.setPixel(x + cast(int)px, bar.y + cast(int)py, color);
+        
+        uint dst = canvas.getPixel(dstx, dsty);
+        uint a = pix >> 24;
+        if (a == 0)
+            continue;
+        uint color = (a == 255) ? (pix & 0x00FFFFFF) : blendCursorPixel(pix, dst);
+        canvas.setPixel(dstx, dsty, color);
     }
+}
+
+// Alpha blending of an image pixel (0xAARRGGBB, straight alpha) over a screen pixel.
+// x / 255 rounded to nearest, without a division.
+private uint div255(uint x) @nogc nothrow
+{
+    x += 128;
+    return (x + (x >> 8)) >> 8;
+}
+
+private uint blendCursorPixel(uint src, uint dst) @nogc nothrow
+{
+    uint a = src >> 24;
+    uint ia = 255 - a;
+    uint r = div255(((src >> 16) & 0xFF) * a + ((dst >> 16) & 0xFF) * ia);
+    uint g = div255(((src >> 8) & 0xFF) * a + ((dst >> 8) & 0xFF) * ia);
+    uint b = div255((src & 0xFF) * a + (dst & 0xFF) * ia);
+    return (r << 16) | (g << 8) | b;
 }
 
 private int taskButtonWidth(const(Taskbar)* bar)
@@ -264,9 +291,9 @@ bool taskbarDraw(Taskbar* bar, Canvas* canvas, TextFont* font)
             continue;
 
         int x = cast(int)(i * iconSize);
-        drawIcon(bar, canvas, &icon, x);
         if (bar.hovered == cast(int)i)
-            canvas.rect(x, bar.y, cast(int)iconSize, cast(int)iconSize, taskbarHoverColor);
+            canvas.fillRect(x, bar.y, cast(int)iconSize, cast(int)iconSize, taskbarIconHoverColor);
+        drawIcon(bar, canvas, &icon, x);
     }
 
     int buttonWidth = taskButtonWidth(bar);
@@ -295,7 +322,7 @@ bool taskbarDraw(Taskbar* bar, Canvas* canvas, TextFont* font)
                 buttonWidth - 4, taskbarTaskUnderlineHeight, taskbarTaskUnderlineColor);
         }
         
-        if (!drawTaskLabel(font, canvas, task, x, bar.y, buttonWidth, buttonHeight))
+        if (!drawTaskLabel(font, canvas, task, x + 8, bar.y, buttonWidth, buttonHeight))
             return false;
     }
     return drawClock(bar, canvas, font);

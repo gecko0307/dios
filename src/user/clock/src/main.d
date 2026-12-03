@@ -34,7 +34,7 @@ enum int digitWidth = 38;
 enum int digitHeight = 72;
 enum int segmentThickness = 7;
 
-enum uint COLOR_BACKGROUND = 0x00161616;
+enum uint COLOR_BACKGROUND = 0x001E2D48;
 enum uint COLOR_ACCENT = 0x0080A0C0;
 enum uint COLOR_DIM = 0x00304058;
 
