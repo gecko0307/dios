@@ -36,7 +36,7 @@ import dios.x86_64.cpu;
 import dios.x86_64.idt;
 import dios.x86_64.acpi;
 import dios.memory.vmem;
-import dios.core.clock;
+import dios.drivers.clock;
 import dios.core.stdio;
 
 enum : uint

@@ -57,16 +57,16 @@ module dios.shell.diskutil;
  *                               limine-bios-hdd.bin (the file Limine embeds in its own tool).
  */
 import dios.bootloader.limine;
-import dios.drivers.blockdev;
-import dios.core.clock;
 import dios.x86_64.cpu;
-import dios.core.csprng;
+import dios.memory.mem;
+import dios.drivers.blockdev;
+import dios.drivers.clock;
 import dios.fs.exfat;
 import dios.fs.fat32;
 import dios.fs.fat32w;
 import dios.fs.fs;
-import dios.memory.mem;
 import dios.fs.ramfs;
+import dios.core.csprng;
 import dios.core.stdio;
 
 enum int DU_OK = 0;

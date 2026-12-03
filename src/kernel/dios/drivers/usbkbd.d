@@ -39,7 +39,7 @@ module dios.drivers.usbkbd;
  * No hardware access in this file: the xHCI driver hands in already-copied reports.
  */
 import dios.drivers.keyboard;
-import dios.core.clock;
+import dios.drivers.clock;
 
 enum uint USBKBD_REPEAT_DELAY_MS  = 500; // hold time before repeating starts
 enum uint USBKBD_REPEAT_PERIOD_MS = 40;  // 25 characters per second

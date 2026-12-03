@@ -40,9 +40,9 @@ import core.volatile;
 import dios.memory.mem;
 import dios.drivers.blockdev;
 import dios.drivers.xhci;
+import dios.drivers.clock;
 import dios.fs.fs;
 import dios.fs.sysfile;
-import dios.core.clock;
 import dios.core.stdio;
 
 enum uint CBW_SIGNATURE = 0x43425355; // "USBC"

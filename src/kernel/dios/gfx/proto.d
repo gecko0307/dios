@@ -80,9 +80,9 @@ import dios.memory.paging;
 import dios.drivers.framebuffer;
 import dios.drivers.keyboard;
 import dios.drivers.mouse;
+import dios.drivers.clock;
 import dios.gfx.gfx;
 import dios.core.proc;
-import dios.core.clock;
 import dios.core.stdio;
 
 enum ulong SYS_GFX_INFO            = 0;

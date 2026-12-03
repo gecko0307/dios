@@ -41,7 +41,7 @@ import dios.x86_64.idt;
 import dios.x86_64.ioapic;
 import dios.x86_64.lapic;
 import dios.x86_64.pic;
-import dios.core.clock;
+import dios.drivers.clock;
 import dios.core.stdio;
 
 struct InterruptStatus

@@ -30,7 +30,7 @@ import dios.memory.mem;
 import dios.memory.paging;
 import dios.drivers.ata;
 import dios.drivers.blockdev;
-import dios.core.clock;
+import dios.drivers.clock;
 import dios.core.stdio;
 
 // HBA memory registers
