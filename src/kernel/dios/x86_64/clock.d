@@ -31,9 +31,8 @@ DEALINGS IN THE SOFTWARE.
  *    If the machine has no HPET we fall back to the PIT (and keep it fed
  *    from the tick interrupt, so its 16-bit counter cannot silently wrap
  *    twice between two reads).
- *  - A heartbeat (TICK_HZ) from the LAPIC timer. It wakes the main loop out of HLT
- *    and is the future scheduler tick. See lapic.d for how it is calibrated -
- *    against this clock.
+ *  - A heartbeat (TICK_HZ) from the LAPIC timer. It wakes the main loop
+ *    out of HLT and is the scheduler tick.
  */
 module dios.x86_64.clock;
 

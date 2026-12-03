@@ -23,6 +23,11 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/**
+ * PCI configuration space.
+ * Enumerates devices and initializes supported ones.
+ */
 module dios.drivers.pci;
 
 import dios.x86_64.port;
@@ -31,8 +36,6 @@ import dios.memory.vmem;
 import dios.drivers.ahci;
 import dios.drivers.xhci;
 import dios.io.stdio;
-
-version(X86_64):
 
 enum PCI_CONFIG_ADDRESS = 0xCF8;
 enum PCI_CONFIG_DATA = 0xCFC;

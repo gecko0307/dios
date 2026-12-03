@@ -1,5 +1,6 @@
-; csprnd.s
-
+; -------------------------
+; csprng.s
+; -------------------------
 bits 64
 default rel
 
@@ -10,7 +11,6 @@ global rdrand64
 ; bool rdrand64(ulong* result)
 ; RDI = result
 ; EAX = return value
-
 rdrand64:
     mov ecx, 10
 

@@ -23,8 +23,18 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/**
+ * Linear framebuffer - a region in memory which represents
+ * the image on screen as an array of pixels.
+ * Unlike older banked-addressing modes (where one had to switch between
+ * "windows" in video memory), the entire frame is accessible as a single
+ * contiguous block.
+ * This module is used for both VRAM front buffer and RAM back buffers.
+ */
 module dios.drivers.framebuffer;
 
+///
 struct Framebuffer
 {
     uint* ptr;

@@ -23,12 +23,18 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/**
+ * Hardware random number generator.
+ * Currently relies only on RDRAND.
+ */
 module dios.rng.csprng;
 
 import dios.x86_64.cpu;
 
 extern(C):
 
+/// Initializes the RNG. Supports false if the CPU doesn't support RDRAND.
 bool randomInit() @nogc nothrow
 {
     if (!cpuHasRdrand())
@@ -37,5 +43,5 @@ bool randomInit() @nogc nothrow
     return true;
 }
 
-/// Implemented in csprng.s
+/// Generates a 64-bit random number. Implemented in csprng.s
 bool rdrand64(ulong* result) @nogc nothrow;

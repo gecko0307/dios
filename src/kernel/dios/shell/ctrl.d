@@ -23,13 +23,14 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.shell.ctrl;
 
 /**
  * Machine control behind the shell commands: cpuinfo, acpi,
  * irqstat, hexdump, crash, sleep, reboot.
  * Everything runs in main-loop context.
  */
+module dios.shell.ctrl;
+
 import core.volatile;
 
 import dios.x86_64.acpi;

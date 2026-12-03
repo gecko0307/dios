@@ -23,12 +23,11 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.drivers.blockdev;
 
 /**
- * Block devices and partition tables. A driver registers a device
- * with a read function; everything above (partitions, file systems) only ever
- * calls `blockRead`.
+ * Block devices and partition tables.
+ * A disk driver registers a device with a read function; everything above
+ * (partitions, file systems) only ever calls `blockRead`.
  *
  * Sector cache: `blockRead` keeps recently read data in RAM. The cache is direct mapped
  * and works on aligned 4 KiB groups of sectors (8 sectors of 512 bytes, 1 of 4096), so a
@@ -43,6 +42,8 @@ module dios.drivers.blockdev;
  * first sector is a file system boot sector - shows up as one partition that
  * covers the whole disk.
  */
+module dios.drivers.blockdev;
+
 import dios.memory.mem;
 import dios.io.stdio;
 

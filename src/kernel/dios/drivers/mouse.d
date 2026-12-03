@@ -23,19 +23,21 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.drivers.mouse;
 
-// One cursor shared by every pointing device (PS/2 and USB both call mouseMove).
-// Coordinates are screen pixels, y grows downwards.
+/**
+ * One cursor shared by every pointing device (PS/2 and USB both call mouseMove).
+ * Coordinates are screen pixels, y grows downwards.
+ */
+module dios.drivers.mouse;
 
 struct MouseState
 {
     int x;
     int y;
     int wheel;
-    uint xBound;     // maximum x
-    uint yBound;     // maximum y
-    ubyte buttons;   // 0x1 left, 0x2 right, 0x4 middle
+    uint xBound;   // maximum x
+    uint yBound;   // maximum y
+    ubyte buttons; // 0x1 left, 0x2 right, 0x4 middle
 }
 
 __gshared MouseState mouse;

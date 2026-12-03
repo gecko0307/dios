@@ -183,7 +183,7 @@ align(1) struct SATA_FIS_DATA(alias size_t DataSize)
 }
 
 // PIO Setup (device to host).
-// Used by the device to tell the host that it’s about to send or ready to receive a PIO data payload.
+// Used by the device to tell the host that it's about to send or ready to receive a PIO data payload.
 align(1) struct SATA_FIS_PIO_SETUP
 {
    align(1):

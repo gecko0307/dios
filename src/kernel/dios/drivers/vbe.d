@@ -23,6 +23,13 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/**
+ * VESA BIOS Extensions.
+ *
+ * Legacy interface left here for potential compatibility
+ * with bootloaders other than Limine on BIOS boards.
+ */
 module dios.drivers.vbe;
 
 struct vbeInfo

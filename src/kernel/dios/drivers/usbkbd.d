@@ -23,21 +23,21 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.drivers.usbkbd;
 
 /**
- * USB HID boot-protocol keyboard: turns 8-byte input reports into the same key
- * events the PS/2 driver produces (see keyboard.d), so the shell does not care
- * which kind of keyboard is typing.
+ * USB HID boot-protocol keyboard.
+ *
+ * Turns 8-byte input reports into the same key events the PS/2 driver produces
+ * (keyboard.d), so the system does not care which kind of keyboard is typing.
  *
  * A boot report is:  [0] modifier bits  [1] reserved  [2..7] up to six key usages.
  * A report lists the keys currently held, not key events, so a press is a
  * usage that was absent from the previous report. USB keyboards do not
  * auto-repeat on their own (PS/2 ones do), so repeat is done here in software
  * from usbKbdRepeatTick(), which the main loop reaches through usbPoll().
- *
- * No hardware access in this file: the xHCI driver hands in already-copied reports.
  */
+module dios.drivers.usbkbd;
+
 import dios.x86_64.clock;
 import dios.drivers.keyboard;
 

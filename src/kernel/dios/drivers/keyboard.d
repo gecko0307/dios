@@ -23,24 +23,26 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/**
+ * Keyboard events.
+ *
+ * PS/2 and USB keyboards both feed this one queue; the main loop
+ * drains it. Everything here runs in main-loop context (the PS/2 IRQ handler
+ * only queues raw bytes, USB is polled), so no locking is needed.
+ * An event is a set-1 make code + two flags: whether Shift was held when the
+ * key went down, and whether the key is "extended" (E0-prefixed on PS/2:
+ * arrows, Home/End/PgUp/PgDn/Insert/Delete, keypad Enter and "/", right Ctrl/Alt).
+ */
 module dios.drivers.keyboard;
 
 import dios.x86_64.port;
 
-/*
- * Key events. PS/2 and USB keyboards both feed this one queue; the main loop
- * drains it. Everything here runs in main-loop context (the PS/2 IRQ handler
- * only queues raw bytes, USB is polled), so no locking is needed.
- * 
- * An event is a set-1 make code plus two flags: whether Shift was held when the
- * key went down, and whether the key is "extended" (E0-prefixed on PS/2:
- * arrows, Home/End/PgUp/PgDn/Insert/Delete, keypad Enter and "/", right Ctrl/Alt).
- */
-enum uint KEYQ_SIZE = 64;       // power of two
+enum uint KEYQ_SIZE = 64; // power of two
 
 struct KeyQueue
 {
-    ushort[KEYQ_SIZE] keys;     // (extended << 9) | (shift << 8) | scancode
+    ushort[KEYQ_SIZE] keys; // (extended << 9) | (shift << 8) | scancode
     uint head;
     uint tail;
     uint dropped;

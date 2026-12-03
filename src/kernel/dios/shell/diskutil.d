@@ -23,7 +23,6 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.shell.diskutil;
 
 /**
  * Disk preparation for an installer: partition tables and FAT32 volumes. Shell commands
@@ -56,6 +55,8 @@ module dios.shell.diskutil;
  *                               in the gap after the MBR. The code is the boot module
  *                               limine-bios-hdd.bin (the file Limine embeds in its own tool).
  */
+module dios.shell.diskutil;
+
 import dios.bootloader.limine;
 import dios.x86_64.cpu;
 import dios.x86_64.clock;

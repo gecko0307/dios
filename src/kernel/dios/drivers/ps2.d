@@ -23,6 +23,12 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/**
+ * PS/2 input driver.
+ * This interface is largely obsolete on modern boards,
+ * though some systems still emulate it.
+ */
 module dios.drivers.ps2;
 
 import dios.x86_64.cpu;

@@ -23,15 +23,16 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.drivers.vga;
 
-/*
+/**
  * VGA text mode.
+ *
  * It is usually not used on modern machines. Bootloaders
- * typically provide a linear framebuffer (UEFI GOP or VESA/VBE).
- * DIOS stdio aka the kernel shell, however, supports VGA text mode
- * as a legacy backend inherited from the 32-bit era.
+ * typically provide a linear framebuffer (UEFI GOP or VESA/VBE) that
+ * the kernel can draw into. DIOS stdio aka the kernel console, however,
+ * supports VGA text mode as a legacy backend inherited from the 32-bit era.
  */
+module dios.drivers.vga;
 
 import dios.x86_64.port;
 

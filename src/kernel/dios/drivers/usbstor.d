@@ -23,19 +23,19 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.drivers.usbstor;
 
 /**
  * USB Mass Storage, Bulk-Only Transport, SCSI transparent command set.
  *
- * Every command is  CBW (31 bytes, bulk OUT)  ->  optional data  ->  CSW (13
- * bytes, bulk IN). Only what is needed to read a stick is implemented: TEST UNIT
- * READY, REQUEST SENSE, INQUIRY, READ CAPACITY(10) and READ(10). Disks over 2 TiB
- * (READ CAPACITY(16)) and writing are not supported.
- *
- * The transfers themselves (bulk TRBs, endpoint recovery) are in xhci.d; the
- * result is registered as a block device (blockdev.d).
+ * Every command is CBW (31 bytes, bulk OUT) -> optional data -> 
+ * CSW (13 bytes, bulk IN).
+ * Only what is needed to read/write a stick is implemented.
+ * Disks over 2 TiB (READ CAPACITY(16)) are not supported.
+ * The transfers themselves (bulk TRBs, endpoint recovery) are in xhci.d;
+ * the result is registered as a block device (blockdev.d).
  */
+module dios.drivers.usbstor;
+
 import core.volatile;
 import dios.x86_64.clock;
 import dios.memory.mem;
@@ -104,9 +104,11 @@ void mscResetRecovery(UsbDisk* u) @nogc nothrow
     xhciClearHalt(d, false);
 }
 
-/// Run one SCSI command. Returns 0 on success, 1 if the device reported a command
-/// failure (CHECK CONDITION), 2 for a transport error (the device was reset).
-/// Data goes through the device's bounce buffer; `got` receives the bytes moved.
+/**
+ * Run one SCSI command. Returns 0 on success, 1 if the device reported a command
+ * failure (CHECK CONDITION), 2 for a transport error (the device was reset).
+ * Data goes through the device's bounce buffer; `got` receives the bytes moved.
+ */
 int mscCommand(UsbDisk* u, const(ubyte)* cdb, uint cdbLen, bool dataIn, uint dataLen, uint* got) @nogc nothrow
 {
     if (!mscAlive(u))
@@ -224,7 +226,7 @@ bool mscReadCapacity(UsbDisk* u) @nogc nothrow
     ubyte* b = u.dev.msc.bounce;
     uint last = usbGetBe32(b);
     u.sectorSize = usbGetBe32(b + 4);
-    u.sectors = cast(ulong)last + 1;                // 0xFFFFFFFF: capped at 2 TiB (no READ CAPACITY(16))
+    u.sectors = cast(ulong)last + 1; // 0xFFFFFFFF: capped at 2 TiB (no READ CAPACITY(16))
     return u.sectorSize == 512 || u.sectorSize == 1024 || u.sectorSize == 2048 || u.sectorSize == 4096;
 }
 
@@ -238,7 +240,7 @@ bool mscInquiry(UsbDisk* u, char* model, uint cap) @nogc nothrow
     if (mscCommand(u, cdb.ptr, 6, true, 36, &got) != 0 || got < 32)
         return false;
     ubyte* b = u.dev.msc.bounce;
-    if ((volatileLoad(b) & 0x1F) != 0)              // only "direct access block device"
+    if ((volatileLoad(b) & 0x1F) != 0) // only "direct access block device"
         return false;
 
     uint n = 0;
@@ -248,7 +250,7 @@ bool mscInquiry(UsbDisk* u, char* model, uint cap) @nogc nothrow
         if (c < 32 || c > 126)
             c = ' ';
         if (c == ' ' && (n == 0 || model[n - 1] == ' '))
-            continue;                               // squeeze blanks
+            continue; // squeeze blanks
         model[n++] = cast(char)c;
     }
     while (n > 0 && model[n - 1] == ' ')
@@ -347,7 +349,7 @@ extern(C) bool usbDiskWrite(void* ctx, ulong lba, uint count, const(void)* src) 
             else if (r == 1)
             {
                 mscRequestSense(u);
-                protect = u.senseKey == 7;              // DATA PROTECT: retrying cannot help
+                protect = u.senseKey == 7; // DATA PROTECT: retrying cannot help
             }
         }
         if (!ok)
@@ -390,7 +392,7 @@ void usbStorageRemoveGone() @nogc nothrow
             continue;
         BlockDev* b = &blockDevs[u.blk];
         kprintf("%s: removed\n", b.name.ptr);
-        fsUnmountDevice(u.blk);                     // only the volumes of this disk; their open files die with them
+        fsUnmountDevice(u.blk); // only the volumes of this disk; their open files die with them
         blockUnregister(b);
         u.used = false;
     }
@@ -464,15 +466,17 @@ void usbStorageProbe() @nogc nothrow
     usbSeenGen = gen;
 }
 
-/// Hot-plug: look for devices that came or went, and when the set changed update the
-/// disks (mount a newly plugged stick if nothing is mounted). Called from the main loop and
-/// from blocking system calls; may take a moment and print messages when something happened.
+/**
+ * Hot-plug: look for devices that came or went, and when the set changed update the
+ * disks (mount a newly plugged stick if nothing is mounted). Called from the main loop and
+ * from blocking system calls; may take a moment and print messages when something happened.
+ */
 void usbHotplugPoll() @nogc nothrow
 {
     xhciHotplugTick();
     if (xhciTopologyGen != usbSeenGen)
     {
         usbStorageProbe();
-        fsAutoMount();                              // every new readable volume gets its own mount point
+        fsAutoMount(); // every new readable volume gets its own mount point
     }
 }

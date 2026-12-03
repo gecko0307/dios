@@ -23,6 +23,12 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/**
+ * CMOS-based date-time interface.
+ * Reads the hardware clock only once, then calculates
+ * current date-time on demand using the nanosecond delta.
+ */
 module dios.time.datetime;
 
 import dios.x86_64.cmos;
@@ -87,8 +93,7 @@ void datetimeNow(DateTime* outDateTime) @nogc nothrow
     while (days > 0)
     {
         ubyte remaining = cast(ubyte)(
-            daysInMonth(outDateTime.year, outDateTime.month)
-            - outDateTime.day + 1
+            daysInMonth(outDateTime.year, outDateTime.month) - outDateTime.day + 1
         );
 
         if (days < remaining)

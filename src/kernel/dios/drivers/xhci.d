@@ -23,14 +23,14 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.core.xhci;
 
 /**
- * xHCI (USB 3.x host controller) driver + USB HID boot-protocol mouse and keyboard.
+ * eXtensible Host Controller Interface (USB 3.x) driver
+ * + USB HID boot-protocol mouse and keyboard.
  *
  * Scope: polling only (no interrupts). Devices on root ports and behind hubs
- * (hubs are driven with control transfers only), hot-plug by polling port status. The flow is the textbook one from the xHCI spec (rev 1.2):
- *
+ * (hubs are driven with control transfers only), hot-plug by polling port status.
+ * The flow is the textbook one from the xHCI spec (rev 1.2):
  *   reset controller -> DCBAA + command ring + event ring -> run
  *   -> per connected port: reset port -> Enable Slot -> Address Device
  *   -> control transfers (descriptors) -> Set Configuration / Set Protocol
@@ -42,6 +42,8 @@ module dios.core.xhci;
  * the controller supports 64-bit addressing. Memory shared with the
  * controller is only touched through volatileLoad/volatileStore.
  */
+module dios.core.xhci;
+
 import core.volatile;
 import dios.x86_64.clock;
 import dios.memory.mem;
