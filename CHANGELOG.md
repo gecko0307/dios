@@ -1,5 +1,5 @@
-DIOS 0.14.0 - TBD
------------------
+DIOS 0.14.0 - 3 Dec
+-------------------
 - **Kernel**:
   - Minor USB fixes
 - **ulib**:
