@@ -48,7 +48,7 @@ module dios.core.tty;
  */
 
 import dios.core.proc;
-import dios.core.paging;
+import dios.memory.paging;
 
 enum uint TTY_BUF_SIZE = 4096;          // bytes per channel, power of two
 enum uint TTY_IN_SIZE = 256;            // bytes of input (keys) per channel, power of two

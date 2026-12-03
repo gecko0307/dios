@@ -37,13 +37,13 @@ module dios.core.clock;
  *    against this clock.
  */
 import core.volatile;
-import dios.core.acpi;
-import dios.core.cpu;
-import dios.core.idt;
-import dios.core.lapic;
-import dios.core.pit;
+import dios.x86_64.acpi;
+import dios.x86_64.cpu;
+import dios.x86_64.idt;
+import dios.x86_64.lapic;
+import dios.x86_64.pit;
+import dios.memory.vmem;
 import dios.core.stdio;
-import dios.core.vmem;
 
 enum ulong NS_PER_SEC = 1_000_000_000UL;
 // Frequency of the timer interrupt. It is the resolution of everything that waits: a task that sleeps

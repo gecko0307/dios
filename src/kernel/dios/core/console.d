@@ -25,11 +25,11 @@ DEALINGS IN THE SOFTWARE.
 */
 module dios.core.console;
 
-import dios.core.vga;
-import dios.core.framebuffer;
-import dios.core.font;
-import dios.core.mem;
-import dios.core.gfx;
+import dios.memory.mem;
+import dios.drivers.vga;
+import dios.drivers.framebuffer;
+import dios.gfx.font;
+import dios.gfx.gfx;
 import dios.core.klog;
 
 import core.stdc.stdarg;

@@ -25,7 +25,7 @@ DEALINGS IN THE SOFTWARE.
 */
 module dios.core.csprng;
 
-import dios.core.cpu;
+import dios.x86_64.cpu;
 
 extern(C):
 

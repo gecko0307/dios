@@ -25,8 +25,8 @@ DEALINGS IN THE SOFTWARE.
 */
 module dios.core.error;
 
+import dios.gfx.gfx;
 import dios.core.stdio;
-import dios.core.gfx;
 
 extern(C):
 

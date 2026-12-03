@@ -25,8 +25,8 @@ DEALINGS IN THE SOFTWARE.
 */
 module dios.core.heap;
 
-import dios.core.cpu;
-import dios.core.mem: memset;
+import dios.x86_64.cpu;
+import dios.memory.mem: memset;
 
 // This first-stage allocator manages a caller-supplied, contiguous virtual
 // memory region. Page acquisition and heap growth will be added separately.

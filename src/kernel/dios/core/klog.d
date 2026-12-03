@@ -31,7 +31,7 @@ module dios.core.klog;
  * have scrolled off the screen (shell command `dmesg`). Output of the shell and
  * of user programs is not recorded.
  */
-import dios.core.cpu;
+import dios.x86_64.cpu;
 
 enum size_t KLOG_SIZE = 32768;          // power of two
 
