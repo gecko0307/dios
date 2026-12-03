@@ -98,11 +98,11 @@ import dios.fs.ramfs;
 import dios.fs.sysfile;
 import dios.gfx.gfx;
 import dios.gfx.console;
-import dios.core._version;
 import dios.io.stdio;
 import dios.io.tty;
 import dios.io.error;
-import dios.core.datetime;
+import dios.time.datetime;
+import dios.core._version;
 
 enum ulong USER_IMAGE_MIN = 0x400000;
 enum ulong USER_IMAGE_MAX = 0x40000000;

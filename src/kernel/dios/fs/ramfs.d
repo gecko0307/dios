@@ -52,7 +52,7 @@ import dios.memory.paging;
 import dios.fs.fs;
 import dios.fs.exfat;
 import dios.fs.fat32w;
-import dios.core.datetime;
+import dios.time.datetime;
 import dios.io.stdio;
 
 enum uint RAMFS_MAX_NODES = 1024;
