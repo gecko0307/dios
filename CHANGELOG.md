@@ -10,6 +10,7 @@ DIOS 0.14.0 - TBD
 - **Desktop**:
   - Inter 18pt font is now used for all text labels
   - Taskbar clock
+  - New Saturn and GTerm icons
 - **GTerm**:
   - JetBrainsMono font is now used
   - New color theme.
