@@ -26,7 +26,7 @@ DEALINGS IN THE SOFTWARE.
 module dios.shell.shell;
 
 import dios.x86_64.cpu;
-import dios.x86_64.interrupts;
+import dios.x86_64.irq;
 import dios.x86_64.acpi;
 import dios.x86_64.clock;
 import dios.memory.mem;

@@ -28,7 +28,7 @@ module main;
 import dios.bootloader.limine;
 import dios.x86_64.cpu;
 import dios.x86_64.port;
-import dios.x86_64.interrupts;
+import dios.x86_64.irq;
 import dios.x86_64.lapic;
 import dios.x86_64.clock;
 import dios.memory.mem;
