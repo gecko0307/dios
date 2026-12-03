@@ -30,8 +30,6 @@ import ulib.dios;
 import config;
 import text;
 
-private enum int taskbarClockWidth = 112;
-
 enum TaskbarAction
 {
     none,
@@ -295,10 +293,12 @@ bool taskbarDraw(Taskbar* bar, Canvas* canvas, TextFont* font)
             canvas.fillRect(x, bar.y, cast(int)iconSize, cast(int)iconSize, taskbarIconHoverColor);
         drawIcon(bar, canvas, &icon, x);
     }
+    
+    uint halfGap = taskbarTaskGap / 2;
 
     int buttonWidth = taskButtonWidth(bar);
     int buttonHeight = bar.height < cast(int)iconSize ? bar.height : cast(int)iconSize;
-    int start = cast(int)(icons.length * iconSize);
+    int start = cast(int)(icons.length * iconSize) + halfGap;
     for (uint i = 0; i < bar.taskCount && buttonWidth > 0; i++)
     {
         TaskbarTask* task = &bar.tasks[i];
@@ -316,10 +316,10 @@ bool taskbarDraw(Taskbar* bar, Canvas* canvas, TextFont* font)
         {
             canvas.fillRect(
                 x + 2, bar.y,
-                buttonWidth - 4, buttonHeight - taskbarTaskUnderlineHeight, color);
+                buttonWidth - halfGap, buttonHeight - taskbarTaskUnderlineHeight, color);
             canvas.fillRect(
                 x + 2, bar.y + buttonHeight - taskbarTaskUnderlineHeight,
-                buttonWidth - 4, taskbarTaskUnderlineHeight, taskbarTaskUnderlineColor);
+                buttonWidth - halfGap, taskbarTaskUnderlineHeight, taskbarTaskUnderlineColor);
         }
         
         if (!drawTaskLabel(font, canvas, task, x + 8, bar.y, buttonWidth, buttonHeight))

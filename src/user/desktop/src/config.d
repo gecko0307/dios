@@ -1,3 +1,28 @@
+/*
+This is free and unencumbered software released into the public domain.
+
+Anyone is free to copy, modify, publish, use, compile, sell, or
+distribute this software, either in source code form or as a compiled
+binary, for any purpose, commercial or non-commercial, and by any means.
+
+In jurisdictions that recognize copyright laws, the author or authors
+of this software dedicate any and all copyright interest in the software
+to the public domain. We make this dedication for the benefit of the
+public at large and to the detriment of our heirs and successors.
+We intend this dedication to be an overt act of relinquishment in
+perpetuity of all present and future rights to this software under
+copyright law.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR
+OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+For more information, please refer to <https://unlicense.org>
+*/
 module config;
 
 __gshared uint desktopColor = 0x00203A5A;
@@ -8,6 +33,7 @@ __gshared uint taskbarHeight = 48;
 __gshared uint taskbarColor = 0x00161616;
 __gshared uint taskbarIconHoverColor = 0x00163961;
 
+__gshared uint taskbarTaskGap = 16;
 __gshared uint taskbarTaskColor = 0x00282828;
 __gshared uint taskbarTaskHoverColor = 0x00163961;
 __gshared uint taskbarTaskFocusedColor = 0x00353535;
@@ -16,6 +42,8 @@ __gshared uint taskbarTaskUnderlineColor = 0x0080A0C0;
 __gshared uint taskbarTaskUnderlineHeight = 3;
 
 enum uint taskbarTitleMaxChars = 26; // longest title shown on a task button; a longer one ends with "..."
+
+enum int taskbarClockWidth = 112;
 
 __gshared uint menuWidth = 220;
 __gshared int headerHeight = 30;
