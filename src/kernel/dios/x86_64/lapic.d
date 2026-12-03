@@ -35,8 +35,8 @@ import core.volatile;
 import dios.x86_64.cpu;
 import dios.x86_64.idt;
 import dios.x86_64.acpi;
+import dios.x86_64.clock;
 import dios.memory.vmem;
-import dios.drivers.clock;
 import dios.core.stdio;
 
 enum : uint

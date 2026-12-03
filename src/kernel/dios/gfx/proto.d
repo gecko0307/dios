@@ -75,12 +75,12 @@ module dios.gfx.proto;
  * there are no locks. The only place a task can be switched out inside this file is the
  * sleep in sysGfxPoll(), and it re-checks all state afterwards.
  */
+import dios.x86_64.clock;
 import dios.memory.mem;
 import dios.memory.paging;
 import dios.drivers.framebuffer;
 import dios.drivers.keyboard;
 import dios.drivers.mouse;
-import dios.drivers.clock;
 import dios.gfx.gfx;
 import dios.core.proc;
 import dios.core.stdio;

@@ -26,10 +26,10 @@ DEALINGS IN THE SOFTWARE.
 module dios.drivers.pci;
 
 import dios.x86_64.port;
+import dios.x86_64.clock;
 import dios.memory.vmem;
 import dios.drivers.ahci;
 import dios.drivers.xhci;
-import dios.drivers.clock;
 import dios.core.stdio;
 
 version(X86_64):

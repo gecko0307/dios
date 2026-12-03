@@ -26,7 +26,7 @@ DEALINGS IN THE SOFTWARE.
 module dios.core.datetime;
 
 import dios.x86_64.cmos;
-import dios.drivers.clock;
+import dios.x86_64.clock;
 
 struct DateTime
 {

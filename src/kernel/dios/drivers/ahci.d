@@ -26,11 +26,11 @@ DEALINGS IN THE SOFTWARE.
 module dios.drivers.ahci;
 
 import core.volatile;
+import dios.x86_64.clock;
 import dios.memory.mem;
 import dios.memory.paging;
 import dios.drivers.ata;
 import dios.drivers.blockdev;
-import dios.drivers.clock;
 import dios.core.stdio;
 
 // HBA memory registers

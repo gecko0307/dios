@@ -58,9 +58,9 @@ module dios.shell.diskutil;
  */
 import dios.bootloader.limine;
 import dios.x86_64.cpu;
+import dios.x86_64.clock;
 import dios.memory.mem;
 import dios.drivers.blockdev;
-import dios.drivers.clock;
 import dios.fs.exfat;
 import dios.fs.fat32;
 import dios.fs.fat32w;

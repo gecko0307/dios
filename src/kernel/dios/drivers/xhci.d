@@ -43,11 +43,11 @@ module dios.core.xhci;
  * controller is only touched through volatileLoad/volatileStore.
  */
 import core.volatile;
+import dios.x86_64.clock;
 import dios.memory.mem;
 import dios.memory.paging;
 import dios.drivers.mouse;
 import dios.drivers.usbkbd;
-import dios.drivers.clock;
 import dios.core.stdio;
 
 // constants

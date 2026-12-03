@@ -37,10 +37,10 @@ module dios.drivers.usbstor;
  * result is registered as a block device (blockdev.d).
  */
 import core.volatile;
+import dios.x86_64.clock;
 import dios.memory.mem;
 import dios.drivers.blockdev;
 import dios.drivers.xhci;
-import dios.drivers.clock;
 import dios.fs.fs;
 import dios.fs.sysfile;
 import dios.core.stdio;
