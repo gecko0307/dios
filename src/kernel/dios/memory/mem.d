@@ -23,6 +23,10 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/*
+ * Core memory management types and utility functions.
+ */
 module dios.memory.mem;
 
 /// A physical memory range reported by the bootloader.
@@ -39,6 +43,7 @@ __gshared MemMapEntry[MEMMAP_MAX_ENTRIES] memMapEntries;
 __gshared size_t memMapCount;
 __gshared bool memMapTruncated;
 
+/// Basic memory info obtained from the bootloader.
 struct RAMInfo
 {
     size_t availMemBase;
@@ -61,15 +66,12 @@ size_t alignUp(size_t value, size_t alignment) @nogc nothrow
     return (value + alignment - 1) & ~(alignment - 1);
 }
 
-version(X86_64)
-{
-    // Implemented in mem.s
-    void* memcpy(void* dest, const(void)* src, size_t n) @nogc nothrow;
-    void* memmove(void* dest, const(void)* src, size_t n) @nogc nothrow;
-    void* memset(void* s, int c, size_t n) @nogc nothrow;
-    int memcmp(const(void)* a, const(void)* b, size_t n) @nogc nothrow;
-    void* fastMemcpyNT(void* dest, const(void)* src, size_t size) @nogc nothrow;
-}
+// Implemented in mem.s
+void* memcpy(void* dest, const(void)* src, size_t n) @nogc nothrow;
+void* memmove(void* dest, const(void)* src, size_t n) @nogc nothrow;
+void* memset(void* s, int c, size_t n) @nogc nothrow;
+int memcmp(const(void)* a, const(void)* b, size_t n) @nogc nothrow;
+void* fastMemcpyNT(void* dest, const(void)* src, size_t size) @nogc nothrow;
 
 ///
 size_t strlen(const(char)* s) @nogc nothrow

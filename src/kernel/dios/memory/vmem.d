@@ -23,6 +23,12 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/*
+ * Virtual memory manager.
+ *
+ * Maps virtual address spaces to physical memory pages.
+ */
 module dios.memory.vmem;
 
 import dios.memory.mem;
@@ -46,17 +52,15 @@ enum: ulong
     PTE_GLOBAL    = 1UL << 8,
     // bits 9-11 are available to OS
     // Software bit: the page belongs to someone else (a graphics surface mapped into a
-    // program). procFreeSpace() leaves such pages alone; whoever owns them frees them.
+    // program). procFreeSpace() leaves such pages alone; whoever owns them frees them
     PTE_SHARED    = 1UL << 9,
     PTE_NX        = 1UL << 63,
 
-    // Bits 12..51 hold the physical address. The old code used ~0xFFF, which
-    // also kept bit 63 (NX) and bits 52-62 and produced garbage addresses
-    // whenever a table entry had NX set.
+    // Bits 12..51 hold the physical address
     PTE_ADDR_MASK = 0x000FFFFFFFFFF000UL
 }
 
-// MMIO window: PML4 slot 510. Slot 511 holds the kernel, slot 256+ the HHDM.
+// MMIO window: PML4 slot 510. Slot 511 holds the kernel, slot 256+ the HHDM
 enum ulong MMIO_BASE = 0xffffff0000000000UL;
 enum ulong MMIO_END  = 0xffffff8000000000UL;
 
@@ -80,7 +84,7 @@ ulong vmemPhysToVirt(ulong phys) @nogc nothrow
 }
 
 // Allocate a zeroed 4KiB page for a table; returns its virtual address and
-// stores the physical one.
+// stores the physical one
 void* vmemAllocTable(ulong* out_phys) @nogc nothrow
 {
     ulong phys = pmmAllocPage();

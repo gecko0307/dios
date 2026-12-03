@@ -23,16 +23,18 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.memory.paging;
 
 /**
- * Physical memory manager (PMM): a bitmap with one bit per 4 KiB physical page.
+ * Physical memory manager.
+ *
+ * Allocates 4 KiB physical pages. Uses a bitmap with one bit per page:
  *   bit = 1 -> page is used / reserved / not RAM
  *   bit = 0 -> page is free
  *
- * Everything here deals in PHYSICAL ADDRESSES as plain `ulong`s - not
- * pointers. To touch the memory, add the HHDM offset (pmmPhysToVirt).
+ * Everything here deals in physical addresses as plain `ulong`s,
+ * not pointers. To access the memory, add the HHDM offset (pmmPhysToVirt).
  */
+module dios.memory.paging;
 
 import dios.memory.mem;
 import dios.io.stdio;
@@ -213,10 +215,12 @@ ulong pmmAllocPage() @nogc nothrow
     return 0;
 }
 
-// Allocate `count` physically contiguous pages whose first page is aligned to
-// `alignPages` pages (a power of two). If limitPhys != 0 the whole block must
-// end at or below limitPhys (e.g. PMM_LIMIT_4G for 32-bit DMA).
-// Returns the physical address or 0.
+/**
+ * Allocate `count` physically contiguous pages whose first page is aligned to
+ * `alignPages` pages (a power of two). If limitPhys != 0 the whole block must
+ * end at or below limitPhys (e.g. PMM_LIMIT_4G for 32-bit DMA).
+ * Returns the physical address or 0.
+ */
 ulong pmmAllocContiguous(ulong count, ulong alignPages, ulong limitPhys) @nogc nothrow
 {
     if (!pmm.ready || count == 0 || count > pmm.freePages)
@@ -267,8 +271,10 @@ ulong pmmAllocContiguousZeroed(ulong count, ulong alignPages, ulong limitPhys) @
     return p;
 }
 
-// Free `count` pages starting at physical address `phys`.
-// Panics on double free (a classic, nasty bug that is better caught loudly).
+/**
+ * Free `count` pages starting at physical address `phys`.
+ * Panics on double free (a classic, nasty bug that is better caught loudly).
+ */
 bool pmmFreePages(ulong phys, ulong count) @nogc nothrow
 {
     if (!pmm.ready || count == 0 || (phys & (MEM_PAGE_SIZE - 1)) != 0)

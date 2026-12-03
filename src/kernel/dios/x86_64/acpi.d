@@ -25,9 +25,10 @@ DEALINGS IN THE SOFTWARE.
 */
 
 /**
- * Advanced Configuration and Power Interface is an open standard
- * that brings power management under the control of the operating system.
+ * Advanced Configuration and Power Interface.
  *
+ * ACPI is an open standard that brings power management under the control
+ * of the operating system.
  * This module provides a minimal ACPI table reader:
  * RSDP -> XSDT/RSDT -> MADT (interrupt controller layout) and HPET (high precision timer).
  * No AML interpreter - we only need static tables.
