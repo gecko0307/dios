@@ -26,7 +26,7 @@ DEALINGS IN THE SOFTWARE.
 module dios.user.proc;
 
 /**
- * User-space processes.
+ * User-space processes (tasks).
  *
  * Task 0 is the kernel itself. Every other task runs an ELF64 program in ring 3
  * in its own address space and talks to the kernel through SYSCALL.
@@ -70,12 +70,6 @@ module dios.user.proc;
  * (SYS_TASK_KILL), which is what Ctrl+C does there. A task inherits nothing implicitly:
  * programs started by the shell write to the console; programs started with spawn() get the
  * target the spawner chose (see sysSpawn).
- *
- * Extended system calls:
- *   1000..1999 reserved for an extension that registers syscallExtHook1 (currently the graphics server)
- *   2000..2999 reserved for an extension that registers syscallExtHook2
- *   3000..3999 reserved for an extension that registers syscallExtHook3
- *   4000..4999 reserved for an extension that registers syscallExtHook4
  */
 import dios.bootloader.limine;
 import dios.x86_64.cpu;
@@ -102,17 +96,21 @@ import dios.io.stdio;
 import dios.io.error;
 import dios.time.datetime;
 import dios.user.tty;
-import dios._version;
+public
+{
+    import dios.user.sys0;
+    import dios.user.sys1;
+    import dios.user.sys2;
+}
 
+// Limits
+enum uint PROC_MAX_PROGRAMS = 63; //16;
+enum uint PROC_NAME_MAX = 64;
 enum ulong USER_IMAGE_MIN = 0x400000;
 enum ulong USER_IMAGE_MAX = 0x40000000;
 enum ulong USER_STACK_TOP = 0x80000000;
 enum uint  USER_STACK_PAGES = 16;
 enum ulong USER_ARGS_MAX = 256;
-
-enum uint PROC_MAX_PROGRAMS = 63; //16;
-enum uint PROC_NAME_MAX = 64;
-
 enum ulong USER_HEAP_BASE  = USER_IMAGE_MAX;
 enum ulong USER_SHM_BASE   = 0x70000000; // shared memory window
 enum ulong USER_SHM_LIMIT  = USER_STACK_TOP - USER_STACK_PAGES * 4096;
@@ -135,8 +133,8 @@ enum ulong SYS_SPAWN    = SYS_GROUP0 + 11;
 enum ulong SYS_STR      = SYS_GROUP0 + 12;
 enum ulong SYS_TASK_ALIVE = SYS_GROUP0 + 13;
 enum ulong SYS_TASK_FIND  = SYS_GROUP0 + 14;
-enum ulong SYS_TASK_KILL  = SYS_GROUP0 + 16;    // (id) -> 0; ends a program that writes to a channel the caller reads
-enum ulong SYS_CPUFEATURES = SYS_GROUP0 + 15;   // -> mask of SIMD_* / CPU_* (cpu.d): what the CPU can do
+enum ulong SYS_TASK_KILL  = SYS_GROUP0 + 16;
+enum ulong SYS_CPUFEATURES = SYS_GROUP0 + 15;
 
 enum uint SPAWN_INHERIT = 0xFFFFFFFF; // SYS_SPAWN: use the caller's own stdout
 
@@ -168,7 +166,7 @@ enum ulong SYS_CH_CREATE = SYS_GROUP2 + 0;
 enum ulong SYS_CH_READ   = SYS_GROUP2 + 1;
 enum ulong SYS_CH_STAT   = SYS_GROUP2 + 2;
 enum ulong SYS_CH_CLOSE  = SYS_GROUP2 + 3;
-enum ulong SYS_CH_WRITE  = SYS_GROUP2 + 4;      // (ch, buf, n): input (keys) for the programs of the channel
+enum ulong SYS_CH_WRITE  = SYS_GROUP2 + 4;
 
 // System calls group 3 (300-399): reserved
 enum ulong SYS_GROUP3   = 300;
@@ -241,11 +239,13 @@ struct Program
     ulong size;
 }
 
-// The task table is a pool that grows on demand: slots live in chunks of TASK_CHUNK_SIZE
-// tasks, each chunk a physically contiguous block of pages from the PMM (reached through the
-// HHDM). A chunk never moves and is never freed, so a Task* stays valid for good and a slot
-// number keeps naming the same Task. Slot 0 is the kernel (the shell); the pool grows by one
-// chunk whenever procSpawn() finds no free slot. The only fixed limit is the chunk directory.
+/*
+ * The task table is a pool that grows on demand: slots live in chunks of TASK_CHUNK_SIZE
+ * tasks, each chunk a physically contiguous block of pages from the PMM (reached through the
+ * HHDM). A chunk never moves and is never freed, so a Task* stays valid for good and a slot
+ * number keeps naming the same Task. Slot 0 is the kernel (the shell); the pool grows by one
+ * chunk whenever procSpawn() finds no free slot. The only fixed limit is the chunk directory.
+ */
 enum uint TASK_CHUNK_SHIFT = 4;
 enum uint TASK_CHUNK_SIZE = 1 << TASK_CHUNK_SHIFT;      // slots per chunk
 enum uint TASK_CHUNKS_MAX = 1024;                       // directory size: 16384 tasks at the very most
@@ -296,6 +296,7 @@ alias SyscallExtHook = extern(C) long function(ulong nr, ulong a0, ulong a1, ulo
 /// A task has been reaped: its slot, its id. Its address space is already gone.
 alias TaskDeathHook = extern(C) void function(uint slot, uint id) @nogc nothrow;
 
+// Legacy: kernel programs (binaries provided by Limine)
 __gshared Program[PROC_MAX_PROGRAMS] programs;
 __gshared uint programCount;
 enum ulong TASK_CHUNK_PAGES = (TASK_CHUNK_SIZE * Task.sizeof + 4095) / 4096;
@@ -403,7 +404,7 @@ void procCwdCopy(char* dst, const(char)* src) @nogc nothrow
 // Mount `slot` goes away: tasks whose current directory is inside it go back to "/". (The
 // running task's own was already dealt with by fsCwdLeave; it is not in Task.cwd right now.)
 // FS_CWD_ALL: the root itself was swapped (rmount), so no old directory means anything: all go to "/".
-extern(C) void procCwdLeave(int slot) @nogc nothrow
+void procCwdLeave(int slot) @nogc nothrow
 {
     for (uint i = 0; i < taskSlots; i++)
     {
@@ -875,35 +876,12 @@ void procYield() @nogc nothrow
 }
 
 // First code a new task runs, on its own kernel stack (reached through taskTrampoline).
-extern(C) void taskFirstRun() @nogc nothrow
+void taskFirstRun() @nogc nothrow
 {
     Task* t = cur;
     userJump(t.entry, t.stackPointer, t.argsAddr);
     for (;;)
         cpuHlt();
-}
-
-/// End the running task. Never returns.
-void taskExit(long code) @nogc nothrow
-{
-    if (cur is taskAt(0))
-        hcf();
-    cur.exitCode = code;
-    cur.state = TaskState.Zombie;
-    taskSchedule();
-    for (;;)
-        cpuHlt();
-}
-
-/// End another task (or the running one). Its resources are freed by procPoll().
-void taskKill(Task* t, long code) @nogc nothrow
-{
-    if (t is cur)
-        taskExit(code);
-    if (t is taskAt(0) || t.state == TaskState.Free || t.state == TaskState.Zombie)
-        return;
-    t.exitCode = code;
-    t.state = TaskState.Zombie;
 }
 
 // Give the kernel stack of a task back to the PMM (no-op when it has none).
@@ -1034,7 +1012,7 @@ void procPrintTasks() @nogc nothrow
     cprintf("(* = foreground; the shell waits for it)\n");
 }
 
-extern(C) void procUserFault(InterruptFrame* f) @nogc nothrow
+void procUserFault(InterruptFrame* f) @nogc nothrow
 {
     uint v = cast(uint)f.vector;
     kprintf("\nProgram '%s' (%u) crashed: %s (vector %u) at %llx",
@@ -1046,7 +1024,7 @@ extern(C) void procUserFault(InterruptFrame* f) @nogc nothrow
 }
 
 // Timer tick that interrupted ring 3 (already acknowledged): end of a time slice?
-extern(C) void procUserTick(InterruptFrame* f) @nogc nothrow
+void procUserTick(InterruptFrame* f) @nogc nothrow
 {
     if (cur.pml4Phys == 0)
         return;
@@ -1197,286 +1175,15 @@ long procKeyCode(const(KeyEvent)* ev) @nogc nothrow
     return (c != 0) ? c : -1;
 }
 
-// getkey() of a program that writes to a channel: its keys are what the terminal sent.
-long sysGetKeyTty(bool block) @nogc nothrow
+/// Ends a task (current or the running one). Its resources are freed by `procPoll`.
+void taskKill(Task* t, long code) @nogc nothrow
 {
-    for (;;)
-    {
-        long have = ttyPendingIn(cur.stdoutId);
-        if (have < 0)
-        {
-            // the terminal is gone: nobody will ever type
-            if (!block)
-                return -1;
-            taskExit(1);
-        }
-        if (have >= 4)
-        {
-            ubyte[4] b;
-            ttyGetIn(cur.stdoutId, b.ptr, 4);
-            return cast(long)cast(int)(cast(uint)b[0] | (cast(uint)b[1] << 8) | (cast(uint)b[2] << 16) |
-                                       (cast(uint)b[3] << 24));
-        }
-        if (!block)
-            return -1;
-        sysSleep(5);
-    }
-}
-
-long sysGetKey(bool block) @nogc nothrow
-{
-    if (cur.stdoutId != TTY_CONSOLE)
-        return sysGetKeyTty(block);
-    for (;;)
-    {
-        if (cur is fgTask)
-        {
-            KeyEvent ev;
-            while (keyPopEvent(&ev))
-            {
-                if (ev.ctrl && keyEventChar(&ev) == 3)
-                {
-                    kprintf("^C\n");
-                    taskExit(130);
-                }
-                long k = procKeyCode(&ev);
-                if (k >= 0)
-                    return k;
-            }
-        }
-        if (!block)
-            return -1;
-        cur.state = TaskState.WaitKey;      // woken when we are the foreground task and a key is queued
-        taskSchedule();
-    }
-}
-
-long sysSleep(ulong ms) @nogc nothrow
-{
-    ulong deadline = clockNowNs() + ms * 1_000_000UL;
-    while (clockNowNs() < deadline)
-    {
-        cur.wakeNs = deadline;
-        cur.state = TaskState.Sleep;
-        taskSchedule();
-    }
-    return 0;
-}
-
-long sysWrite(ulong buf, ulong len) @nogc nothrow
-{
-    if (len > 65536)
-        len = 65536;
-    if (!procUserOk(buf, len, false))
-        return -1;
-
-    // Output that does not go to the kernel console goes into a channel for a terminal.
-    if (cur.stdoutId != TTY_CONSOLE)
-        return sysChannelWrite(cur.stdoutId, cast(const(ubyte)*)buf, len);
-
-    // A background task prints while the shell is waiting at its prompt: get the input
-    // line out of the way first and bring it back afterwards.
-    bool park = (cur !is fgTask) && fgTask is null && taskOutBegin !is null;
-    if (park)
-        taskOutBegin();
-
-    const(ubyte)* p = cast(const(ubyte)*)buf;
-    for (ulong i = 0; i < len; i++)
-    {
-        ubyte c = p[i];
-        if (c == 8)
-            consoleBack();
-        else if (c == 9)
-            consolePrintString("    ");
-        else if (c == '\n' || c == '\r' || (c >= 32 && c < 127))
-            consolePrintChar(cast(char)c);
-        else
-            consolePrintChar('?');
-    }
-    if (park)
-        taskOutEnd();
-    gfxPresent();
-    return cast(long)len;
-}
-
-// Put len bytes into channel `id`, waiting for the reader whenever the buffer is full.
-// `p` is validated memory of the running task (or kernel memory). Returns len, or -1 if
-// the channel is gone (its reader closed it or exited): the output is dropped then.
-long sysChannelWrite(uint id, const(ubyte)* p, ulong len) @nogc nothrow
-{
-    ulong done = 0;
-    while (done < len)
-    {
-        long n = ttyPut(id, p + done, len - done);
-        if (n < 0)
-            return -1;
-        if (n == 0)
-            sysSleep(1);            // full: other tasks (the terminal) run, then we try again
-        done += cast(ulong)n;
-    }
-    return cast(long)len;
-}
-
-// clear(): the console is blanked; a channel gets a form feed (12), the terminal decides.
-long sysClear() @nogc nothrow
-{
-    if (cur.stdoutId != TTY_CONSOLE)
-    {
-        ubyte ff = 12;
-        return sysChannelWrite(cur.stdoutId, &ff, 1);
-    }
-    consoleClear();
-    gfxPresent();
-    return 0;
-}
-
-// Only programs may have channels (the shell has the console).
-long sysChannelCreate() @nogc nothrow
-{
-    if (cur.pml4Phys == 0)
-        return -1;
-    uint id = ttyCreate(cur.id);
-    return (id != 0) ? cast(long)id : -1;
-}
-
-// Non-blocking: whatever is waiting, up to len bytes. Only the reader may call this.
-long sysChannelRead(ulong id, ulong buf, ulong len) @nogc nothrow
-{
-    if (len > 65536)
-        len = 65536;
-    if (!ttyIsReader(cast(uint)id, cur.id) || !procUserOk(buf, len, true))
-        return -1;
-    return ttyGet(cast(uint)id, cast(ubyte*)buf, len);
-}
-
-// The reader sends input to the programs that write to the channel: all len bytes or none (returns 0).
-long sysChannelWriteIn(ulong id, ulong buf, ulong len) @nogc nothrow
-{
-    if (len == 0 || len > TTY_IN_SIZE || !ttyIsReader(cast(uint)id, cur.id) || !procUserOk(buf, len, false))
-        return -1;
-    return ttyPutIn(cast(uint)id, cast(const(ubyte)*)buf, len);
-}
-
-// End a program whose output goes to a channel that the caller reads.
-long sysTaskKill(ulong id) @nogc nothrow
-{
-    if (id == 0 || id > 0xFFFFFFFF)
-        return -1;
-    Task* t = procFindId(cast(uint)id);
-    if (t is null || t is cur || t.stdoutId == TTY_CONSOLE || !ttyIsReader(t.stdoutId, cur.id))
-        return -1;
-    taskKill(t, 130);                   // procPoll() frees what it had
-    return 0;
-}
-
-long sysChannelStat(ulong id) @nogc nothrow
-{
-    if (!ttyIsReader(cast(uint)id, cur.id))
-        return -1;
-    return ttyWriters(cast(uint)id);
-}
-
-long sysChannelClose(ulong id) @nogc nothrow
-{
-    if (!ttyIsReader(cast(uint)id, cur.id))
-        return -1;
-    ttyClose(cast(uint)id);
-    return 0;
-}
-
-// Buffers of spawn(). Static, like sysPathA: a system call runs with interrupts off and the
-// file system layer never switches tasks, so nobody else can use them in the meantime.
-__gshared char[FS_PATH_MAX] spawnPath;
-__gshared char[USER_ARGS_MAX] spawnArgs;
-__gshared ExfatEntry spawnEntry;
-__gshared ExfatFile spawnFile;
-
-/**
- * spawn(path, args, stdoutId): start the ELF file `path` as a background task.
- *   path      NUL terminated, exact (no ".elf" or /bin search: the caller resolves names)
- *   args      NUL terminated argument string (shorter than USER_ARGS_MAX), or 0 for none
- *   stdoutId  TTY_CONSOLE (0): the program writes to the kernel console;
- *             SPAWN_INHERIT: to wherever the caller writes;
- *             a channel id: allowed if the caller reads that channel or writes to it itself.
- * Returns the task id of the new program, or -1.
- */
-long sysSpawn(ulong path, ulong args, ulong stdoutArg) @nogc nothrow
-{
-    if (cur.pml4Phys == 0)
-        return -1;
-
-    uint target = cast(uint)stdoutArg;
-    if (stdoutArg == SPAWN_INHERIT)
-        target = cur.stdoutId;
-    else if (stdoutArg > SPAWN_INHERIT)
-        return -1;
-    else if (target != TTY_CONSOLE && !ttyIsReader(target, cur.id) && target != cur.stdoutId)
-        return -1;
-    if (target != TTY_CONSOLE && !ttyExists(target))
-        return -1;
-
-    if (!procCopyPath(path, spawnPath.ptr, spawnPath.length))
-        return -1;
-    spawnArgs[0] = 0;
-    if (args != 0 && !procCopyPath(args, spawnArgs.ptr, spawnArgs.length))
-        return -1;
-
-    int slot;
-    if (!fsStat(spawnPath.ptr, &spawnEntry, &slot) || spawnEntry.isDir)
-        return -1;
-    enum ulong MAX_IMAGE = 4UL * 1024 * 1024;
-    if (spawnEntry.size == 0 || spawnEntry.size > MAX_IMAGE)
-        return -1;
-
-    ulong size = spawnEntry.size;
-    ulong pages = (size + 4095) / 4096;
-    ulong phys = pmmAllocContiguousZeroed(pages, 1, 0);
-    if (phys == 0)
-        return -1;
-    ubyte* image = cast(ubyte*)pmmPhysToVirt(phys);
-
-    exfatOpen(&spawnFile, &spawnEntry);
-    ulong off = 0;
-    while (off < size)
-    {
-        ulong want = size - off;
-        if (want > 65536)
-            want = 65536;
-        ulong got = fsRead(slot, &spawnFile, off, image + off, want);
-        if (got == 0)
-            break;
-        off += got;
-    }
-
-    uint id = 0;
-    if (off == size)
-    {
-        char[PROC_NAME_MAX] name;
-        procMakeName(spawnPath.ptr, name.ptr);
-        id = procLaunchImageOut(name.ptr, image, size, spawnArgs.ptr, false, target);
-    }
-    pmmFreePages(phys, pages);
-    return (id != 0) ? cast(long)id : -1;
-}
-
-// The oldest (lowest id) running task whose name is the string at `namePtr` (a program name as `ps`
-// shows it: the file name without directory and extension). 0 if there is none, -1 on a bad string.
-// The caller itself counts, so a program can ask "am I the first of my kind?".
-long sysTaskFind(ulong namePtr) @nogc nothrow
-{
-    char[PROC_NAME_MAX] wanted;
-    if (!procCopyPath(namePtr, wanted.ptr, wanted.length))
-        return -1;
-    uint best = 0;
-    for (uint i = 1; i < taskSlots; i++)
-    {
-        Task* t = taskAt(i);
-        if (t.state == TaskState.Free || t.state == TaskState.Zombie)
-            continue;
-        if (procNameEq(t.name.ptr, wanted.ptr) && (best == 0 || t.id < best))
-            best = t.id;
-    }
-    return cast(long)best;
+    if (t is cur)
+        taskExit(code);
+    if (t is taskAt(0) || t.state == TaskState.Free || t.state == TaskState.Zombie)
+        return;
+    t.exitCode = code;
+    t.state = TaskState.Zombie;
 }
 
 // Copy a NUL terminated string out of user memory. False if it is not mapped or too long.
@@ -1494,206 +1201,12 @@ bool procCopyPath(ulong addr, char* dst, uint cap) @nogc nothrow
     return false;
 }
 
-long sysOpen(ulong path, ulong flags) @nogc nothrow
-{
-    char[FS_PATH_MAX] p;
-    if (!procCopyPath(path, p.ptr, p.length))
-        return -1;
-    return sysfileOpen(p.ptr, cast(uint)flags);
-}
-
-long sysFWrite(ulong fd, ulong buf, ulong len) @nogc nothrow
-{
-    if (len > 1024 * 1024)
-        len = 1024 * 1024;
-    if (!procUserOk(buf, len, false))
-        return -1;
-    return sysfileWrite(fd, cast(const(void)*)buf, len);
-}
-
-// unlink, mkdir, rmdir: 0 on success, a negative FW_ERR_* code otherwise (-1 for a bad pointer)
-// The path buffers are static, not locals: a system call runs with interrupts off (SFMASK), so
-// nothing else can use them, and they keep the dispatcher's stack frame small.
-__gshared char[FS_PATH_MAX] sysPathA;
-__gshared char[FS_PATH_MAX] sysPathB;
-
-long sysPathOp(ulong path, ulong op) @nogc nothrow
-{
-    char* p = sysPathA.ptr;
-    if (!procCopyPath(path, p, FS_PATH_MAX))
-        return -1;
-    if (op == SYS_UNLINK)
-        return fsUnlink(p);
-    if (op == SYS_MKDIR)
-        return fsCreate(p, true);
-    return fsRmdir(p);
-}
-
-// chdir: changes the current directory of the calling task only (fsCwd is the running task's).
-// 0, FW_ERR_NOT_DIR if the path is a file, FW_ERR_NOT_FOUND if it does not exist.
-long sysChdir(ulong path) @nogc nothrow
-{
-    char* p = sysPathA.ptr;
-    if (!procCopyPath(path, p, FS_PATH_MAX))
-        return -1;
-    if (fsChdir(p))
-        return 0;
-    UserStat st;
-    return sysfileStat(p, &st) ? FW_ERR_NOT_DIR : FW_ERR_NOT_FOUND;
-}
-
-// realpath: the absolute, normalised form of a path (relative paths start at the caller's current
-// directory). Returns its length, -1 if it does not fit or a pointer is bad.
-long sysRealpath(ulong path, ulong buf, ulong len) @nogc nothrow
-{
-    if (!procCopyPath(path, sysPathA.ptr, FS_PATH_MAX) || !fsResolve(sysPathA.ptr, sysPathB.ptr))
-        return -1;
-    ulong n = 0;
-    while (sysPathB[n] != 0)
-        n++;
-    if (n + 1 > len || !procUserOk(buf, n + 1, true))
-        return -1;
-    char* out_ = cast(char*)buf;
-    for (ulong i = 0; i <= n; i++)
-        out_[i] = sysPathB[i];
-    return cast(long)n;
-}
-
-long sysRename(ulong from, ulong to) @nogc nothrow
-{
-    if (!procCopyPath(from, sysPathA.ptr, FS_PATH_MAX) || !procCopyPath(to, sysPathB.ptr, FS_PATH_MAX))
-        return -1;
-    return fsRename(sysPathA.ptr, sysPathB.ptr);
-}
-
-long sysRead(ulong fd, ulong buf, ulong len) @nogc nothrow
-{
-    if (len > 1024 * 1024)
-        len = 1024 * 1024;
-    if (!procUserOk(buf, len, true))
-        return -1;
-    return sysfileRead(fd, cast(void*)buf, len);
-}
-
-long sysStat(ulong path, ulong out_) @nogc nothrow
-{
-    char[FS_PATH_MAX] p;
-    UserStat st;
-    if (!procCopyPath(path, p.ptr, p.length) || !procUserOk(out_, UserStat.sizeof, true))
-        return -1;
-    if (!sysfileStat(p.ptr, &st))
-        return -1;
-    *cast(UserStat*)out_ = st;
-    return 0;
-}
-
-long sysReaddir(ulong fd, ulong out_) @nogc nothrow
-{
-    if (!procUserOk(out_, UserDirent.sizeof, true))
-        return -1;
-    return sysfileReaddir(fd, cast(UserDirent*)out_);
-}
-
-long sysGetCwd(ulong buf, ulong len) @nogc nothrow
-{
-    fsInitCwd();
-    ulong n = 0;
-    while (fsCwd[n] != 0)
-        n++;
-    if (n + 1 > len || !procUserOk(buf, n + 1, true))
-        return -1;
-    char* out_ = cast(char*)buf;
-    for (ulong i = 0; i <= n; i++)
-        out_[i] = fsCwd[i];
-    return cast(long)n;
-}
-
-long sysDateTime(ulong out_dt) @nogc nothrow
-{
-    datetimeNow(cast(DateTime*)out_dt);
-    return 0;
-}
-
-long sysRandom(void* buffer, size_t size) @nogc nothrow
-{
-    if (size == 0)
-        return 0;
-
-    if (buffer is null)
-        return -1;
-
-    auto dst = cast(ubyte*)buffer;
-    size_t remaining = size;
-
-    while (remaining >= 8)
-    {
-        ulong value;
-        if (!rdrand64(&value))
-            return cast(long)(size - remaining);
-        *cast(ulong*)dst = value;
-        dst += 8;
-        remaining -= 8;
-    }
-
-    if (remaining > 0)
-    {
-        ulong value;
-        if (!rdrand64(&value))
-            return cast(long)(size - remaining);
-        auto src = cast(ubyte*)&value;
-        for (size_t i = 0; i < remaining; i++)
-            dst[i] = src[i];
-    }
-
-    return cast(long)size;
-}
-
-long sysString(void* buffer, size_t size, uint strnum) @nogc nothrow
-{
-    if (size == 0)
-        return 0;
-    
-    if (buffer is null)
-        return -1;
-    
-    char* dst = cast(char*)buffer;
-    char* src = null;
-    size_t srcLen = 0;
-    switch(strnum)
-    {
-        case SYS_STR_VERSION:
-            src = cast(char*)diosVersion.ptr;
-            srcLen = diosVersion.length - 1; // Without the trailing newline
-            break;
-        case SYS_STR_ABOUT:
-            src = cast(char*)diosVersionInfo.ptr;
-            srcLen = diosVersionInfo.length - 1; // Without the trailing newline
-            break;
-        default:
-            break;
-    }
-    
-    if (src is null)
-        return -1;
-    if (srcLen == 0)
-        return 0;
-    
-    if (srcLen > size)
-        srcLen = size;
-    
-    for (size_t i = 0; i < srcLen; i++)
-    {
-        dst[i] = src[i];
-    }
-    
-    return srcLen;
-}
-
 // Called from the SYSCALL entry stub (cpu.s) on the task's kernel stack, interrupts off.
 long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
 {
     switch (nr)
     {
+        // Group 0:
         case SYS_EXIT:
             taskExit(cast(long)a0);
             return 0;
@@ -1707,53 +1220,6 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return cast(long)(clockNowNs() / 1_000_000UL);
         case SYS_CLEAR:
             return sysClear();
-        case SYS_SPAWN:
-            return sysSpawn(a0, a1, a2);
-        case SYS_TASK_ALIVE:
-            return (a0 <= 0xFFFFFFFF && procFindId(cast(uint)a0) !is null) ? 1 : 0;
-        case SYS_TASK_FIND:
-            return sysTaskFind(a0);
-        case SYS_CH_CREATE:
-            return sysChannelCreate();
-        case SYS_CH_READ:
-            return sysChannelRead(a0, a1, a2);
-        case SYS_CH_STAT:
-            return sysChannelStat(a0);
-        case SYS_CH_CLOSE:
-            return sysChannelClose(a0);
-        case SYS_CH_WRITE:
-            return sysChannelWriteIn(a0, a1, a2);
-        case SYS_TASK_KILL:
-            return sysTaskKill(a0);
-        case SYS_OPEN:
-            return sysOpen(a0, a1);
-        case SYS_FWRITE:
-            return sysFWrite(a0, a1, a2);
-        case SYS_UNLINK:
-        case SYS_MKDIR:
-        case SYS_RMDIR:
-            return sysPathOp(a0, nr);
-        case SYS_RENAME:
-            return sysRename(a0, a1);
-        case SYS_CHDIR:
-            return sysChdir(a0);
-        case SYS_REALPATH:
-            return sysRealpath(a0, a1, a2);
-        case SYS_SYNC:
-            fsSyncAll();
-            return 0;
-        case SYS_READ:
-            return sysRead(a0, a1, a2);
-        case SYS_CLOSE:
-            return sysfileClose(a0);
-        case SYS_SEEK:
-            return sysfileSeek(a0, cast(long)a1, a2);
-        case SYS_STAT:
-            return sysStat(a0, a1);
-        case SYS_READDIR:
-            return sysReaddir(a0, a1);
-        case SYS_GETCWD:
-            return sysGetCwd(a0, a1);
         case SYS_BRK:
             return procSetBreak(a0);
         case SYS_YIELD:
@@ -1766,10 +1232,63 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysDateTime(a0);
         case SYS_RANDOM:
             return sysRandom(cast(void*)a0, a1);
+        case SYS_SPAWN:
+            return sysSpawn(a0, a1, a2);
         case SYS_STR:
             return sysString(cast(void*)a0, a1, cast(uint)a2);
+        case SYS_TASK_ALIVE:
+            return (a0 <= 0xFFFFFFFF && procFindId(cast(uint)a0) !is null) ? 1 : 0;
+        case SYS_TASK_FIND:
+            return sysTaskFind(a0);
+        case SYS_TASK_KILL:
+            return sysTaskKill(a0);
         case SYS_CPUFEATURES:
             return cast(long)simdFeatures;
+        
+        // Group 1:
+        case SYS_OPEN:
+            return sysOpen(a0, a1);
+        case SYS_READ:
+            return sysRead(a0, a1, a2);
+        case SYS_FWRITE:
+            return sysFWrite(a0, a1, a2);
+        case SYS_CLOSE:
+            return sysfileClose(a0);
+        case SYS_SEEK:
+            return sysfileSeek(a0, cast(long)a1, a2);
+        case SYS_STAT:
+            return sysStat(a0, a1);
+        case SYS_READDIR:
+            return sysReaddir(a0, a1);
+        case SYS_GETCWD:
+            return sysGetCwd(a0, a1);
+        case SYS_UNLINK:
+        case SYS_MKDIR:
+        case SYS_RMDIR:
+            return sysPathOp(a0, nr);
+        case SYS_RENAME:
+            return sysRename(a0, a1);
+        case SYS_SYNC:
+            fsSyncAll();
+            return 0;
+        case SYS_CHDIR:
+            return sysChdir(a0);
+        case SYS_REALPATH:
+            return sysRealpath(a0, a1, a2);
+        
+        // Group 2:
+        case SYS_CH_CREATE:
+            return sysChannelCreate();
+        case SYS_CH_READ:
+            return sysChannelRead(a0, a1, a2);
+        case SYS_CH_STAT:
+            return sysChannelStat(a0);
+        case SYS_CH_CLOSE:
+            return sysChannelClose(a0);
+        case SYS_CH_WRITE:
+            return sysChannelWriteIn(a0, a1, a2);
+        
+        // Extended sets:
         default:
             if (nr >= SYS_EXT1 && nr < SYS_EXT1 + 1000 && syscallExtHook1 !is null)
                 return syscallExtHook1(nr - SYS_EXT1, a0, a1, a2);

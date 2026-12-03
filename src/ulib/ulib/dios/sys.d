@@ -418,11 +418,13 @@ int utaskfind(const(char)* name) @nogc nothrow
 }
 
 /**
- * Retrieves a system info string to a given buffer.
+ * If `buffer` is null or size == 0, returns the length in bytes of a system string.
+ * If `buffer` is not null, retrieves a system string into it and returns
+ * the number of bytes actually written.
  * Returns the number of characters written, or -1 on error.
  * `strid` is the system info string identifier:
- * - `SYS_STR_VERSION` - the operating system version
- * - `SYS_STR_ABOUT` - extended information about the operating system
+ *  - SYS_STR_VERSION - kernel version
+ *  - SYS_STR_ABOUT - detailed kernel information.
  */
 long usysstr(char* buf, size_t size, uint strid) @nogc nothrow
 {

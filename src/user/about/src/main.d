@@ -29,10 +29,15 @@ import ulib.dios;
 
 int main(string[] args)
 {
-    char[512] sysAbout = 0;
+    long len = usysstr(null, 0, SYS_STR_ABOUT);
+    if (len <= 0)
+        return 1;
+    
+    char[] sysAbout = (cast(char*)umalloc(len))[0..len];
     if (usysstr(sysAbout.ptr, sysAbout.length, SYS_STR_ABOUT) > 0)
     {
         uprintf("%s\n", sysAbout.ptr);
     }
+    ufree(sysAbout.ptr);
     return 0;
 }

@@ -24,26 +24,36 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
 
-/*
+/**
  * Virtual memory manager.
  * Maps virtual address spaces to physical memory pages, which allows
  * each process have its own isolated memory.
  *
  * x86_64 virtual memory model utilizes table-based address translation.
- * DIOS uses Level-4 Page Map Table (PML4) that allows to map 48-bit
- * virtual addresses to 52-bit physical addresses.
- * PML4 contains 512 64-bit entries, each pointing to a lower-level
- * page map table: PML4 -> PDP -> PD -> PT -> offset.
+ * DIOS uses PML4 hierarchy that allows to map 48-bit canonical virtual
+ * addresses to 52-bit physical addresses.
+ *
+ * Translation hierarchy: PML4 -> PDPT -> PD -> PT -> 4 KiB Physical Page.
+ * - PML4 (Page Map Level 4) contains 512 64-bit entries,
+ *   each pointing to a PDPT.
+ * - PDPT (Page Directory Pointer Table) contains 512 64-bit entries,
+ *   each pointing to a PD.
+ * - PD (Page Directory) contains 512 64-bit entries (PDEs),
+ *   each pointing to a PT.
+ * - PT (Page Table) contains 512 64-bit entries, each pointing
+ *   to a 4 KiB physical page.
  *
  * Structure of a virtual address is as follows:
- * - bits 47-39 point to a Page Directory Pointer Table (PDP) inside PML4
- * - bits 38-30 point to a Page Directory (PD) inside a PDP
- * - bits 29-21 point to a Page Table (PT) inside a PD
- * - bits 11-0 point is a byte offset inside a PT.
+ * - Bits 63-48: sign-extension of bit 47 (canonical address form)
+ * - Bits 47-39: index into the PML4 (9 bits)
+ * - Bits 38-30: index into the PDPT (9 bits)
+ * - Bits 29-21: index into the PD (9 bits)
+ * - Bits 20-12: index into the PT (9 bits)
+ * - Bits 11-0: byte offset within the physical page (12 bits).
  *
- * Bits 63-48 store copies of bit 47 (sign extend).
- * It bit 47 is 0, the address is in user space.
- * If bit 47 is 1, the address is in kernel space.
+ * Address space split:
+ * - Bit 47 == 0 (0x0000000000000000 - 0x00007FFFFFFFFFFF): user space
+ * - Bit 47 == 1 (0xFFFF800000000000 - 0xFFFFFFFFFFFFFFFF): kernel space
  */
 module dios.memory.vmem;
 
@@ -55,52 +65,168 @@ version(X86_64):
 
 extern(C):
 
+/**
+ * Page Table Entry bit flags.
+ */
 enum: ulong
 {
+    /// Bit 0: 1 = page is present; 0 = page is not allocated (access causes a page fault).
     PTE_PRESENT   = 1UL << 0,
+    
+    /// Bit 1: 1 = read/write page; 0 = read-only page (write causes a page fault).
     PTE_RW        = 1UL << 1,
+    
+    /// Bit 2: 1 = user-mode accessible (ring 3); 0 = supervisor-only (ring 0).
     PTE_USER      = 1UL << 2,
+    
+    /// Bit 3: page-level write-through; 1 = write-through caching; 0 = write-back caching.
     PTE_PWT       = 1UL << 3,
+    
+    /// Bit 4: page-level cache disable; 1 = caching disabled (e.g., for MMIO); 0 = caching enabled.
     PTE_PCD       = 1UL << 4,
+    
+    /// Bit 5: accessed flag; set by CPU when the page is read or written.
     PTE_ACCESSED  = 1UL << 5,
+    
+    /// Bit 6: dirty flag; set by CPU when the page is written to (valid on leaf entries only).
     PTE_DIRTY     = 1UL << 6,
-    PTE_PSE       = 1UL << 7, // for PDE 2MiB / PDPTE 1GiB, PS = 1
+    
+    /// Bit 7: page size; 1 = maps a 2 MiB (PDE) or 1 GiB (PDPTE) page; 0 = points to a lower-level table (PAT bit on 4 KiB PTEs).
+    PTE_PSE       = 1UL << 7,
+    
+    /// Bit 8: global page; 1 = entry is not flushed from the TLB on CR3 reload (requires CR4.PGE).
     PTE_GLOBAL    = 1UL << 8,
-    // bits 9-11 are available to OS
-    // Software bit: the page belongs to someone else (a graphics surface mapped into a
-    // program). procFreeSpace() leaves such pages alone; whoever owns them frees them
+    
+    /**
+     * Bits 9-11 are available to the OS.
+     * Bit 9 (OS-defined): page is shared/owned externally (e.g., a graphics surface mapped into a
+     * process). procFreeSpace() skips freeing these pages so the owner can manage their lifetime.
+     */
     PTE_SHARED    = 1UL << 9,
+    
+    /// Bit 63: no-execute; 1 = instruction fetches cause page fault; 0 = executable (requires IA32_EFER.NXE).
     PTE_NX        = 1UL << 63,
 
-    // Bits 12..51 hold the physical address
+    /// Bits 12-51: bitmask for extracting the 4 KiB-aligned physical frame address.
     PTE_ADDR_MASK = 0x000FFFFFFFFFF000UL
 }
 
-// MMIO window: PML4 slot 510. Slot 511 holds the kernel, slot 256+ the HHDM
+/**
+ * Start of the kernel Memory-Mapped I/O (MMIO) virtual address window (`PML4` slot 510).
+ * Occupies the 512 GiB region `[MMIO_BASE, MMIO_END)`
+ * (0xFFFFFF0000000000-0xFFFFFF7FFFFFFFFF), keeping device mappings isolated from the HHDM
+ * (`PML4` slot 256+) and the kernel image (`PML4` slot 511).
+ */
 enum ulong MMIO_BASE = 0xffffff0000000000UL;
+
+/**
+ * Exclusive upper bound of the kernel MMIO virtual address window (`PML4` slot 511 start).
+ * Used by `vmemMapMMIO` to ensure bump-allocated MMIO regions never spill into
+ * the kernel's top PML4 slot (0xFFFFFF8000000000+).
+ */
 enum ulong MMIO_END  = 0xffffff8000000000UL;
 
+/**
+ * Higher Half Direct Map (HHDM) offset.
+ * Base virtual address in higher-half kernel space where the physical memory
+ * direct map begins. Adding this offset to a physical address yields its
+ * corresponding virtual address (`virt = phys + HHDM_OFFSET`), allowing the
+ * kernel to access physical pages directly without colliding with user-space
+ * mappings.
+ * Under the Limine boot protocol, the HHDM offset is determined dynamically at
+ * boot rather than hardcoded. Initialized in `vmemInit` via `RAMInfo`.
+ */
 __gshared ulong HHDM_OFFSET;
+
+/**
+ * Physical address of the kernel's root PML4 table.
+ * Allocated in `vmemInit` via the physical page allocator (`dios.mem.paging`)
+ * and loaded into `CR3` to serve as the active kernel address space.
+ */
 __gshared ulong PML4_PHYS;
+
+/**
+ * Next available higher-half virtual address for memory-mapped I/O register mappings.
+ * Serves as a monotonically increasing cursor (bump allocator) for mapping device
+ * physical MMIO regions into kernel virtual address space (via `vmemMapMMIO`).
+ * Placed at 0xFFFFFF1FC0000000 (PML4 index 510, PDPT index 127) to stay isolated
+ * from the HHDM region and the kernel image/heap.
+ */
 __gshared ulong MMIO_NEXT = 0xffffff1fc0000000UL;
 
+/**
+ * Loads a new PML4 physical address into the CR3 control register,
+ * switching the active virtual address space.
+ * Writing to CR3 automatically flushes all non-global TLB entries
+ * (entries without `PTE_GLOBAL` set when `CR4.PGE` is enabled).
+ * Implemented in assembly (`mem.s`).
+ *
+ * Params:
+ *   pml4_phys = 4 KiB-aligned physical address of the target PML4 table.
+ */
 void setCR3(ulong pml4_phys) @nogc nothrow;
-ulong getCR3() @nogc nothrow;
-void vmemInvalidatePage(ulong vaddr) @nogc nothrow;   // mem.s
 
-// Extract indices from virtual address
+/**
+ * Reads and returns the current value of the CR3 control register.
+ * Implemented in assembly (`mem.s`).
+ *
+ * Returns:
+ *   Physical address of the currently active PML4 table (plus any 
+ *   PCID/flag bits in lower 12 bits, if enabled).
+ */
+ulong getCR3() @nogc nothrow;
+
+/**
+ * Invalidates the TLB entry for a single virtual address using the
+ * `invlpg` instruction. Must be called after modifying or unmapping 
+ * an existing page table entry so the CPU does not continue using a 
+ * stale cached translation.
+ * Implemented in assembly (`mem.s`).
+ *
+ * Params:
+ *   vaddr = Canonical virtual address within the page to invalidate.
+ */
+void vmemInvalidatePage(ulong vaddr) @nogc nothrow;
+
+/// Extracts the 9-bit PML4 index (bits 47–39) from a virtual address.
 size_t idx_pml4(ulong v) @nogc nothrow { return (v >> 39) & 0x1FF; }
+
+/// Extracts the 9-bit PDPT index (bits 38–30) from a virtual address.
 size_t idx_pdpt(ulong v) @nogc nothrow { return (v >> 30) & 0x1FF; }
+
+/// Extracts the 9-bit Page Directory index (bits 29–21) from a virtual address.
 size_t idx_pd  (ulong v) @nogc nothrow { return (v >> 21) & 0x1FF; }
+
+/// Extracts the 9-bit Page Table index (bits 20–12) from a virtual address.
 size_t idx_pt  (ulong v) @nogc nothrow { return (v >> 12) & 0x1FF; }
 
+/**
+ * Converts a physical address to its corresponding kernel virtual address
+ * using the Higher Half Direct Map (`HHDM_OFFSET`).
+ *
+ * Params:
+ *   phys = Physical memory address to translate.
+ *
+ * Returns:
+ *   Direct-mapped virtual address (`phys + HHDM_OFFSET`).
+ */
 ulong vmemPhysToVirt(ulong phys) @nogc nothrow
 {
     return phys + HHDM_OFFSET;
 }
 
-// Allocate a zeroed 4KiB page for a table; returns its virtual address and
-// stores the physical one
+/**
+ * Allocates and zero-initializes a 4 KiB physical page for use as a paging
+ * structure (PML4, PDPT, PD, or PT).
+ *
+ * Params:
+ *   out_phys = Optional pointer to receive the 4 KiB-aligned physical address
+ *              of the allocated table. Ignored if `null`.
+ *
+ * Returns:
+ *   Kernel virtual address (via HHDM) of the zeroed 4 KiB table, or `null` if
+ *   physical page allocation fails.
+ */
 void* vmemAllocTable(ulong* out_phys) @nogc nothrow
 {
     ulong phys = pmmAllocPage();
@@ -111,6 +237,24 @@ void* vmemAllocTable(ulong* out_phys) @nogc nothrow
     return v;
 }
 
+/**
+ * Initializes the Virtual Memory Manager (VMM) and switches to a kernel-owned PML4.
+ * Sets `HHDM_OFFSET` from `ramInfo`, allocates a fresh root PML4 table, clones
+ * the bootloader's top-level PML4 entries so existing mappings (kernel image,
+ * HHDM, stack, framebuffer) remain valid, stores the new root in `PML4_PHYS`,
+ * and activates it via `setCR3`.
+ *
+ * Note:
+ *   Only the top-level PML4 table is copied; lower-level tables (PDPT, PD, PT)
+ *   still reside in bootloader-reclaimable memory until explicitly replaced or
+ *   reclaimed.
+ *
+ * Params:
+ *   ramInfo = Pointer to boot memory metadata containing `hhdmOffset`.
+ *
+ * Returns:
+ *   `0` on success, or `-1` if `ramInfo` is `null` or PML4 allocation fails.
+ */
 int vmemInit(RAMInfo* ramInfo) @nogc nothrow
 {
     if (!ramInfo) return -1;
@@ -121,10 +265,6 @@ int vmemInit(RAMInfo* ramInfo) @nogc nothrow
     void* pml4_virt = vmemAllocTable(&pml4_phys);
     if (!pml4_virt) return -1;
 
-    // Copy the current top-level table so everything the bootloader mapped
-    // (kernel, HHDM, stack, framebuffer) stays valid after the switch.
-    // NOTE: only the PML4 is copied; the lower-level tables are still the
-    // bootloader's and live in bootloader-reclaimable memory.
     ulong old_pml4 = getCR3() & PTE_ADDR_MASK;
     memcpy(pml4_virt, cast(void*)vmemPhysToVirt(old_pml4), 4096);
 
@@ -133,19 +273,56 @@ int vmemInit(RAMInfo* ramInfo) @nogc nothrow
     return 0;
 }
 
+/**
+ * Reads a 64-bit entry from a paging table (PML4, PDPT, PD, or PT).
+ *
+ * Params:
+ *   table_ptr = Kernel virtual pointer to the 4 KiB paging table.
+ *   idx       = Entry index within the table (`0` to `511`).
+ *
+ * Returns:
+ *   Raw 64-bit entry value (physical frame address combined with `PTE_*` flags).
+ */
 ulong vmemReadEntry(void* table_ptr, size_t idx) @nogc nothrow
 {
     return (cast(ulong*)table_ptr)[idx];
 }
 
+/**
+ * Writes a 64-bit entry into a paging table (PML4, PDPT, PD, or PT).
+ *
+ * Params:
+ *   table_ptr = Kernel virtual pointer to the 4 KiB paging table.
+ *   idx       = Entry index within the table (`0` to `511`).
+ *   val       = Raw 64-bit entry value (4 KiB-aligned physical address ORed with `PTE_*` flags).
+ */
 void vmemWriteEntry(void* table_ptr, size_t idx, ulong val) @nogc nothrow
 {
     (cast(ulong*)table_ptr)[idx] = val;
 }
 
-// Ensure a child table exists below parent[idx]; allocate it if missing.
-// Returns the child's virtual address (null on failure or if the slot is a
-// huge page, which must not be treated as a table).
+/**
+ * Ensures a child paging table exists at `parent_table_vptr[idx]`, allocating
+ * and linking a new zeroed 4 KiB table if the entry is not yet present.
+ * If the slot is already present, returns the existing child table unless
+ * `PTE_PSE` is set (indicating a 1 GiB or 2 MiB huge page leaf that cannot be
+ * traversed further). Newly allocated tables are linked with `PTE_PRESENT | PTE_RW`.
+ *
+ * Note:
+ *   Does not set `PTE_USER` on newly created intermediate entries. Callers
+ *   mapping user-space pages must propagate `PTE_USER` along upper-level entries
+ *   separately (since x86_64 requires `U/S = 1` at every level of the walk).
+ *
+ * Params:
+ *   parent_table_vptr = Kernel virtual pointer to the parent paging table.
+ *   idx               = Entry index within the parent table (`0` to `511`).
+ *   out_child_phys    = Optional pointer to receive the child table's 4 KiB-aligned
+ *                       physical address. Ignored if `null`.
+ *
+ * Returns:
+ *   Kernel virtual address (via HHDM) of the child paging table, or `null` if
+ *   allocation fails or the existing entry is a huge page (`PTE_PSE`).
+ */
 void* vmemEnsureChildTable(void* parent_table_vptr, size_t idx, ulong* out_child_phys) @nogc nothrow
 {
     ulong ent = vmemReadEntry(parent_table_vptr, idx);
@@ -170,7 +347,25 @@ void* vmemEnsureChildTable(void* parent_table_vptr, size_t idx, ulong* out_child
     return child_v;
 }
 
-// Map a 4KiB page (returns 0 on success, -1 on error)
+/**
+ * Maps a 4 KiB virtual page to a 4 KiB physical frame in the specified PML4
+ * address space.
+ * Walks the 4-level page table hierarchy (`PML4 -> PDPT -> PD -> PT`), allocating
+ * any missing intermediate tables via `vmemEnsureChildTable`. Writes the final
+ * Page Table Entry with `PTE_PRESENT` forced on, masks out `PTE_PSE` (which acts
+ * as the PAT bit on 4 KiB PTEs), and invalidates the TLB entry for `vaddr`.
+ *
+ * Params:
+ *   pml4_phys = 4 KiB-aligned physical address of the target root PML4 table.
+ *   vaddr     = Canonical virtual address to map (page offset bits 11–0 are ignored).
+ *   paddr     = Physical frame address to back the mapping (page offset bits 11–0 are masked).
+ *   flags     = Permission and caching flags (`PTE_RW`, `PTE_USER`, `PTE_NX`, etc.).
+ *               Address bits (`PTE_ADDR_MASK`) and `PTE_PSE` are stripped automatically.
+ *
+ * Returns:
+ *   `0` on success, or `-1` if intermediate table allocation fails or a huge-page
+ *   entry blocks traversal.
+ */
 int mapPage4k(ulong pml4_phys, ulong vaddr, ulong paddr, ulong flags) @nogc nothrow
 {
     void* pml4 = cast(void*)vmemPhysToVirt(pml4_phys);
@@ -190,9 +385,24 @@ int mapPage4k(ulong pml4_phys, ulong vaddr, ulong paddr, ulong flags) @nogc noth
     return 0;
 }
 
-// Walk the current page tables (CR3). Returns true and the physical address if
-// `vaddr` is mapped, handling 1GiB/2MiB/4KiB pages. Never faults: every table
-// is reached through the HHDM, and non-canonical addresses are rejected.
+/**
+ * Translates a virtual address to its backing physical address by walking the
+ * currently active page table hierarchy (`CR3`).
+ * Supports 1 GiB (`PDPTE` with `PTE_PSE`), 2 MiB (`PDE` with `PTE_PSE`), and
+ * standard 4 KiB (`PTE`) pages, preserving the byte offset within the resolved
+ * page. Every intermediate table is accessed through the HHDM and non-canonical
+ * addresses are rejected up front, guaranteeing that the walk never triggers a
+ * page fault or general-protection fault.
+ *
+ * Params:
+ *   vaddr = Virtual address to translate.
+ *   phys  = Output pointer to receive the resolved physical address when mapped.
+ *           Must not be `null` if the function returns `true`.
+ *
+ * Returns:
+ *   `true` if `vaddr` is canonical and mapped (`PTE_PRESENT` set down to a valid
+ *   leaf entry), writing the result to `*phys`; `false` otherwise.
+ */
 bool vmemTranslate(ulong vaddr, ulong* phys) @nogc nothrow
 {
     ulong top = vaddr >> 47;
@@ -221,7 +431,26 @@ bool vmemTranslate(ulong vaddr, ulong* phys) @nogc nothrow
     return true;
 }
 
-// Clear one 4KiB mapping. Returns 0 if it was mapped, -1 otherwise.
+/**
+ * Unmaps a single 4 KiB virtual page in the specified PML4 address space.
+ * Walks the 4-level page table hierarchy (`PML4 -> PDPT -> PD -> PT`), zeroes
+ * the target Page Table Entry if present, and invalidates the TLB entry for
+ * `vaddr` via `vmemInvalidatePage`.
+ *
+ * Note:
+ *   This function only clears the leaf PTE; it does not free the underlying
+ *   physical page frame (`pmmFreePage`) or reclaim empty intermediate page
+ *   tables. Huge pages (`PTE_PSE` at the PDPT or PD level) are not split or
+ *   unmapped and return `-1`.
+ *
+ * Params:
+ *   pml4_phys = 4 KiB-aligned physical address of the target root PML4 table.
+ *   vaddr     = Canonical virtual address of the 4 KiB page to unmap.
+ *
+ * Returns:
+ *   `0` if the 4 KiB page was mapped and is now cleared, or `-1` if no 4 KiB
+ *   mapping exists at `vaddr` (missing intermediate/leaf entry or huge page).
+ */
 int unmapPage4k(ulong pml4_phys, ulong vaddr) @nogc nothrow
 {
     ulong e = vmemReadEntry(cast(void*)vmemPhysToVirt(pml4_phys), idx_pml4(vaddr));
@@ -237,7 +466,28 @@ int unmapPage4k(ulong pml4_phys, ulong vaddr) @nogc nothrow
     return 0;
 }
 
-// Map a 2MiB page. Refuses to overwrite an existing mapping.
+/**
+ * Maps a 2 MiB huge page in the specified PML4 address space.
+ *
+ * Ensures intermediate `PML4` and `PDPT` tables exist, verifies that both
+ * `vaddr` and `paddr` are 2 MiB-aligned (`0x200000`), and writes a Page
+ * Directory Entry (`PDE`) with `PTE_PRESENT | PTE_PSE` set. Refuses to
+ * overwrite an already-present `PDE` (either an existing 2 MiB mapping or a
+ * pointer to a 4 KiB Page Table).
+ *
+ * Params:
+ *   pml4_phys = 4 KiB-aligned physical address of the target root PML4 table.
+ *   vaddr     = Canonical 2 MiB-aligned virtual address to map.
+ *   paddr     = 2 MiB-aligned physical address to back the huge page.
+ *   flags     = Permission and caching flags (`PTE_RW`, `PTE_USER`, `PTE_NX`, etc.).
+ *               Address/PAT bits (`PTE_ADDR_MASK`, including bit 12) and `PTE_PSE`
+ *               are masked and normalized automatically.
+ *
+ * Returns:
+ *   `0` on success, or `-1` if `vaddr`/`paddr` are not 2 MiB-aligned, intermediate
+ *   table allocation fails, a 1 GiB huge page blocks traversal, or the target
+ *   `PDE` slot is already present.
+ */
 int mapPage2M(ulong pml4_phys, ulong vaddr, ulong paddr, ulong flags) @nogc nothrow
 {
     if ((vaddr & 0x1FFFFFUL) != 0 || (paddr & 0x1FFFFFUL) != 0)
@@ -260,7 +510,26 @@ int mapPage2M(ulong pml4_phys, ulong vaddr, ulong paddr, ulong flags) @nogc noth
     return 0;
 }
 
-// Unmap MMIO mapped with vmemMapMMIO (virt is the pointer it returned).
+/**
+ * Unmaps a Memory-Mapped I/O (MMIO) region previously mapped with `vmemMapMMIO`.
+ * Expands `[virt, virt + size)` outward to 4 KiB (`MEM_PAGE_SIZE`) page
+ * boundaries and unmaps each 4 KiB page from the kernel's root page tables
+ * (`PML4_PHYS`) via `unmapPage4k`. If any page in the range was not mapped,
+ * the loop still attempts to unmap all remaining pages before returning `-1`.
+ *
+ * Note:
+ *   Because `MMIO_NEXT` is a monotonic bump allocator, unmapped virtual address
+ *   ranges are not returned to the MMIO virtual pool for reuse.
+ *
+ * Params:
+ *   virt = Virtual pointer returned by `vmemMapMMIO` (need not be page-aligned;
+ *          the sub-page offset is rounded down automatically).
+ *   size = Size of the MMIO region in bytes.
+ *
+ * Returns:
+ *   `0` if every page covering `[virt, virt + size)` was successfully unmapped,
+ *   or `-1` if one or more pages in the range were not mapped.
+ */
 int vmemUnmapMMIO(void* virt, size_t size) @nogc nothrow
 {
     ulong v = cast(ulong)virt;
@@ -273,9 +542,33 @@ int vmemUnmapMMIO(void* virt, size_t size) @nogc nothrow
     return result;
 }
 
-// Map MMIO physical -> virtual (uncached). Returns a pointer to physBase
-// itself (including any offset inside its page), or null on error.
-// This is a bump allocator on purpose: virtual space is plentiful.
+/**
+ * Maps a physical Memory-Mapped I/O (MMIO) region into higher-half kernel
+ * virtual address space (`PML4_PHYS`).
+ * Rounds `[physBase, physBase + size)` outward to 4 KiB (`MEM_PAGE_SIZE`) page
+ * boundaries, reserves a contiguous virtual window starting at `MMIO_NEXT`, and
+ * maps each page with `mapPage4k`. Preserves any sub-page offset in `physBase`
+ * so the returned pointer points directly to the requested physical register
+ * base. If mapping fails partway through, already-mapped pages in the range are
+ * rolled back and `MMIO_NEXT` remains unchanged.
+ *
+ * Note:
+ *   Uses a monotonic bump allocator (`MMIO_NEXT` up to `MMIO_END`) on purpose,
+ *   as 64-bit virtual address space is abundant and MMIO mappings are rarely
+ *   torn down.
+ *
+ * Params:
+ *   physBase = Starting physical address of the MMIO region (need not be
+ *              page-aligned).
+ *   size     = Size of the MMIO region in bytes.
+ *   flags    = Page table flags applied to each mapped page. Defaults to
+ *              `PTE_PRESENT | PTE_RW | PTE_PCD | PTE_PWT` (uncached read/write).
+ *
+ * Returns:
+ *   Kernel virtual pointer corresponding to `physBase` (including its sub-page
+ *   offset), or `null` if the MMIO virtual window (`MMIO_END`) is exhausted or
+ *   page table allocation fails.
+ */
 void* vmemMapMMIO(ulong physBase, size_t size, ulong flags = PTE_PRESENT | PTE_RW | PTE_PCD | PTE_PWT) @nogc nothrow
 {
     ulong physStart = alignDown(physBase, MEM_PAGE_SIZE);

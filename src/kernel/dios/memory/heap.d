@@ -23,24 +23,29 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/**
+ * Kernel heap allocator.
+ * Manages a caller-supplied, contiguous virtual memory region.
+ */
 module dios.memory.heap;
 
 import dios.x86_64.cpu;
 import dios.memory.mem: memset;
 
-// This first-stage allocator manages a caller-supplied, contiguous virtual
-// memory region. Page acquisition and heap growth will be added separately.
-
 enum size_t HEAP_ALIGNMENT = 16;
 enum size_t HEAP_MIN_BLOCK_SIZE = 96;
+
 enum ulong HEAP_BLOCK_MAGIC = 0x48454150424C4F43UL; // "HEAPBLOC"
 
 enum ulong HEAP_FREE_BIT = 1;
 enum ulong HEAP_SIZE_MASK = ~cast(ulong)(HEAP_ALIGNMENT - 1);
 
-// The structure is exactly 64 bytes on x86_64. The extra eight bytes before
-// the payload hold a back-pointer to this header, including for 16-byte
-// aligned allocations.
+/**
+ * The structure is exactly 64 bytes on x86_64. The extra eight bytes before
+ * the payload hold a back-pointer to this header, including for 16-byte
+ * aligned allocations.
+ */
 align(16) struct HeapBlock
 {
     ulong sizeFlags;       // total block size, including header; bit 0 = free
