@@ -65,7 +65,7 @@ struct IntelGpu
     }
 }
 
-void forcewakeEnable(IntelXeGpu* gpu) nothrow @nogc
+void forcewakeEnable(IntelGpu* gpu) nothrow @nogc
 {
     // Enable GT/Render
     gpu.write32(FORCEWAKE_MT, 0x00010001);
