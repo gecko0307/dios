@@ -30,7 +30,7 @@ import dios.x86_64.clock;
 import dios.memory.vmem;
 import dios.drivers.ahci;
 import dios.drivers.xhci;
-import dios.core.stdio;
+import dios.io.stdio;
 
 version(X86_64):
 

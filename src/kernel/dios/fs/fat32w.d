@@ -52,7 +52,7 @@ import dios.fs.fs;
 import dios.fs.exfat;
 import dios.fs.fat32;
 import dios.core.datetime;
-import dios.core.stdio;
+import dios.io.stdio;
 
 /// Where the directory entries of a file or directory live.
 struct FwLoc

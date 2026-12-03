@@ -83,7 +83,7 @@ import dios.drivers.keyboard;
 import dios.drivers.mouse;
 import dios.gfx.gfx;
 import dios.core.proc;
-import dios.core.stdio;
+import dios.io.stdio;
 
 enum ulong SYS_GFX_INFO            = 0;
 enum ulong SYS_GFX_SERVER_BEGIN    = 1;

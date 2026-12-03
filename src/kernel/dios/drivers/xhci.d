@@ -48,7 +48,7 @@ import dios.memory.mem;
 import dios.memory.paging;
 import dios.drivers.mouse;
 import dios.drivers.usbkbd;
-import dios.core.stdio;
+import dios.io.stdio;
 
 // constants
 

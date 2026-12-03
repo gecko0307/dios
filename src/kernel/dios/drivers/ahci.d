@@ -31,7 +31,7 @@ import dios.memory.mem;
 import dios.memory.paging;
 import dios.drivers.ata;
 import dios.drivers.blockdev;
-import dios.core.stdio;
+import dios.io.stdio;
 
 // HBA memory registers
 align(1) struct HBA_MEM

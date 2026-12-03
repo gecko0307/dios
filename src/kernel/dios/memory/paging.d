@@ -35,8 +35,8 @@ module dios.memory.paging;
  */
 
 import dios.memory.mem;
-import dios.core.stdio;
-import dios.core.error;
+import dios.io.stdio;
+import dios.io.error;
 
 enum size_t MEM_PAGE_SIZE  = 0x1000;
 enum size_t MEM_PAGE_SHIFT = 12;

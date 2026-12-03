@@ -53,7 +53,7 @@ import dios.fs.fs;
 import dios.fs.exfat;
 import dios.fs.fat32w;
 import dios.core.datetime;
-import dios.core.stdio;
+import dios.io.stdio;
 
 enum uint RAMFS_MAX_NODES = 1024;
 enum uint RAMFS_TAR_RESERVE = 256;          // nodes the archive cannot use: room for files made at run time

@@ -36,7 +36,7 @@ module dios.fs.fat32;
  */
 import dios.drivers.blockdev;
 import dios.fs.exfat;
-import dios.core.stdio;
+import dios.io.stdio;
 
 enum ubyte FAT_ATTR_VOLUME = 0x08;
 enum ubyte FAT_ATTR_DIR = 0x10;

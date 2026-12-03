@@ -40,7 +40,7 @@ module dios.fs.exfat;
  */
 import dios.memory.mem;
 import dios.drivers.blockdev;
-import dios.core.stdio;
+import dios.io.stdio;
 
 enum uint EXFAT_NAME_MAX = 256;
 enum uint EXFAT_ATTR_DIR = 0x10;

@@ -43,7 +43,7 @@ import dios.x86_64.idt;
 import dios.x86_64.lapic;
 import dios.x86_64.pit;
 import dios.memory.vmem;
-import dios.core.stdio;
+import dios.io.stdio;
 
 enum ulong NS_PER_SEC = 1_000_000_000UL;
 // Frequency of the timer interrupt. It is the resolution of everything that waits: a task that sleeps

@@ -27,7 +27,7 @@ module dios.memory.vmem;
 
 import dios.memory.mem;
 import dios.memory.paging;
-import dios.core.stdio;
+import dios.io.stdio;
 
 version(X86_64):
 

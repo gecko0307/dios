@@ -37,7 +37,7 @@ import core.volatile;
 
 import dios.x86_64.acpi;
 import dios.memory.vmem;
-import dios.core.stdio;
+import dios.io.stdio;
 
 enum uint IOAPIC_REG_VER = 0x01;
 enum uint IOAPIC_REDIR_BASE = 0x10;

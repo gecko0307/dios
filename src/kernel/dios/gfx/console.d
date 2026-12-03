@@ -25,14 +25,13 @@ DEALINGS IN THE SOFTWARE.
 */
 module dios.gfx.console;
 
+import core.stdc.stdarg;
 import dios.memory.mem;
 import dios.drivers.vga;
 import dios.drivers.framebuffer;
 import dios.gfx.font;
 import dios.gfx.gfx;
-import dios.core.klog;
-
-import core.stdc.stdarg;
+import dios.io.klog;
 
 struct ConsoleState
 {

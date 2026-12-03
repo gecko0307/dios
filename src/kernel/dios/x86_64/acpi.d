@@ -43,7 +43,7 @@ import dios.bootloader.limine;
 import dios.x86_64.cpu;
 import dios.x86_64.port;
 import dios.memory.vmem;
-import dios.core.stdio;
+import dios.io.stdio;
 
 ///
 enum: uint

@@ -47,8 +47,8 @@ import dios.x86_64.gdt;
 import dios.x86_64.lapic;
 import dios.memory.vmem;
 import dios.gfx.gfx;
-import dios.core.stdio;
-import dios.core.error;
+import dios.io.stdio;
+import dios.io.error;
 
 enum uint VEC_PIC_BASE     = 0x20;
 enum uint VEC_TIMER        = 0x40;

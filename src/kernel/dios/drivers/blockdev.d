@@ -44,7 +44,7 @@ module dios.drivers.blockdev;
  * covers the whole disk.
  */
 import dios.memory.mem;
-import dios.core.stdio;
+import dios.io.stdio;
 
 enum uint BLK_MAX_DEVICES = 8;
 enum uint BLK_MAX_PARTS = 32;

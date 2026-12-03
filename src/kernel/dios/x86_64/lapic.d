@@ -31,13 +31,12 @@ module dios.x86_64.lapic;
  * the firmware already switched to it - we never switch modes ourselves.
  */
 import core.volatile;
-
 import dios.x86_64.cpu;
 import dios.x86_64.idt;
 import dios.x86_64.acpi;
 import dios.x86_64.clock;
 import dios.memory.vmem;
-import dios.core.stdio;
+import dios.io.stdio;
 
 enum : uint
 {

@@ -44,10 +44,10 @@ import dios.gfx.gfx;
 import dios.gfx.proto;
 import dios.gfx.console;
 import dios.core._version;
-import dios.core.klog;
-import dios.core.proc;
-import dios.core.stdio;
 import dios.core.datetime;
+import dios.core.proc;
+import dios.io.stdio;
+import dios.io.klog;
 import dios.shell.ctrl;
 import dios.shell.diskutil;
 

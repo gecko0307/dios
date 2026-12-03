@@ -66,8 +66,8 @@ import dios.fs.fat32;
 import dios.fs.fat32w;
 import dios.fs.fs;
 import dios.fs.ramfs;
-import dios.core.csprng;
-import dios.core.stdio;
+import dios.rng.csprng;
+import dios.io.stdio;
 
 enum int DU_OK = 0;
 enum int DU_ERR_NO_DISK = -1;           // no such disk

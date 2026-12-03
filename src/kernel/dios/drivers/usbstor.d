@@ -43,7 +43,7 @@ import dios.drivers.blockdev;
 import dios.drivers.xhci;
 import dios.fs.fs;
 import dios.fs.sysfile;
-import dios.core.stdio;
+import dios.io.stdio;
 
 enum uint CBW_SIGNATURE = 0x43425355; // "USBC"
 enum uint CSW_SIGNATURE = 0x53425355; // "USBS"

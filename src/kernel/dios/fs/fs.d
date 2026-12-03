@@ -54,7 +54,7 @@ import dios.fs.exfat;
 import dios.fs.fat32;
 import dios.fs.fat32w;
 import dios.fs.ramfs;
-import dios.core.stdio;
+import dios.io.stdio;
 
 enum uint FS_PATH_MAX = 256;
 enum uint FS_MAX_MOUNTS = 8;
