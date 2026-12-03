@@ -35,6 +35,7 @@ import dios.x86_64.clock;
 import dios.memory.vmem;
 import dios.drivers.ahci;
 import dios.drivers.xhci;
+import dios.drivers.gpu.intel;
 import dios.io.stdio;
 
 enum PCI_CONFIG_ADDRESS = 0xCF8;
@@ -354,6 +355,39 @@ void pciInitAhci(uint bus, uint device, uint func, ushort vendorID, ushort devic
     ahciInit(regs);
 }
 
+void pciInitIntelGpu(uint bus, uint device, uint func, ushort vendorID, ushort deviceID) @nogc nothrow
+{
+    //ubyte progIf = pciReadProgIF(bus, device, func);
+    kprintf("Intel VGA compatible controller @ %u:%u.%u  %x:%x\n", bus, device, func,
+        cast(uint)vendorID, cast(uint)deviceID);
+    
+    if (deviceID == GPU_DEV_INTEL_IRIS_XE_GRAPHICS)
+    {
+        ulong phys, size;
+        if (!pciGetBar0(bus, device, func, &phys, &size))
+        {
+            kprintf("  no usable BAR0\n");
+            return;
+        }
+        kprintf("  GTTMMADR phys %llx size %llu\n", phys, size);
+        
+        // Memory decode + bus mastering
+        pciWriteCommand(bus, device, func,
+            cast(ushort)(pciReadCommand(bus, device, func) | PCI_CMD_MEMORY | PCI_CMD_BUSMASTER | PCI_CMD_INTX_OFF));
+        
+        void* gttmmadr = vmemMapMMIO(phys, size);
+        if (gttmmadr is null)
+        {
+            kprintf("  could not map MMIO\n");
+            return;
+        }
+        
+        gpuIntelIrisXeInit(gttmmadr);
+    }
+    else
+        return;
+}
+
 void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow
 {
     ushort vendorID = pciReadVendorID(bus, device, func);
@@ -368,6 +402,8 @@ void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow
         pciInitUsb(bus, device, func, vendorID, deviceID);
     else if (dClass == 0x01 && dSubclass == 0x06)
         pciInitAhci(bus, device, func, vendorID, deviceID);
+    else if (dClass == 0x03 && dSubclass == 0x00 && vendorID == PCI_VENDOR_INTEL)
+        pciInitIntelGpu(bus, device, func, vendorID, deviceID);
 }
 
 void pciScan() @nogc nothrow
