@@ -115,6 +115,9 @@ bool menuOpen(AppMenu* menu, TextFont* font, uint screenWidth, uint screenHeight
     if (!windowCreatePopup(&menu.window, width, height, x, y))
         return false;
 
+    if (menuOpacity < 255)
+        windowSetOpacity(&menu.window, menuOpacity);
+
     menu.font = font;
     menu.hovered = -1;
     menu.mouseDown = false;

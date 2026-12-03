@@ -148,6 +148,8 @@ int main(string[] args)
     windowSetHints(&taskbarWindow,
         GFX_WIN_BORDERLESS | GFX_WIN_FIXED | GFX_WIN_TOP | GFX_WIN_POSITION | GFX_WIN_NOFOCUS,
         0, barY);
+    if (taskbarOpacity < 255)
+        windowSetOpacity(&taskbarWindow, taskbarOpacity);
     if (!taskbarDraw(&taskbar, &taskbarWindow.canvas, &menuFont))
     {
         uputs("Error: could not rasterize taskbar text\n");

@@ -135,6 +135,7 @@ struct WmWindow
     uint owner;         // task id of the program that owns it (see `ps` in the shell)
     int x, y;           // screen position of the top left corner of the drawable area
     uint flags;         // GFX_WIN_* (BORDERLESS, FIXED, BOTTOM, TOP, RESIZABLE), set by the client with GFX_EV_WM_HINTS
+    ubyte opacity;      // whole-window opacity: 0 transparent, 255 opaque
     char[GFX_WM_TITLE_MAX + 1] title;
     char[GFX_WM_TITLE_BUF] titleNew;    // a title that is arriving in chunks (GFX_EV_WM_TITLE), not complete yet
     uint titleNext;                     // the number of the chunk that is expected next (0: a new title starts)
@@ -1016,6 +1017,7 @@ int wmAdd(uint surface, uint owner)
     w.canvas.height = cast(int)d.height;
     w.canvas.stride = cast(int)(d.stride / 4);
     w.flags = 0;                            // ordinary until the client sends GFX_EV_WM_HINTS
+    w.opacity = 255;
     w.x = 40 + (wmCascade % 8) * 32;
     w.y = 60 + (wmCascade % 8) * 32;
     wmCascade++;
@@ -1094,6 +1096,17 @@ void wmSetHints(int idx, uint flags, int x, int y)
             wmNotifyTaskbarSnapshot();
         wmDamageAllFrames();                // minimize buttons appear when there is a taskbar
     }
+}
+
+/// Changes whole-window opacity and schedules the affected area for composition.
+void wmSetOpacity(int idx, ubyte opacity)
+{
+    WmWindow* w = &wmWindows[idx];
+    if (w.opacity == opacity)
+        return;
+    w.opacity = opacity;
+    if (!w.minimized)
+        wmDamageFrame(idx);
 }
 
 /// The window `idx` ceases to exist: it is forgotten, the place it leaves is redrawn, the keyboard goes to the next one.

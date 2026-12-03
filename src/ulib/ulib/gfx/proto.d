@@ -90,6 +90,7 @@ enum uint GFX_EV_WM_TASK_STATE  = GFX_EV_USER + 4;  // server -> desktop; a = wi
 enum uint GFX_EV_WM_TASK_RESET  = GFX_EV_USER + 5;  // server -> desktop; clear taskbar windows before a state snapshot
 enum uint GFX_EV_WM_TITLE       = GFX_EV_USER + 6;  // client -> server; one chunk of the title: a-d = 16 bytes of it, reserved = GFX_TITLE_* (see below)
 enum uint GFX_EV_WM_TASK_TITLE  = GFX_EV_USER + 7;  // server -> desktop; one chunk: a = window id, b-d = 12 bytes of the title, reserved = GFX_TITLE_*
+enum uint GFX_EV_WM_OPACITY     = GFX_EV_USER + 8;  // client -> server; a = whole-window opacity, 0 transparent .. 255 opaque
 
 /*
  * Window titles. A title is up to GFX_WM_TITLE_MAX bytes (without the terminating NUL), longer than what one event can

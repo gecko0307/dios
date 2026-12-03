@@ -958,6 +958,8 @@ int main(string[] args)
     windowSetSizeLimits(&win, cast(uint)(MIN_COLS * cellW + PAD_W),
                         cast(uint)(MIN_ROWS * cellH + PAD_H), 0, 0);
 
+    windowSetOpacity(&win, 230);
+
     tty = chCreate();
     if (tty < 0)
     {

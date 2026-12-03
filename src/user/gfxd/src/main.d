@@ -84,6 +84,20 @@ void handleEvent(const(GfxEvent)* ev)
             break;
         }
 
+        case GFX_EV_WM_OPACITY:
+            // From a client: ev.a = whole-window opacity, 0 transparent .. 255 opaque
+        {
+            int idx = wmFindAny(ev.surface);
+            if (idx >= 0)
+            {
+                if (ev.a < 0 || ev.a > 255)
+                    uprintf("gfxd: invalid window opacity\n");
+                else
+                    wmSetOpacity(idx, cast(ubyte)ev.a);
+            }
+            break;
+        }
+
         case GFX_EV_WM_LIMITS:
             // From a client: ev.a, ev.b = smallest width, height, ev.c, ev.d = largest (0: none)
         {

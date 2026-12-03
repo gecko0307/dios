@@ -113,6 +113,7 @@ Window manager events, 0x1000..0x10FF range is reserved for these:
 - `GFX_EV_WM_TASK_RESET` = `GFX_EV_USER + 5` - [server -> desktop] clear taskbar windows before a state snapshot
 - `GFX_EV_WM_TITLE` = `GFX_EV_USER + 6` - [client -> server] window title: a-d = 16 bytes of it, reserved = `GFX_TITLE_*`
 - `GFX_EV_WM_TASK_TITLE` = `GFX_EV_USER + 7` - [server -> desktop] send one chunk of the window title: a = window ID; b-d = 12 bytes of the title; reserved = `GFX_TITLE_*`
+- `GFX_EV_WM_OPACITY` = `GFX_EV_USER + 8` - [client -> server] whole-window opacity: a = 0 (transparent) through 255 (opaque)
 
 ### Window Hints
 
@@ -131,6 +132,10 @@ For convenience, two special window types are pre-defined:
 
 - `GFX_WIN_DESKTOP` = `GFX_WIN_BORDERLESS | GFX_WIN_FIXED | GFX_WIN_BOTTOM | GFX_WIN_POSITION` - desktop backgrounds and bottom-layer widgets
 - `GFX_WIN_POPUP` = `GFX_WIN_BORDERLESS | GFX_WIN_FIXED | GFX_WIN_TOP | GFX_WIN_POSITION` - a popup menu or a tooltip
+
+### Window Opacity
+
+Windows are fully opaque by default. A client can request whole-window opacity from 0 (invisible) to 255 (opaque) with `GFX_EV_WM_OPACITY`; GFXD blends the window and its decoration with the scene below it. This changes only how the window is drawn: it remains in the stacking order and still receives input.
 
 ### Window Title
 
@@ -243,6 +248,10 @@ Sets the name shown on the desktop taskbar. GFXD keeps up to 63 bytes per window
 `void windowSetPosition(Window* win, int x, int y)`
 
 Moves a window that has the `GFX_WIN_POSITION` hint (or gives it one) to x, y on the screen.
+
+`void windowSetOpacity(Window* win, ubyte opacity)`
+
+Sets whole-window opacity from 0 (transparent) to 255 (opaque). The default is 255; the setting is retained and resent when a graphics server starts.
 
 `bool windowCreateDesktop(Window* win, uint width, uint height, int x, int y)`
 

@@ -56,6 +56,7 @@ struct Window
     bool serverRunning;     // is a graphics server running? (kept up to date by windowPoll)
     uint flags;             // GFX_WIN_* requested from the window manager (see windowSetHints)
     int posX, posY;         // ... and the position that goes with GFX_WIN_POSITION
+    ubyte opacity;          // whole-window opacity: 0 transparent, 255 opaque
     uint minW, minH;        // size limits for the user resizing the window, 0: none (see windowSetSizeLimits)
     uint maxW, maxH;
     char[GFX_WM_TITLE_MAX + 1] title;
@@ -86,6 +87,16 @@ private void windowSendLimits(Window* win) @nogc nothrow
     e.b = cast(int)win.minH;
     e.c = cast(int)win.maxW;
     e.d = cast(int)win.maxH;
+    ugfxSend(win.id, &e);
+}
+
+private void windowSendOpacity(Window* win) @nogc nothrow
+{
+    if (win.id == 0)
+        return;
+    GfxEvent e;
+    e.type = GFX_EV_WM_OPACITY;
+    e.a = win.opacity;
     ugfxSend(win.id, &e);
 }
 
@@ -158,6 +169,7 @@ bool windowCreate(Window* win, uint width, uint height) @nogc nothrow
     win.canvas.height = cast(int)d.height;
     win.canvas.stride = cast(int)(d.stride / 4);
     win.flags = 0;
+    win.opacity = 255;
     win.posX = 0;
     win.posY = 0;
     win.minW = 0;
@@ -192,6 +204,16 @@ void windowSetHints(Window* win, uint flags, int x, int y) @nogc nothrow
 void windowSetPosition(Window* win, int x, int y) @nogc nothrow
 {
     windowSetHints(win, win.flags | GFX_WIN_POSITION, x, y);
+}
+
+/**
+ * Sets the whole-window opacity: 0 is transparent, 255 is opaque. Windows start opaque.
+ * The setting is retained and resent when a graphics server starts.
+ */
+void windowSetOpacity(Window* win, ubyte opacity) @nogc nothrow
+{
+    win.opacity = opacity;
+    windowSendOpacity(win);
 }
 
 /**
@@ -358,6 +380,7 @@ void windowHandleEvent(Window* win, GfxEvent* ev) @nogc nothrow
         {
             if (win.flags != 0)
                 windowSendHints(win);
+            windowSendOpacity(win);
             if (win.minW != 0 || win.minH != 0 || win.maxW != 0 || win.maxH != 0)
                 windowSendLimits(win);
             if (win.title[0] != 0)

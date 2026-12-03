@@ -249,6 +249,18 @@ private uint blendCursorPixel(uint src, uint dst) @nogc nothrow
     return (r << 16) | (g << 8) | b;
 }
 
+private uint blendWindowOpacityPixel(uint src, uint dst, uint opacity) @nogc nothrow
+{
+    uint inverse = 255 - opacity;
+    // Red and blue occupy separate 16-bit lanes; each weighted sum is at most 255 * 255.
+    uint rb = (src & 0x00FF00FF) * opacity + (dst & 0x00FF00FF) * inverse;
+    rb += 0x00800080;
+    rb += (rb >> 8) & 0x00FF00FF;
+    rb = (rb >> 8) & 0x00FF00FF;
+    uint green = div255(((src >> 8) & 0xFF) * opacity + ((dst >> 8) & 0xFF) * inverse);
+    return rb | (green << 8);
+}
+
 // Blends an image (0xAARRGGBB, straight alpha) onto `c` with its top left corner at x, y. Only the
 // part inside the rectangle clipX, clipY, clipW, clipH (and inside `c`) is drawn.
 private void renderBlendImage(Canvas* c, const(uint)* img, int iw, int ih, int x, int y,
@@ -492,6 +504,39 @@ private void renderDecoration(Canvas* c, const(WmWindow)* w, bool focused, int r
         renderButton(c, BTN_MINIMIZE, wmMinimizeX(w) - rx, by);
 }
 
+// Draws a whole window into the screen buffer, then blends it over the scene.
+private void renderOpacityWindow(Canvas* c, const(WmWindow)* w, bool focused, int rx, int ry)
+{
+    int x0 = wmFrameX(w) - rx;
+    int y0 = wmFrameY(w) - ry;
+    int x1 = x0 + wmFrameW(w);
+    int y1 = y0 + wmFrameH(w);
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > c.width) x1 = c.width;
+    if (y1 > c.height) y1 = c.height;
+    if (x0 >= x1 || y0 >= y1)
+        return;
+
+    int screenX = rx + x0;
+    int screenY = ry + y0;
+    Canvas overlay = renderScreen.sub(screenX, screenY, x1 - x0, y1 - y0);
+    if (!overlay.valid())
+        return;
+    if (wmDecorated(w))
+        renderDecoration(&overlay, w, focused, screenX, screenY);
+    overlay.blitRect(&w.canvas, screenX - w.x, screenY - w.y,
+                     overlay.width, overlay.height, 0, 0);
+
+    for (int row = 0; row < overlay.height; row++)
+    {
+        const(uint)* src = overlay.pixels + cast(size_t)row * cast(size_t)overlay.stride;
+        uint* dst = c.pixels + cast(size_t)(y0 + row) * cast(size_t)c.stride + x0;
+        for (int col = 0; col < overlay.width; col++)
+            dst[col] = blendWindowOpacityPixel(src[col], dst[col], w.opacity);
+    }
+}
+
 // Recomposes the part rx, ry, rw, rh (inside the screen) of the scene: desktop first, then the
 // windows back to front. Everything is drawn on a clipped view of the scene (Canvas.sub), so a
 // window that only partly overlaps the rectangle just contributes its overlapping part.
@@ -505,6 +550,13 @@ private void renderScenePart(int rx, int ry, int rw, int rh)
     {
         int idx = wmOrder[i];
         WmWindow* w = &wmWindows[idx];
+        if (w.opacity == 0)
+            continue;
+        if (w.opacity != 255)
+        {
+            renderOpacityWindow(&c, w, idx == wmFocus, rx, ry);
+            continue;
+        }
         if (wmDecorated(w))
             renderDecoration(&c, w, idx == wmFocus, rx, ry);
         c.blit(&w.canvas, w.x - rx, w.y - ry);

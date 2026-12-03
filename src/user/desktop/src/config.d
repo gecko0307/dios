@@ -25,12 +25,16 @@ For more information, please refer to <https://unlicense.org>
 */
 module config;
 
+// TODO: make a config file
+
 __gshared uint desktopColor = 0x00203A5A;
 
 enum uint iconSize = 48;
 
 __gshared uint taskbarHeight = 48;
 __gshared uint taskbarColor = 0x00161616;
+__gshared ubyte taskbarOpacity = 240;
+
 __gshared uint taskbarIconHoverColor = 0x00163961;
 
 __gshared uint taskbarTaskGap = 16;
@@ -49,6 +53,7 @@ __gshared uint menuWidth = 220;
 __gshared int headerHeight = 30;
 __gshared int rowHeight = 30;
 __gshared uint menuBackground = 0x00161616;
+__gshared ubyte menuOpacity = 240;
 __gshared uint menuHeader = 0x001E2D48;
 __gshared uint menuBorder = 0x00353535;
 __gshared uint menuText = 0x00FFFFFF;
