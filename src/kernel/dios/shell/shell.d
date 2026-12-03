@@ -49,7 +49,7 @@ import dios.io.stdio;
 import dios.io.klog;
 import dios.shell.ctrl;
 import dios.shell.diskutil;
-import dios.core._version;
+import dios._version;
 
 /// Fixed-size input and history storage: the kernel shell must not allocate.
 enum size_t SHELL_LINE_CAPACITY = 128;

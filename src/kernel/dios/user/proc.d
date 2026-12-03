@@ -102,7 +102,7 @@ import dios.io.stdio;
 import dios.io.error;
 import dios.time.datetime;
 import dios.user.tty;
-import dios.core._version;
+import dios._version;
 
 enum ulong USER_IMAGE_MIN = 0x400000;
 enum ulong USER_IMAGE_MAX = 0x40000000;

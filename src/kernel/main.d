@@ -57,7 +57,7 @@ import dios.rng.csprng;
 import dios.io.stdio;
 import dios.io.error;
 import dios.shell.shell;
-import dios.core._version;
+import dios._version;
 
 struct BootInfo
 {
