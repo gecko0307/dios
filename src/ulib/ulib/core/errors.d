@@ -33,22 +33,16 @@ module ulib.core.errors;
 
 import ulib.sys.dios;
 import ulib.core.process;
+import ulib.core.io;
 
 pragma(inline, true)
-void error(string msg) nothrow @nogc
+void error(A...)(string fmt, A args) nothrow @nogc
 {
-    uprintf(msg.ptr);
+    printFmtLn(fmt, args);
     uexit(1);
 }
 
 /*
-pragma(inline, true)
-void error(A...)(string fmt, A args) nothrow @nogc
-{
-    stdout.printFmtLn(fmt, args);
-    exit(1);
-}
-
 pragma(inline, true)
 void switchError(string file, size_t line) nothrow @nogc
 {
@@ -104,16 +98,16 @@ void arrayBoundsSliceError(string file, size_t line, size_t lower, size_t upper,
 pragma(inline, true)
 void outOfMemoryError() nothrow @nogc
 {
-    //stdout.printStrLn("Out of memory");
-    uprintf("Out of memory\n");
+    printStrLn("Out of memory");
+    //uprintf("Out of memory\n");
     uexit(1);
 }
 
 pragma(inline, true)
 void outOfMemoryError(string file, size_t line) nothrow @nogc
 {
-    //stdout.printFmtLn("{0}:{1}: out of memory", file, line);
-    uprintf("%s:%u: out of memory\n", file.ptr, line);
+    printFmtLn("{0}:{1}: out of memory", file, line);
+    //uprintf("%s:%u: out of memory\n", file.ptr, line);
     uexit(1);
 }
 
@@ -121,8 +115,8 @@ void outOfMemoryError(string file, size_t line) nothrow @nogc
 pragma(inline, true)
 void doubleFreeError() nothrow @nogc
 {
-    //stdout.printStrLn("Double free or memory corruption");
-    uprintf("Double free or memory corruption\n");
+    printStrLn("Double free or memory corruption");
+    //uprintf("Double free or memory corruption\n");
     uexit(1);
 }
 
@@ -130,7 +124,7 @@ void doubleFreeError() nothrow @nogc
 pragma(inline, true)
 void doubleFreeError(string file, size_t line) nothrow @nogc
 {
-    //stdout.printFmtLn("{0}:{1}: double free or memory corruption", file, line);
-    uprintf("%s:%u: double free or memory corruption\n", file.ptr, line);
+    printFmtLn("{0}:{1}: double free or memory corruption", file, line);
+    //uprintf("%s:%u: double free or memory corruption\n", file.ptr, line);
     uexit(1);
 }
