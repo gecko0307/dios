@@ -320,10 +320,23 @@ float nanf(const(char)* arg) nothrow @nogc
 //double nan(const(char)* arg)
 //real nanl(const(char)* arg)
 
-// TODO
-//float expf(float arg)
-//double exp(double arg)
-//real expl(real arg)
+/*
+ *
+ */
+float expf(float arg) nothrow @nogc
+{
+    return _expImpl(arg);
+}
+
+double exp(double arg) nothrow @nogc
+{
+    return _expImpl(arg);
+}
+
+real expl(real arg) nothrow @nogc
+{
+    return _expImpl(arg);
+}
 
 // TODO
 //float exp2f(float n)
@@ -775,10 +788,23 @@ real rintl(real arg) nothrow @nogc
 //double frexp(double arg, c_int* exp)
 //real frexpl(real arg, c_int* exp)
 
-// TODO
-//float ldexpf(float arg, int exp)
-//double ldexp(double arg, int exp)
-//real ldexpl(real arg, int exp)
+/*
+ *
+ */
+float ldexpf(float arg, int exp) nothrow @nogc
+{
+    return cast(float)_ldexpImpl(cast(double)arg, exp);
+}
+
+double ldexp(double arg, int exp) nothrow @nogc
+{
+    return _ldexpImpl(arg, exp);
+}
+
+real ldexpl(real arg, int exp) nothrow @nogc
+{
+    return cast(real)_ldexpImpl(cast(double)arg, exp);
+}
 
 /*
  * Decomposes given floating-point value arg into integral and fractional parts,

@@ -56,6 +56,8 @@ public
     import ulib.math.impl_rint;
     import ulib.math.impl_modf;
     import ulib.math.impl_log;
+    import ulib.math.impl_ldexp;
+    import ulib.math.impl_exp;
 }
 
 alias signbit = _signbitImpl;
@@ -111,3 +113,5 @@ alias modf = _modfImpl;
 alias log = _logImpl;
 alias log2 = _log2Impl;
 alias log10 = _log10Impl;
+alias ldexp = _ldexpImpl;
+alias exp = _expImpl;
