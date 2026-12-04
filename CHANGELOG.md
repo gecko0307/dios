@@ -1,5 +1,5 @@
-DIOS 0.15.0 - TBD
------------------
+DIOS 0.15.0 - 4 Dec, 2026
+-------------------------
 - **Kernel**:
   - Multithreading. Each process can create up to 64 threads
   - Kernel source code cleanup: all modules from `dios.core` are now organized into packages
@@ -22,8 +22,8 @@ DIOS 0.15.0 - TBD
 - **Build System**:
   - `bootmedia` folder is now `bootdisk`.
 
-DIOS 0.14.0 - 3 Dec
--------------------
+DIOS 0.14.0 - 3 Dec, 2026
+-------------------------
 - **Kernel**:
   - Minor USB fixes
 - **ulib**:
