@@ -33,6 +33,7 @@ public
     import ulib.core.atomic;
     import ulib.core.bitio;
     import ulib.core.compound;
+    import ulib.core.conv;
     import ulib.core.errors;
     import ulib.core.io;
     import ulib.core.memory;
