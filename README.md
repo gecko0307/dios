@@ -4,7 +4,7 @@ DIOS stands for *Desktop-oriented Independent Operating System*. It is a minimal
 
 DIOS is an experimental platform for exploring system software architecture. It does not replicate either Unix or Windows. While some parts of the system are modeled after Unix and others are inspired by Windows, these design choices are primarily intended to maintain familiarity with existing systems and provide a better user experience. DIOS adopts proven concepts where appropriate, but its goal is not to create a complete clone of any existing operating system.
 
-You can use DIOS as a basis for creating your own OS! PRs implementing new features are welcome. The code is a bit messy but readable.
+You can use DIOS as a basis for creating your own OS! PRs implementing new features are welcome.
 
 [![Screenshot18](media/screenshot18.jpg?raw=true)](media/screenshot18.jpg?raw=true)
 
