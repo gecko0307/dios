@@ -90,9 +90,13 @@ DIOS project consists of a several structural layers, each with its own workflow
 
 ## ulib
 
-ulib stands for "user library". It is a low-level runtime for DIOS applications written in D.
+ulib stands for "user library". It is a runtime for DIOS applications written in D.
 
-Most of its functions are libc-like and self-explanatory. Full list of them can be found [here](doc/ulib.md).
+ulib contains code ported directly from [RTLD](https://github.com/gecko0307/rtld), so it provides basic building blocks to write GC-free D programs. Because Phobos/druntime are not available under DIOS, some code discipline is required to manage memory properly. Also keep in mind that ulib/RTLD API is not a drop-in Phobos replacement, so porting existing programs may be a challenge.
+
+RTLD module structure is kept, just replace `rtld` package with `ulib` in imports. For example, `import ulib.core.memory;` or `import ulib.container.array;`.
+
+ulib also provides a micro-subset of libc, a bare minimum necessary for RTLD implementation. libc functions use C calling convention and can be used from non-D programs by static linking with `libulib.a`. See `ulib.libc` package.
 
 ## GFXD
 
