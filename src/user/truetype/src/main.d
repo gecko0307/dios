@@ -53,7 +53,7 @@ int main(string[] args)
     }
     scope(exit) windowClose(&window);
 
-    windowSetTitle(&window, "Демонстрация TrueType");
+    windowSetTitle(&window, "Пример использования TrueType");
     if (!window.serverRunning)
         uputs("Warning: no graphics server running\n");
     else
