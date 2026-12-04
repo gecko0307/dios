@@ -191,7 +191,7 @@ private void printArg(T)(T arg, bool quote) @nogc nothrow
                 return;
             }
         }
-        arg.print(stream);
+        arg.print();
     }
     else static if (isConvertibleToString!T)
     {
