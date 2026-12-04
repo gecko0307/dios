@@ -36,7 +36,7 @@ module ulib.container.hashmap;
 
 import ulib.core.traits;
 import ulib.core.memory;
-//import ulib.core.ownership;
+import ulib.core.ownership;
 import ulib.container.array;
 import ulib.hash.xxhash64;
 
@@ -116,7 +116,7 @@ struct LinearHashMap(T)
  * and associates entries with 64-bit keys. GC-free. Works in near-constant time.
  * For string-based access, xxHash64 is used.
  */
-class FlatHashMap(T) //: Owner
+class FlatHashMap(T): Owner
 {
    protected:
     struct Bucket
@@ -137,9 +137,9 @@ class FlatHashMap(T) //: Owner
    public:
     
     /// Constructs a FlatHashMap with a default capacity.
-    this(/*Owner owner = null*/)
+    this(Owner owner = null)
     {
-        //super(owner);
+        super(owner);
         initialCapacity = DEFAULT_CAPACITY;
         capacity = initialCapacity;
         buckets = New!(Bucket[])(capacity);

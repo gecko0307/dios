@@ -30,9 +30,13 @@ module ulib.core;
 public
 {
     import ulib.core._version;
+    import ulib.core.atomic;
     import ulib.core.bitio;
     import ulib.core.compound;
-    import ulib.core.atomic;
+    import ulib.core.errors;
+    import ulib.core.io;
+    import ulib.core.memory;
+    import ulib.core.ownership;
     import ulib.core.process;
     import ulib.core.traits;
     import ulib.core.tuple;
