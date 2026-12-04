@@ -38,6 +38,16 @@ import ulib.core.traits;
 import ulib.text.encodings: toUTF8z;
 import ulib.sys.dios;
 
+__gshared uint _stdoutFloatPrecision = 6;
+
+/// Number of digits after the decimal point.
+void setStdoutFloatPrecision(uint p = 6)
+{
+    if (p == 0)
+        p = 1;
+    _stdoutFloatPrecision = p;
+}
+
 ///
 void printStr(const(char)[] msg) @nogc nothrow
 {
@@ -146,7 +156,7 @@ private void printArg(T)(T arg, bool quote) @nogc nothrow
         printStr(".");
 
         double fractionalPart = a - integerPart;
-        int precision = 6;
+        int precision = _stdoutFloatPrecision;
         
         char[20] buf;
         size_t pos = 0;
