@@ -5,6 +5,7 @@ DIOS 0.15.0 - TBD
 - **ulib**:
   - **Breaking change**: `ulib.dios` is now `ulib.sys.dios`
   - Rich `object.d` that supports many features of D, including classes
+  - New math functions: `log`, `log2`, `log10`
   - New modules ported from [RTLD](https://github.com/gecko0307/rtld): memory allocators, xxHash, containers, formatted output, text encodings, ownership system
   - UTF-8 text rendering in `ulib.gfx`, both for `textDraw` and `textCellFontDraw`. Fixed-cell text rendering moved to a separate module `ulib.gfx.textcell`
 - **GFXD**:
