@@ -6,8 +6,6 @@ DIOS does not replicate either Unix or Windows. While some parts of the system a
 
 You can use DIOS as a basis for creating your own operating system! PRs implementing new features are welcome. The code is a bit messy but readable.
 
-Most of the userland are minimal reference implementations and may be not suitable for everyone. Any program can be replaced with an alternative, even the graphics server.
-
 [![Screenshot18](media/screenshot18.jpg?raw=true)](media/screenshot18.jpg?raw=true)
 
 ## Notes
@@ -17,7 +15,8 @@ Most of the userland are minimal reference implementations and may be not suitab
 - DIOS is planned as a graphical OS, but there's no built-in GUI toolkit yet. Graphical features are work-in-progress
 - DIOS is an ELF kernel that requires a bootloader to run. Currently only [Limine](https://github.com/limine-bootloader/limine) bootloader is supported
 - Default workflow in this repo assumes booting from a GPT-partitioned USB mass storage device on UEFI systems. CD images are not generated anymore. Simply copy the contents of the `bootmedia` folder to your FAT32 USB stick and make it the first boot device in UEFI settings
-- It is theoretically possible to install DIOS on a SATA disk, but this wasn't tested on hardware and the process is not streamlined; DIOS doesn't have a user-friendly graphical installer yet. As a practical matter, there is currently no reason for you to install the system permanently, but if you really want to, see [installation.md](doc/installation.md) for details.
+- It is theoretically possible to install DIOS on a SATA disk, but this wasn't tested on hardware and the process is not streamlined; DIOS doesn't have a user-friendly graphical installer yet. As a practical matter, there is currently no reason for you to install the system permanently, but if you really want to, see [installation.md](doc/installation.md) for details
+- Most of the userland are minimal reference implementations and may be not suitable for everyone. Any program can be replaced with an alternative, even the graphics server.
 
 ## Features
 
