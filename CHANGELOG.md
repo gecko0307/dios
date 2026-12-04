@@ -1,11 +1,13 @@
 DIOS 0.15.0 - TBD
 -----------------
 - **Kernel**:
-  - Kernel source code cleanup: all modules from `dios.core` are now organized into packages.
+  - Kernel source code cleanup: all modules from `dios.core` are now organized into packages
+- **ulib**:
+  - **Breaking change**: `ulib.dios` is now `ulib.sys.dios`
 - **GFXD**:
   - Semi-transparent windows support
 - **Desktop**:
-  - Semi-transparent taskbar and main menu
+  - Taskbar and main menu are now semi-transparent
 - **GTerm**:
   - GTerm window is now semi-transparent.
 
