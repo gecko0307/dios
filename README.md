@@ -46,11 +46,12 @@ Kernel:
 
 Userspace:
 
-- Work-in-progress runtime library (ulib)
+- Work-in-progress appliation runtime library (ulib)
 - Work-in-progress libc
 - Graphics server (GFXD), windowed applications, transparent windows
 - Work-in-progress desktop manager with a taskbar
-- TTF font rasterization (with subpixel rendering support) based on D port of [stb_truetype](https://github.com/nothings/stb/blob/master/stb_truetype.h)
+- TTF font rasterization (with subpixel rendering) based on D port of [stb_truetype](https://github.com/nothings/stb/blob/master/stb_truetype.h)
+- UTF-8 support
 - A number of basic built-in applications.
 
 ## User Interface
