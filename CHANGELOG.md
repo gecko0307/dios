@@ -1,14 +1,16 @@
 DIOS 0.15.0 - TBD
 -----------------
 - **Kernel**:
+  - Multithreading. Each process can create up to 64 threads
   - Kernel source code cleanup: all modules from `dios.core` are now organized into packages
 - **ulib**:
   - **Breaking change**: `ulib.dios` is now `ulib.sys.dios`
   - Rich `object.d` that supports many features of D, including classes
-  - Many new modules ported from [RTLD](https://github.com/gecko0307/rtld): memory allocators, xxHash, containers, formatted output, type conversion, text encodings, ownership system, JSON parser
+  - Many new modules ported from [RTLD](https://github.com/gecko0307/rtld): memory allocators and profiler, xxHash, containers, formatted output, type conversion, text encodings, ownership system, JSON parser
   - New math functions: `log`, `log2`, `log10`, `ldexp`, `exp`, `exp2`, `pow`
   - New stdlib function `strtod`
   - New module `ulib.libc.errno`
+  - Thread safety in `ulib.sys.dios.alloc`, `ulib.sys.dios.io`
   - UTF-8 text rendering in `ulib.gfx`, both for `textDraw` and `textCellFontDraw`. Fixed-cell text rendering moved to a separate module `ulib.gfx.textcell`
 - **GFXD**:
   - Semi-transparent windows support
