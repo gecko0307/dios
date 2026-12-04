@@ -28,6 +28,8 @@ module ulib.sys.dios.io;
 import ulib.sys.dios.syscall;
 import ulib.libc.string;
 import core.stdc.stdarg;
+import ldc.llvmasm;
+import ulib.core.atomic;
 
 // Buffered output device
 private struct OutBuf
@@ -59,28 +61,49 @@ private struct OutBuf
 }
 
 private __gshared OutBuf outBuf;
+private __gshared shared(uint) outLock;
+
+private void lockOutput() @nogc nothrow
+{
+    while (!atomicCAS(&outLock, 0, 1))
+    {
+        __asm("pause", "");
+        uyield();
+    }
+}
+
+private void unlockOutput() @nogc nothrow
+{
+    atomicCAS(&outLock, 1, 0);
+}
 
 extern(C):
 
 void uflush_b() @nogc nothrow
 {
+    lockOutput();
+    scope(exit) unlockOutput();
     outBuf.flush();
 }
 
 /// [Buffered] Writes a zero-terminated string to the standard output.
 void uputs_b(const(char)* s) @nogc nothrow
 {
+    lockOutput();
+    scope(exit) unlockOutput();
     outBuf.puts(s, strlen(s));
 }
 
 /// [Buffered] Writes a zero-terminated string to the standard output.
 void uputc_b(char c) @nogc nothrow
 {
+    lockOutput();
+    scope(exit) unlockOutput();
     outBuf.putc(c);
 }
 
 /// [Buffered] Writes an unsigned integer to the standard output.
-void uputu_b(ulong v) @nogc nothrow
+private void putuBuffered(ulong v) @nogc nothrow
 {
     char[20] d;
     uint k = 20;
@@ -93,6 +116,13 @@ void uputu_b(ulong v) @nogc nothrow
     outBuf.puts(d.ptr + k, 20 - k);
 }
 
+void uputu_b(ulong v) @nogc nothrow
+{
+    lockOutput();
+    scope(exit) unlockOutput();
+    putuBuffered(v);
+}
+
 immutable char[16] HEXMAP = [
     '0', '1', '2', '3',
     '4', '5', '6', '7',
@@ -101,7 +131,7 @@ immutable char[16] HEXMAP = [
 ];
 
 /// [Buffered] Writes a formatted integer to the standard output.
-void _uputint_b_fmt(ulong value, bool negative, uint base, uint minDigits, uint width, char pad, const(char)* prefix, uint prefixLen) @nogc nothrow
+private void _uputint_b_fmt(ulong value, bool negative, uint base, uint minDigits, uint width, char pad, const(char)* prefix, uint prefixLen) @nogc nothrow
 {
     char[20] digits;
     uint count = 0;
@@ -153,7 +183,7 @@ void _uputint_b_fmt(ulong value, bool negative, uint base, uint minDigits, uint 
 }
 
 /// [Buffered] Writes a signed integer to the standard output.
-void uputi_b(long v) @nogc nothrow
+private void putiBuffered(long v) @nogc nothrow
 {
     char[21] d; // 20 digits max + 1 byte for '-'
     uint k = 21;
@@ -170,8 +200,15 @@ void uputi_b(long v) @nogc nothrow
     outBuf.puts(d.ptr + k, 21 - k);
 }
 
+void uputi_b(long v) @nogc nothrow
+{
+    lockOutput();
+    scope(exit) unlockOutput();
+    putiBuffered(v);
+}
+
 /// [Buffered] Writes an unsigned integer in hexadecimal format to the standard output.
-void uputhex_b(ulong v) @nogc nothrow
+private void puthexBuffered(ulong v) @nogc nothrow
 {
     char[16] d;
     for (int i = 15; i >= 0; i--)
@@ -184,24 +221,31 @@ void uputhex_b(ulong v) @nogc nothrow
     outBuf.puts(d.ptr, 16);
 }
 
+void uputhex_b(ulong v) @nogc nothrow
+{
+    lockOutput();
+    scope(exit) unlockOutput();
+    puthexBuffered(v);
+}
+
 /// [Buffered] Writes a floating-point number to the standard output.
-void uputf_b(double v, uint precision = 6) @nogc nothrow
+private void putfBuffered(double v, uint precision = 6) @nogc nothrow
 {
     if (v != v)
     {
-        uputs_b("nan");
+        outBuf.puts("nan".ptr, 3);
         return;
     }
 
     if (v > double.max)
     {
-        uputs_b("inf");
+        outBuf.puts("inf".ptr, 3);
         return;
     }
 
     if (v < -double.max)
     {
-        uputs_b("-inf");
+        outBuf.puts("-inf".ptr, 4);
         return;
     }
 
@@ -210,26 +254,26 @@ void uputf_b(double v, uint precision = 6) @nogc nothrow
 
     if (v < 0.0)
     {
-        uputc_b('-');
+        outBuf.putc('-');
         v = -v;
     }
 
     // Avoid converting an out-of-range integer.
     if (v >= 18446744073709551616.0)
     {
-        uputs_b("overflow");
+        outBuf.puts("overflow".ptr, 8);
         return;
     }
 
     ulong integer = cast(ulong)v;
     double fraction = v - cast(double)integer;
 
-    uputu_b(integer);
+    putuBuffered(integer);
 
     if (precision == 0)
         return;
 
-    uputc_b('.');
+    outBuf.putc('.');
 
     ulong scale = 1;
     for (uint i = 0; i < precision; ++i)
@@ -245,7 +289,7 @@ void uputf_b(double v, uint precision = 6) @nogc nothrow
         // This case is handled below by a separate output path.
         if (integer == ulong.max)
         {
-            uputs_b("overflow");
+            outBuf.puts("overflow".ptr, 8);
             return;
         }
 
@@ -258,48 +302,67 @@ void uputf_b(double v, uint precision = 6) @nogc nothrow
 
     while (divisor > 0)
     {
-        uputc_b(cast(char)('0' + (fractional / divisor) % 10));
+        outBuf.putc(cast(char)('0' + (fractional / divisor) % 10));
         divisor /= 10;
     }
+}
+
+void uputf_b(double v, uint precision = 6) @nogc nothrow
+{
+    lockOutput();
+    scope(exit) unlockOutput();
+    putfBuffered(v, precision);
 }
 
 /// [Immediate] Writes a zero-terminated string to the standard output.
 void uputs(const(char)* s) @nogc nothrow
 {
+    lockOutput();
+    scope(exit) unlockOutput();
     uwrite(s, strlen(s));
 }
 
 /// [Immediate] Writes a character to the standard output.
 void uputc(char c) @nogc nothrow
 {
+    lockOutput();
+    scope(exit) unlockOutput();
     uwrite(&c, 1);
 }
 
 /// [Immediate] Writes an unsigned integer to the standard output.
 void uputu(ulong v) @nogc nothrow
 {
-    uputu_b(v);
+    lockOutput();
+    scope(exit) unlockOutput();
+    putuBuffered(v);
     outBuf.flush();
 }
 
 /// [Immediate] Writes a signed integer to the standard output.
 void uputi(long v) @nogc nothrow
 {
-    uputi_b(v);
+    lockOutput();
+    scope(exit) unlockOutput();
+    putiBuffered(v);
     outBuf.flush();
 }
 
 /// [Immediate] Writes an unsigned integer in hexadecimal format to the standard output.
 void uputhex(ulong v) @nogc nothrow
 {
-    uputhex_b(v);
+    lockOutput();
+    scope(exit) unlockOutput();
+    puthexBuffered(v);
     outBuf.flush();
 }
 
 /// [Immediate] Writes a floating-point number to the standard output.
 void uputf(double v, uint precision = 6) @nogc nothrow
 {
-    uputf_b(v, precision);
+    lockOutput();
+    scope(exit) unlockOutput();
+    putfBuffered(v, precision);
     outBuf.flush();
 }
 
@@ -309,6 +372,9 @@ void uputf(double v, uint precision = 6) @nogc nothrow
  */
 int uprintf(const(char)* fmt, ...) @nogc nothrow
 {
+    lockOutput();
+    scope(exit) unlockOutput();
+
     va_list ap;
     va_start!(const(char)*)(ap, fmt);
     
@@ -321,7 +387,7 @@ int uprintf(const(char)* fmt, ...) @nogc nothrow
         
         if (c != '%')
         {
-            uputc_b(c);
+            outBuf.putc(c);
             continue;
         }
         
@@ -381,15 +447,15 @@ int uprintf(const(char)* fmt, ...) @nogc nothrow
             if (str != null)
             {
                 while (*str != 0)
-                    uputc_b(*str++);
+                    outBuf.putc(*str++);
             }
             else
-                uputs_b("null");
+                outBuf.puts("null".ptr, 4);
         }
         // Character
         else if (fmt[i] == 'c')
         {
-            uputc_b(va_arg!(char)(ap));
+            outBuf.putc(va_arg!(char)(ap));
         }
         // Signed decimal
         else if (fmt[i] == 'd')
@@ -430,7 +496,7 @@ int uprintf(const(char)* fmt, ...) @nogc nothrow
         // Floating-point
         else if (fmt[i] == 'f')
         {
-            uputf_b(va_arg!double(ap));
+            putfBuffered(va_arg!double(ap));
         }
     }
     

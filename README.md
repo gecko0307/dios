@@ -77,9 +77,6 @@ The repo also contains a number of simple examples of what can be done in DIOS u
 - `math` - floating-point math functions test
 - `random` - random number generator test.
 
-The `threads` demo in `src/demos/threads` stress-tests concurrent heap allocation,
-reallocation, freeing, and heap statistics from multiple threads.
-
 Applications are also written in D, but they actually can be written in any language that can make platform-independent ELF64 binaries.
 
 ## Code Structure
