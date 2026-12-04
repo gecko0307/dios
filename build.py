@@ -25,18 +25,18 @@ OBJ = ROOT / "o-elf-x86_64"
 OBJ_KERNEL = OBJ / "kernel"
 OBJ_ULIB = OBJ / "ulib"
 OBJ_USER = OBJ / "user"
-BOOTMEDIA = ROOT / "bootmedia"      # the boot media as a folder; "build.py cd" makes an ISO of it
+BOOTDISK = ROOT / "bootdisk"      # the boot disk as a folder; "build.py cd" makes an ISO of it
 KERNEL_LINKER_SCRIPT = SRC_KERNEL / "linker.ld"
 
-# Content of bootmedia/boot/rootfs.tar, the RAM file system image
+# Content of bootdisk/boot/rootfs.tar, the RAM file system image
 ROOTFS = ROOT / "rootfs"
 ROOTFS_MAX_NODES = 768  # kernel limit for the archive (ramfs.d: RAMFS_MAX_NODES - RAMFS_TAR_RESERVE),
                         # the root, /mnt and /home included; the rest is room for files made in /home
 ROOTFS_NAME_MAX = 63    # kernel limit per path component (RAMFS_NAME_MAX - 1)
 ROOTFS_IGNORE = {".gitkeep", ".gitignore", ".DS_Store", "Thumbs.db"}
 
-# What a bootable medium (the USB stick; UEFI) needs, relative to bootmedia/
-BOOTMEDIA_REQUIRED = [
+# What a bootable medium (the USB stick; UEFI) needs, relative to bootdisk/
+BOOTDISK_REQUIRED = [
     "EFI/BOOT/BOOTX64.EFI",
     "boot/limine.conf",
     "boot/kernel64.bin",
@@ -52,15 +52,15 @@ XORRISO = shutil.which("xorriso")
 DEFAULT_CONFIG = {
     "build": {
         "default_target": "all",  # "all" | "kernel" | "ulib" | "user" | "rootfs" | "cd" | "usb"
-        "pack_rootfs": True,      # pack rootfs/ into bootmedia/boot/rootfs.tar
-        "rootfs_programs": [],    # programs of bootmedia/bin (user_out) to put in rootfs.tar as /bin/NAME
+        "pack_rootfs": True,      # pack rootfs/ into bootdisk/boot/rootfs.tar
+        "rootfs_programs": [],    # programs of bootdisk/bin (user_out) to put in rootfs.tar as /bin/NAME
         "debug": False,
-        "ulib_out": "bootmedia/lib/libulib.a",
-        "user_out": "bootmedia/bin",
-        "kernel_out": "bootmedia/boot/kernel64.bin",
+        "ulib_out": "bootdisk/lib/libulib.a",
+        "user_out": "bootdisk/bin",
+        "kernel_out": "bootdisk/boot/kernel64.bin",
         "iso_out": "dios64.iso",
         "usb_out": "usbstick.img",
-        "fstool": "fstool",       # makes the FAT32 image of bootmedia/ for target "usb"
+        "fstool": "fstool",       # makes the FAT32 image of bootdisk/ for target "usb"
     },
     "flags": {
         "d_base": [
@@ -405,14 +405,14 @@ def compile_kernel(kernel_out: Path, flag_sets: dict):
 
 
 def build_rootfs(user_out: Path, programs):
-    """Pack the folder rootfs/ into bootmedia/boot/rootfs.tar (plain ustar, read by src/kernel/dios/core/ramfs.d).
+    """Pack the folder rootfs/ into bootdisk/boot/rootfs.tar (plain ustar, read by src/kernel/dios/core/ramfs.d).
 
-    `programs` (build.toml: rootfs_programs) are file names in `user_out` (bootmedia/bin) that are
+    `programs` (build.toml: rootfs_programs) are file names in `user_out` (bootdisk/bin) that are
     added to the archive as bin/NAME as well; the rootfs/ folder itself is not touched.
     """
     if not ROOTFS.is_dir():
         raise RuntimeError(f"rootfs folder not found: {ROOTFS}")
-    out = BOOTMEDIA / "boot" / "rootfs.tar"
+    out = BOOTDISK / "boot" / "rootfs.tar"
     out.parent.mkdir(parents=True, exist_ok=True)
     entries = []
     for path in sorted(ROOTFS.rglob("*")):
@@ -548,20 +548,20 @@ def wrap_gpt(fat_image: Path, output: Path):
 
 def build_usb(usb_out: Path, fstool: str):
     """The USB stick image (target 'usb') for testing in an emulator: a GPT disk with one EFI System
-    Partition, a FAT32 volume with the contents of bootmedia/ (made by fstool)."""
+    Partition, a FAT32 volume with the contents of bootdisk/ (made by fstool)."""
     exe = shutil.which(fstool)
     if not exe:
         raise RuntimeError(f"{fstool} not found (set 'fstool' in build.toml to its path)")
-    if not BOOTMEDIA.is_dir():
-        raise RuntimeError(f"bootmedia folder not found: {BOOTMEDIA}")
-    missing = [n for n in BOOTMEDIA_REQUIRED if not (BOOTMEDIA / n).is_file()]
+    if not BOOTDISK.is_dir():
+        raise RuntimeError(f"bootdisk folder not found: {BOOTDISK}")
+    missing = [n for n in BOOTDISK_REQUIRED if not (BOOTDISK / n).is_file()]
     if missing:
-        raise RuntimeError(f"bootmedia is incomplete, missing: {', '.join(missing)} (build first)")
+        raise RuntimeError(f"bootdisk is incomplete, missing: {', '.join(missing)} (build first)")
     fat = OBJ / "usbstick-fat.img"
     fat.parent.mkdir(parents=True, exist_ok=True)
     if fat.exists():
         fat.unlink()
-    run([exe, "create", "-t", "fat32", BOOTMEDIA.relative_to(ROOT).as_posix(), "-o", fat.relative_to(ROOT).as_posix()])
+    run([exe, "create", "-t", "fat32", BOOTDISK.relative_to(ROOT).as_posix(), "-o", fat.relative_to(ROOT).as_posix()])
     if not fat.is_file():
         raise RuntimeError(f"{fstool} did not create {fat.relative_to(ROOT)}")
     wrap_gpt(fat, usb_out)
@@ -569,11 +569,11 @@ def build_usb(usb_out: Path, fstool: str):
 
 
 def build_iso(iso_out: Path, kernel_out: Path):
-    """The CD image (target 'cd'): an ISO of the folder bootmedia/, bootable in BIOS and UEFI mode."""
+    """The CD image (target 'cd'): an ISO of the folder bootdisk/, bootable in BIOS and UEFI mode."""
     require(xorriso=XORRISO)
-    if not BOOTMEDIA.is_dir():
-        raise RuntimeError(f"bootmedia folder not found: {BOOTMEDIA}")
-    for needed in (kernel_out, BOOTMEDIA / "boot" / "rootfs.tar"):
+    if not BOOTDISK.is_dir():
+        raise RuntimeError(f"bootdisk folder not found: {BOOTDISK}")
+    for needed in (kernel_out, BOOTDISK / "boot" / "rootfs.tar"):
         if not needed.is_file():
             raise RuntimeError(f"{needed.relative_to(ROOT)} does not exist yet: build it first")
     iso_out.parent.mkdir(parents=True, exist_ok=True)
@@ -592,13 +592,13 @@ def build_iso(iso_out: Path, kernel_out: Path):
         "--efi-boot-image",
         "--protective-msdos-label",
         "-o", str(iso_out.relative_to(ROOT)),
-        "./bootmedia",
+        "./bootdisk",
     ])
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Build the DIOS kernel, ulib runtime, user programs and the boot media folder (bootmedia/); "
+        description="Build the DIOS kernel, ulib runtime, user programs and the boot disk folder (bootdisk/); "
                     "target 'cd' makes an ISO of it."
     )
     parser.add_argument(
@@ -607,8 +607,8 @@ def main():
         choices=["all", "kernel", "ulib", "user", "rootfs", "cd", "usb"],
         default=None,
         help="What to build (overrides build.toml): 'all', 'kernel', 'ulib', 'user' (src/user programs), "
-             "'rootfs' (only repack rootfs.tar), 'cd' (only make the ISO image of bootmedia/), or "
-             "'usb' (only make the USB stick image of bootmedia/).",
+             "'rootfs' (only repack rootfs.tar), 'cd' (only make the ISO image of bootdisk/), or "
+             "'usb' (only make the USB stick image of bootdisk/).",
     )
     parser.add_argument(
         "-c", "--config",

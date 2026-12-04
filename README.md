@@ -14,7 +14,7 @@ You can use DIOS as a basis for creating your own OS! PRs implementing new featu
 - DIOS is now x86_64-only; 32-bit x86 support has been dropped.
 - DIOS is designed as a graphical OS, but no built-in GUI toolkit is available yet. Graphical features are still under development.
 - DIOS is an ELF kernel that requires a bootloader. Currently, only the [Limine](https://github.com/limine-bootloader/limine) bootloader is supported.
-- The default workflow in this repository assumes booting from a GPT-partitioned USB mass storage device on a UEFI system. CD images are no longer generated. Simply copy the contents of the `bootmedia` folder to a FAT32-formatted USB drive and select it as the first boot device in UEFI settings.
+- The default workflow in this repository assumes booting from a GPT-partitioned USB mass storage device on a UEFI system. CD images are no longer generated. Simply copy the contents of the `bootdisk` folder to a FAT32-formatted USB drive and select it as the first boot device in UEFI settings.
 - Installing DIOS on a SATA disk is theoretically possible, but this has not been tested on physical hardware, and the installation process is not yet streamlined. DIOS does not have a user-friendly graphical installer. In practice, there is currently little reason to install the system permanently. If you still want to try, see [installation.md](https://github.com/gecko0307/dios/blob/main/doc/installation.md) for details.
 - Most userland programs are minimal reference implementations and may not meet everyone's needs. Any program can be replaced with an alternative implementation, including the graphics server.
 
@@ -121,10 +121,10 @@ ulib is currently statically linked; DIOS doesn't support dynamic linking yet.
 
 DIOS uses its own build system written in Python that compiles the entire system. It does the following:
 
-- Compiles the kernel (by default `bootmedia/kernel64.bin`)
-- Compiles ulib (`bootmedia/lib/libulib.a`)
-- Compiles userspace programs (`bootmedia/bin/*.elf`)
-- Builds the root filesystem image (`bootmedia/boot/rootfs.tar`).
+- Compiles the kernel (by default `bootdisk/kernel64.bin`)
+- Compiles ulib (`bootdisk/lib/libulib.a`)
+- Compiles userspace programs (`bootdisk/bin/*.elf`)
+- Builds the root filesystem image (`bootdisk/boot/rootfs.tar`).
 
 Prerequisites:
 
@@ -146,13 +146,13 @@ Userspace and sample programs (`src/demos`) can be built individually with DUB:
 dub build
 ```
 
-All *.elf binaries of the demos are automatically copied to `bootmedia/bin`.
+All *.elf binaries of the demos are automatically copied to `bootdisk/bin`.
 
 ## Running in QEMU
 
 Tianocore's [Open Virtual Machine Firmware](https://wiki.osdev.org/OVMF) is required (`OVMF.fd`).
 
-Create a USB stick image from the contents of `bootmedia`:
+Create a USB stick image from the contents of `bootdisk`:
 
 ```
 python build.py usb

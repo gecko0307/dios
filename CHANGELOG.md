@@ -19,6 +19,8 @@ DIOS 0.15.0 - TBD
 - **GTerm**:
   - UTF-8 output
   - GTerm window is now semi-transparent.
+- **Build System**:
+  - `bootmedia` folder is now `bootdisk`.
 
 DIOS 0.14.0 - 3 Dec
 -------------------

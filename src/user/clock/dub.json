@@ -41,11 +41,11 @@
         "-static",
         "--gc-sections",
         "-u", "_start",
-        "../../../bootmedia/lib/libulib.a"
+        "../../../bootdisk/lib/libulib.a"
     ],
     
     "postBuildCommands-windows": [
         "move /Y clock.elf.exe clock.elf",
-        "copy /Y clock.elf ..\\..\\..\\bootmedia\\bin\\clock.elf"
+        "copy /Y clock.elf ..\\..\\..\\bootdisk\\bin\\clock.elf"
     ]
 }

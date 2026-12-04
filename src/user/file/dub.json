@@ -41,11 +41,11 @@
         "-static",
         "--gc-sections",
         "-u", "_start",
-        "../../../bootmedia/lib/libulib.a"
+        "../../../bootdisk/lib/libulib.a"
     ],
     
     "postBuildCommands-windows": [
         "move /Y file.elf.exe file.elf",
-        "copy /Y file.elf ..\\..\\..\\bootmedia\\bin\\file.elf"
+        "copy /Y file.elf ..\\..\\..\\bootdisk\\bin\\file.elf"
     ]
 }

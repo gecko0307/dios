@@ -41,11 +41,11 @@
         "-static",
         "--gc-sections",
         "-u", "_start",
-        "../../../bootmedia/lib/libulib.a"
+        "../../../bootdisk/lib/libulib.a"
     ],
 
     "postBuildCommands-windows": [
         "move /Y truetype.elf.exe truetype.elf",
-        "copy /Y truetype.elf ..\\..\\..\\bootmedia\\bin\\truetype.elf"
+        "copy /Y truetype.elf ..\\..\\..\\bootdisk\\bin\\truetype.elf"
     ]
 }

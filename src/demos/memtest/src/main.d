@@ -25,7 +25,7 @@ For more information, please refer to <https://unlicense.org>
 */
 module main;
 
-import ulib.dios;
+import ulib.sys.dios;
 
 int main(string[] args)
 {

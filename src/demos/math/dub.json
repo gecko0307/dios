@@ -41,11 +41,11 @@
         "-static",
         "--gc-sections",
         "-u", "_start",
-        "../../../bootmedia/lib/libulib.a"
+        "../../../bootdisk/lib/libulib.a"
     ],
     
     "postBuildCommands-windows": [
         "move /Y math.elf.exe math.elf",
-        "copy /Y math.elf ..\\..\\..\\bootmedia\\bin\\math.elf"
+        "copy /Y math.elf ..\\..\\..\\bootdisk\\bin\\math.elf"
     ]
 }

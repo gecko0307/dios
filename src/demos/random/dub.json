@@ -41,11 +41,11 @@
         "-static",
         "--gc-sections",
         "-u", "_start",
-        "../../../bootmedia/lib/libulib.a"
+        "../../../bootdisk/lib/libulib.a"
     ],
     
     "postBuildCommands-windows": [
         "move /Y random.elf.exe random.elf",
-        "copy /Y random.elf ..\\..\\..\\bootmedia\\bin\\random.elf"
+        "copy /Y random.elf ..\\..\\..\\bootdisk\\bin\\random.elf"
     ]
 }

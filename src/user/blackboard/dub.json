@@ -41,11 +41,11 @@
         "-static",
         "--gc-sections",
         "-u", "_start",
-        "../../../bootmedia/lib/libulib.a"
+        "../../../bootdisk/lib/libulib.a"
     ],
     
     "postBuildCommands-windows": [
         "move /Y blackboard.elf.exe blackboard.elf",
-        "copy /Y blackboard.elf ..\\..\\..\\bootmedia\\bin\\blackboard.elf"
+        "copy /Y blackboard.elf ..\\..\\..\\bootdisk\\bin\\blackboard.elf"
     ]
 }

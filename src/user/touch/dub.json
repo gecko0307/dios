@@ -41,11 +41,11 @@
         "-static",
         "--gc-sections",
         "-u", "_start",
-        "../../../bootmedia/lib/libulib.a"
+        "../../../bootdisk/lib/libulib.a"
     ],
     
     "postBuildCommands-windows": [
         "move /Y touch.elf.exe touch.elf",
-        "copy /Y touch.elf ..\\..\\..\\bootmedia\\bin\\touch.elf"
+        "copy /Y touch.elf ..\\..\\..\\bootdisk\\bin\\touch.elf"
     ]
 }
