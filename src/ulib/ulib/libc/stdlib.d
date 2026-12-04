@@ -29,9 +29,9 @@ module ulib.libc.stdlib;
 
 import ulib.sys.dios.syscall;
 import ulib.sys.dios.alloc;
-import ulib.math.base;
 import ulib.text.ascii;
 import ulib.libc.errno;
+import ulib.libc.math;
 
 extern(C):
 
@@ -155,7 +155,6 @@ private const(char)* skipWhite(const(char)* q)
  * strtod implementation by Yasuhiro Matsumoto
  * License: Public Domain
  */
-/*
 double strtod(const(char)* str, char** end)
 {
     double d = 0.0;
@@ -276,7 +275,6 @@ done:
         *end = cast(char*)a;
     return d;
 }
-*/
 
 /*
 // TODO

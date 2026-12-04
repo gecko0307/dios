@@ -445,8 +445,11 @@ double sqrt(double arg) nothrow @nogc
     return _sqrtImpl(arg);
 }
 
-// TODO
-//real sqrtl(real arg) nothrow @nogc
+// WARNING: maximum precision is double
+real sqrtl(real arg) nothrow @nogc
+{
+    return cast(real)_sqrtImpl(cast(double)arg);
+}
 
 /*
  * Computes the cube root of arg.
@@ -461,8 +464,11 @@ double cbrt(double arg) nothrow @nogc
     return _cbrtImpl(arg);
 }
 
-// TODO
-//real cbrtl(real arg) nothrow @nogc
+// WARNING: maximum precision is double
+real cbrtl(real arg) nothrow @nogc
+{
+    return cast(real)_cbrtImpl(cast(double)arg);
+}
 
 /*
  * Computes the square root of the sum of the squares of x and y.
@@ -477,13 +483,29 @@ double hypot(double x, double y) nothrow @nogc
     return _hypotImpl(x, y);
 }
 
-// TODO
-//real hypotl(real x, real y) nothrow @nogc
+// WARNING: maximum precision is double
+real hypotl(real x, real y) nothrow @nogc
+{
+    return cast(real)_hypotImpl(cast(double)x, cast(double)y);
+}
 
-// TODO
-//float powf(float base, float exponent)
-//double pow(double base, double exponent)
-//real powl(real base, real exponent)
+/*
+ * Computes the power of `base`.
+ */
+float powf(float base, float exponent) nothrow @nogc
+{
+    return _powImpl(base, exponent);
+}
+
+double pow(double base, double exponent) nothrow @nogc
+{
+    return _powImpl(base, exponent);
+}
+
+real powl(real base, real exponent) nothrow @nogc
+{
+    return _powImpl(base, exponent);
+}
 
 /*
  * Computes the sine of arg (measured in radians).

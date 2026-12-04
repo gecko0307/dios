@@ -25,6 +25,7 @@ For more information, please refer to <https://unlicense.org>
 */
 module ulib.math.impl_fma;
 
+import ulib.sys.dios.cpu;
 import ulib.core.traits;
 
 // Implementation based on x86_64 FMA3
@@ -44,4 +45,19 @@ T _fmaImplSoft(T)(T x, T y, T z) pure nothrow @nogc
         return cast(float)(cast(double)x * cast(double)y + cast(double)z);
     else
         return x * y + z;
+}
+
+pragma(inline, true)
+T _fmaImpl(T)(T x, T y, T z) nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    if (cpuFeatures & SIMD_FMA3)
+    {
+        static if (is(T == float))
+            return _fmafImplSimd(x, y, z);
+        else
+            return _fmaImplSimd(x, y, z);
+    }
+    else
+        return _fmaImplSoft(x, y, z);
 }

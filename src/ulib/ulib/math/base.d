@@ -29,7 +29,6 @@ For more information, please refer to <https://unlicense.org>
  */
 module ulib.math.base;
 
-import ulib.sys.dios.cpu;
 import ulib.core.traits;
 import ulib.math.constants;
 public
@@ -58,6 +57,7 @@ public
     import ulib.math.impl_log;
     import ulib.math.impl_ldexp;
     import ulib.math.impl_exp;
+    import ulib.math.impl_pow;
 }
 
 alias signbit = _signbitImpl;
@@ -73,22 +73,7 @@ T remainder(T)(T x, T y) pure nothrow @nogc
 }
 
 alias remquo = _remquoImpl;
-
-pragma(inline, true)
-T fma(T)(T x, T y, T z) nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    if (cpuFeatures & SIMD_FMA3)
-    {
-        static if (is(T == float))
-            return _fmafImplSimd(x, y, z);
-        else
-            return _fmaImplSimd(x, y, z);
-    }
-    else
-        return _fmaImplSoft(x, y, z);
-}
-
+alias fma = _fmaImpl;
 alias fmax = _fmaxImpl;
 alias fmin = _fminImpl;
 alias fdim = _fdimImpl;
@@ -116,3 +101,4 @@ alias log10 = _log10Impl;
 alias ldexp = _ldexpImpl;
 alias exp = _expImpl;
 alias exp2 = _exp2Impl;
+alias pow = _powImpl;
