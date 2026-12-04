@@ -98,6 +98,9 @@ Heap allocator like C's `malloc`/`free`.
 
 `bool uheapGetStats(UHeapStats* stats)`
 
+The heap allocator serializes its operations across threads. Do not mix direct
+`ubrk` calls with allocator operations.
+
 ## ulib.dios.mem
 
 Memory helpers.
@@ -158,8 +161,8 @@ only the calling thread. Thread entry functions that return automatically exit w
 code 0.
 
 Thread-local storage and synchronization primitives are not implemented yet.
-Protect shared mutable data yourself, and do not call the ulib heap allocator
-or buffered-output functions concurrently from different threads.
+Protect shared mutable data yourself, and do not call buffered-output functions
+concurrently from different threads.
 
 ## ulib.math
 

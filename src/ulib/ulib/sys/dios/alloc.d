@@ -25,12 +25,14 @@ For more information, please refer to <https://unlicense.org>
 */
 module ulib.sys.dios.alloc;
 
+import ldc.llvmasm;
 import ulib.sys.dios.syscall;
 import ulib.sys.dios.mem;
+import ulib.core.atomic;
 
 /*
  * Heap allocator.
- * Not thread-safe!
+ * Public operations serialize access to its shared state.
  */
 
 private enum size_t ALIGNMENT = 16;
@@ -186,10 +188,31 @@ private bool extendHeap(size_t size) @nogc nothrow
     return true;
 }
 
-extern(C):
+private __gshared
+{
+    shared(uint) _locked = 0;
+}
 
-/// Allocate a block of memory.
-void* umalloc(size_t size) @nogc nothrow
+// Locks the allocator
+private void _allocLock() @nogc nothrow
+{
+    // Spin until we successfully swap 0 -> 1
+    while (!atomicCAS(&_locked, 0, 1))
+    {
+        // Issue an x86 'pause' instruction to reduce power consumption
+        // and avoid pipeline flushes when exiting the spin-loop.
+        __asm("pause", "");
+        uyield();
+    }
+}
+
+// Unlocks the allocator
+private void _allocUnlock() @nogc nothrow
+{
+    atomicCAS(&_locked, 1, 0);
+}
+
+private void* umallocUnlocked(size_t size) @nogc nothrow
 {
     if (size == 0)
         size = 1;
@@ -219,13 +242,49 @@ void* umalloc(size_t size) @nogc nothrow
 
     Block* block = lastBlock;
     block.tag = BLOCK_USED;
-
     return block + 1;
+}
+
+private void ufreeUnlocked(void* ptr) @nogc nothrow
+{
+    if (ptr is null || !initialized)
+        return;
+
+    Block* block = findBlock(ptr);
+
+    if (block is null || block.tag != BLOCK_USED)
+        return;
+
+    block.tag = BLOCK_FREE;
+
+    mergeNext(block);
+
+    if (block.prev !is null && block.prev.tag == BLOCK_FREE)
+        mergeNext(block.prev);
+}
+
+extern(C):
+
+/// Allocate a block of memory.
+void* umalloc(size_t size) @nogc nothrow
+{
+    _allocLock();
+    scope(exit)
+    {
+        _allocUnlock();
+    }
+    return umallocUnlocked(size);
 }
 
 /// Allocate and zero-initialize an array of elements.
 void* ucalloc(size_t count, size_t size) @nogc nothrow
 {
+    _allocLock();
+    scope(exit)
+    {
+        _allocUnlock();
+    }
+
     if (count == 0 || size == 0)
         return null;
 
@@ -234,7 +293,7 @@ void* ucalloc(size_t count, size_t size) @nogc nothrow
 
     size_t total = count * size;
 
-    void* ptr = umalloc(total);
+    void* ptr = umallocUnlocked(total);
 
     if (ptr !is null)
         memset(ptr, 0, total);
@@ -245,12 +304,18 @@ void* ucalloc(size_t count, size_t size) @nogc nothrow
 /// Resize an allocation while preserving its contents.
 void* urealloc(void* ptr, size_t size) @nogc nothrow
 {
+    _allocLock();
+    scope(exit)
+    {
+        _allocUnlock();
+    }
+
     if (ptr is null)
-        return umalloc(size);
+        return umallocUnlocked(size);
 
     if (size == 0)
     {
-        ufree(ptr);
+        ufreeUnlocked(ptr);
         return null;
     }
 
@@ -314,7 +379,7 @@ void* urealloc(void* ptr, size_t size) @nogc nothrow
     }
 
     // Fallback: allocate, copy and release the old block.
-    void* newPtr = umalloc(size);
+    void* newPtr = umallocUnlocked(size);
 
     if (newPtr is null)
         return null;
@@ -322,7 +387,7 @@ void* urealloc(void* ptr, size_t size) @nogc nothrow
     size_t copySize = block.size < size ? block.size : size;
 
     memcpy(newPtr, ptr, copySize);
-    ufree(ptr);
+    ufreeUnlocked(ptr);
 
     return newPtr;
 }
@@ -330,25 +395,23 @@ void* urealloc(void* ptr, size_t size) @nogc nothrow
 /// Release a previously allocated block.
 void ufree(void* ptr) @nogc nothrow
 {
-    if (ptr is null || !initialized)
-        return;
-
-    Block* block = findBlock(ptr);
-
-    if (block is null || block.tag != BLOCK_USED)
-        return;
-
-    block.tag = BLOCK_FREE;
-
-    mergeNext(block);
-
-    if (block.prev !is null && block.prev.tag == BLOCK_FREE)
-        mergeNext(block.prev);
+    _allocLock();
+    scope(exit)
+    {
+        _allocUnlock();
+    }
+    ufreeUnlocked(ptr);
 }
 
 /// Get current heap statistics.
 bool uheapGetStats(UHeapStats* stats) @nogc nothrow
 {
+    _allocLock();
+    scope(exit)
+    {
+        _allocUnlock();
+    }
+
     if (stats is null || !initHeap())
         return false;
 
