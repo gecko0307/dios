@@ -4,11 +4,14 @@ DIOS 0.15.0 - TBD
   - Kernel source code cleanup: all modules from `dios.core` are now organized into packages
 - **ulib**:
   - **Breaking change**: `ulib.dios` is now `ulib.sys.dios`
+  - Many new modules ported from [RTLD](https://github.com/gecko0307/rtld): memory allocators, formatted output, text encodings, xxHash
+  - UTF-8 text rendering in `ulib.gfx`, both for `textDraw` and `textCellFontDraw`. Fixed-cell text rendering moved to a separate module `ulib.gfx.textcell`
 - **GFXD**:
   - Semi-transparent windows support
 - **Desktop**:
   - Taskbar and main menu are now semi-transparent
 - **GTerm**:
+  - UTF-8 output
   - GTerm window is now semi-transparent.
 
 DIOS 0.14.0 - 3 Dec
