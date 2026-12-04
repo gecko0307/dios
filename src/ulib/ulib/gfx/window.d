@@ -131,7 +131,7 @@ private void windowSendTitle(Window* win) @nogc nothrow
         e.d = cast(int)words[3];
         e.reserved = k | (k + 1 == chunks ? GFX_TITLE_LAST : 0);
         if (ugfxSend(win.id, &e) != 0)
-            return;                     // the rest would not make a title
+            return; // the rest would not make a title
     }
 }
 
