@@ -1,3 +1,8 @@
+DIOS 0.16.0 - TBD
+-----------------
+- **GFXD**:
+  - Rounded window corners support.
+
 DIOS 0.15.0 - 4 Dec, 2026
 -------------------------
 - **Kernel**:
