@@ -60,3 +60,11 @@ T _expImpl(T)(T x) nothrow @nogc
 
     return cast(T)_ldexpImpl(cast(double)sum, n);
 }
+
+// exp2: 2^x = e^(x ln2)
+pragma(inline, true)
+T _exp2Impl(T)(T x) nothrow @nogc
+    if (isFloatingPoint!T)
+{
+    return _expImpl(x * cast(T)LN2);
+}

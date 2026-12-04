@@ -338,10 +338,23 @@ real expl(real arg) nothrow @nogc
     return _expImpl(arg);
 }
 
-// TODO
-//float exp2f(float n)
-//double exp2(double n)
-//real exp2l(real n)
+/*
+ *
+ */
+float exp2f(float n) nothrow @nogc
+{
+    return _exp2Impl(n);
+}
+
+double exp2(double n) nothrow @nogc
+{
+    return _exp2Impl(n);
+}
+
+real exp2l(real n) nothrow @nogc
+{
+    return _exp2Impl(n);
+}
 
 //TODO
 //float expm1f(float arg)

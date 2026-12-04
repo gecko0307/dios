@@ -115,3 +115,4 @@ alias log2 = _log2Impl;
 alias log10 = _log10Impl;
 alias ldexp = _ldexpImpl;
 alias exp = _expImpl;
+alias exp2 = _exp2Impl;
