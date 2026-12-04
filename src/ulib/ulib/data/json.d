@@ -397,11 +397,11 @@ class JSONDocument: Owner
     bool isValid;
     JSONValue root;
     
-    this(string input, Owner owner = null)
+    this(string input, Owner owner = null, size_t arenaBlockSize = 16 * 1024)
     {
         super(owner);
         lexer = New!JSONLexer(input);
-        parserArena = JSONArena(16 * 1024);
+        parserArena = JSONArena(arenaBlockSize);
         JSONResult res = parse();
         isValid = res[0];
         auto msg = res[1];
