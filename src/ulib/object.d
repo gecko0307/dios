@@ -29,6 +29,7 @@ For more information, please refer to <https://unlicense.org>
  */
 module object;
 
+import ulib.core.errors;
 import ulib.sys.dios.syscall;
 
 alias size_t = typeof(int.init.sizeof);
@@ -55,6 +56,23 @@ extern(C)
     int _xopCmp(const(void)* p1, const(void)* p2) @nogc nothrow { return 0; }
     void _d_callinterfacector(void* p) @nogc nothrow {}
     void _d_callinterfacedtor(void* p) @nogc nothrow {}
+    
+    // 
+    TTo[] __ArrayCast(TFrom, TTo)(return scope TFrom[] from) nothrow @nogc @trusted
+    {
+        if (from.length == 0)
+            return null;
+
+        size_t fromSize = from.length * TFrom.sizeof;
+
+        if (fromSize % TTo.sizeof != 0)
+            error("Array cast size mismatch: total bytes do not divide evenly by target type size\n");
+
+        size_t toLength = fromSize / TTo.sizeof;
+
+        auto ptr = cast(TTo*)from.ptr;
+        return ptr[0..toLength];
+    }
 
     // A failed assert ends the program.
     void _d_assert(string file, uint line) @nogc nothrow
