@@ -55,6 +55,7 @@ public
     import ulib.math.impl_round;
     import ulib.math.impl_rint;
     import ulib.math.impl_modf;
+    import ulib.math.impl_log;
 }
 
 alias signbit = _signbitImpl;
@@ -107,3 +108,6 @@ alias round = _roundImpl;
 alias nearbyint = _rintImpl;
 alias rint = _rintImpl;
 alias modf = _modfImpl;
+alias log = _logImpl;
+alias log2 = _log2Impl;
+alias log10 = _log10Impl;

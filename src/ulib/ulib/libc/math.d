@@ -335,20 +335,61 @@ float nanf(const(char)* arg) nothrow @nogc
 //double expm1(double arg)
 //real expm1l(real arg)
 
-//TODO
-//float logf(float arg)
-//double log(double arg)
-//real logl(real arg)
+/*
+ * Computes the natural logarithm of x: log e (x).
+ * The value of x must be positive.
+ */
+float logf(float arg) nothrow @nogc
+{
+    return _logImpl(arg);
+}
 
-//TODO
-//float log2f(float arg)
-//double log2(double arg)
-//real log2l(real arg)
+double log(double arg) nothrow @nogc
+{
+    return _logImpl(arg);
+}
 
-//TODO
-//float log10f(float arg)
-//double log10(double arg)
-//real log10l(real arg)
+real logl(real arg) nothrow @nogc
+{
+    return _logImpl(arg);
+}
+
+/*
+ * 
+ */
+float log2f(float arg) nothrow @nogc
+{
+    return _log2Impl(arg);
+}
+
+double log2(double arg) nothrow @nogc
+{
+    return _log2Impl(arg);
+}
+
+real log2l(real arg) nothrow @nogc
+{
+    return _log2Impl(arg);
+}
+
+/*
+ * Computes the base 10 logarithm of x.
+ * The value of x must be positive.
+ */
+float log10f(float arg) nothrow @nogc
+{
+    return _log10Impl(arg);
+}
+
+double log10(double arg) nothrow @nogc
+{
+    return _log10Impl(arg);
+}
+
+real log10l(real arg) nothrow @nogc
+{
+    return _log10Impl(arg);
+}
 
 //TODO
 //float log1pf(float arg)
