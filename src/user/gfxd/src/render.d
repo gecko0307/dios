@@ -58,34 +58,6 @@ import tgafile;
 
 enum uint COLOR_DESKTOP      = 0x00203A5A;
 
-/*
-// Light window theme
-enum uint COLOR_FRAME        = 0x00E4E4E4;
-enum uint COLOR_FRAME_FOCUS  = 0x00252525;
-enum uint COLOR_OUTLINE      = 0x00707070;
-enum uint COLOR_CLOSE        = 0x00DC5050;
-enum uint COLOR_CLOSE_X      = 0x00FFFFFF;
-enum uint COLOR_TITLE        = 0x00707070; // title text of the window that has the keyboard, and of the others
-enum uint COLOR_TITLE_INACTIVE = 0x00808080;
-enum int  TITLE_PAD          = 4;          // between the left edge of the drawable area and the title text
-enum uint COLOR_BUTTON       = 0x00525252; // minimize and maximize buttons, when there is no picture for them
-enum uint COLOR_BUTTON_GLYPH = 0x00202020;
-*/
-
-/*
-// Dark window theme
-enum uint COLOR_FRAME        = 0x00252525;
-enum uint COLOR_FRAME_FOCUS  = 0x002F2F2F;
-enum uint COLOR_OUTLINE      = 0x00212121;
-enum uint COLOR_CLOSE        = 0x00DC5050;
-enum uint COLOR_CLOSE_X      = 0x00FFFFFF;
-enum uint COLOR_TITLE        = 0x00FFFFFF; // title text of the window that has the keyboard, and of the others
-enum uint COLOR_TITLE_INACTIVE = 0x00CCCCCC;
-enum int  TITLE_PAD          = 4;          // between the left edge of the drawable area and the title text
-enum uint COLOR_BUTTON       = 0x00C4C4C4; // minimize and maximize buttons, when there is no picture for them
-enum uint COLOR_BUTTON_GLYPH = 0x00CCCCCC;
-*/
-
 // Dark blue window theme
 enum uint COLOR_FRAME        = 0x001E2D48;
 enum uint COLOR_FRAME_FOCUS  = 0x001E2D48;
@@ -97,6 +69,14 @@ enum uint COLOR_TITLE_INACTIVE = 0x00CCCCCC;
 enum int  TITLE_PAD          = 4;          // between the left edge of the drawable area and the title text
 enum uint COLOR_BUTTON       = 0x00C4C4C4; // minimize and maximize buttons, when there is no picture for them
 enum uint COLOR_BUTTON_GLYPH = 0x00CCCCCC;
+enum int  WINDOW_CORNER_SAMPLES = 4;
+enum int  WINDOW_CORNER_RADIUS_MAX = 10;
+
+// Set before renderInit(), for example from the compositor configuration.
+__gshared int renderCornerRadius = 4;
+private __gshared int windowCornerMaskRadius;
+private __gshared ubyte* windowCornerMask;
+private __gshared uint* windowCornerBackground;
 
 __gshared Canvas renderScene;       // desktop and windows, no cursor
 __gshared Canvas renderScreen;      // scene + cursor: what is presented
@@ -215,6 +195,17 @@ private bool renderAlloc(Canvas* c, uint width, uint height)
 /// Allocates both buffers. False if there is no memory for them.
 bool renderInit(uint width, uint height)
 {
+    if (renderCornerRadius < 0 || renderCornerRadius > WINDOW_CORNER_RADIUS_MAX)
+    {
+        uprintf("gfxd: invalid window corner radius\n");
+        return false;
+    }
+    if (!renderInitCornerMask())
+    {
+        uprintf("gfxd: could not allocate window corner data\n");
+        return false;
+    }
+
     renderCursorDrawn = false;
     haveCursor = loadCursor();
     loadButtons();
@@ -228,6 +219,17 @@ void renderRelease()
     deleteCursor();
     deleteButtons();
     deleteFont();
+    if (windowCornerBackground !is null)
+    {
+        ufree(windowCornerBackground);
+        windowCornerBackground = null;
+    }
+    if (windowCornerMask !is null)
+    {
+        ufree(windowCornerMask);
+        windowCornerMask = null;
+    }
+    windowCornerMaskRadius = 0;
 }
 
 // Alpha blending of a cursor pixel (0xAARRGGBB, straight alpha) over a screen pixel.
@@ -258,6 +260,70 @@ private uint blendWindowOpacityPixel(uint src, uint dst, uint opacity) @nogc not
     rb = (rb >> 8) & 0x00FF00FF;
     uint green = div255(((src >> 8) & 0xFF) * opacity + ((dst >> 8) & 0xFF) * inverse);
     return rb | (green << 8);
+}
+
+private int windowCornerRadiusFor(const(WmWindow)* w)
+{
+    if (!wmDecorated(w) || w.maximized)
+        return 0;
+
+    int radius = windowCornerMaskRadius;
+    if (radius > wmFrameW(w) / 2)
+        radius = wmFrameW(w) / 2;
+    if (radius > wmFrameH(w) / 2)
+        radius = wmFrameH(w) / 2;
+    return radius;
+}
+
+private uint sampledCornerCoverage(int x, int y, int radius)
+{
+    int radius8 = radius * 8;
+    int inside = 0;
+    for (int sy = 0; sy < WINDOW_CORNER_SAMPLES; sy++)
+    {
+        int dy = (y - radius) * 8 + sy * 2 + 1;
+        for (int sx = 0; sx < WINDOW_CORNER_SAMPLES; sx++)
+        {
+            int dx = (x - radius) * 8 + sx * 2 + 1;
+            if (dx * dx + dy * dy <= radius8 * radius8)
+                inside++;
+        }
+    }
+    return cast(uint)((inside * 255 + 8) / (WINDOW_CORNER_SAMPLES * WINDOW_CORNER_SAMPLES));
+}
+
+private bool renderInitCornerMask()
+{
+    windowCornerMaskRadius = renderCornerRadius;
+    if (windowCornerMaskRadius == 0)
+        return true;
+
+    size_t radius = cast(size_t)windowCornerMaskRadius;
+    size_t maskSize = radius * radius;
+    windowCornerMask = cast(ubyte*)umalloc(maskSize);
+    if (windowCornerMask is null)
+        return false;
+
+    windowCornerBackground = cast(uint*)umalloc(4 * maskSize * uint.sizeof);
+    if (windowCornerBackground is null)
+    {
+        ufree(windowCornerMask);
+        windowCornerMask = null;
+        return false;
+    }
+
+    for (int y = 0; y < windowCornerMaskRadius; y++)
+        for (int x = 0; x < windowCornerMaskRadius; x++)
+            windowCornerMask[y * windowCornerMaskRadius + x] =
+                cast(ubyte)sampledCornerCoverage(x, y, windowCornerMaskRadius);
+    return true;
+}
+
+private uint cornerCoverage(int x, int y, int radius)
+{
+    if (radius == windowCornerMaskRadius)
+        return windowCornerMask[y * windowCornerMaskRadius + x];
+    return sampledCornerCoverage(x, y, radius);
 }
 
 // Blends an image (0xAARRGGBB, straight alpha) onto `c` with its top left corner at x, y. Only the
@@ -527,12 +593,117 @@ private void renderOpacityWindow(Canvas* c, const(WmWindow)* w, bool focused, in
     overlay.blitRect(&w.canvas, screenX - w.x, screenY - w.y,
                      overlay.width, overlay.height, 0, 0);
 
+    int radius = windowCornerRadiusFor(w);
+    int fx = wmFrameX(w);
+    int fy = wmFrameY(w);
+    int fw = wmFrameW(w);
+    int fh = wmFrameH(w);
     for (int row = 0; row < overlay.height; row++)
     {
         const(uint)* src = overlay.pixels + cast(size_t)row * cast(size_t)overlay.stride;
         uint* dst = c.pixels + cast(size_t)(y0 + row) * cast(size_t)c.stride + x0;
-        for (int col = 0; col < overlay.width; col++)
+        int sy = screenY + row;
+        bool top = radius != 0 && sy < fy + radius;
+        bool bottom = radius != 0 && sy >= fy + fh - radius;
+        if (!top && !bottom)
+        {
+            for (int col = 0; col < overlay.width; col++)
+                dst[col] = blendWindowOpacityPixel(src[col], dst[col], w.opacity);
+            continue;
+        }
+
+        int cy = top ? sy - fy : fy + fh - 1 - sy;
+        int leftEnd = fx + radius - screenX;
+        if (leftEnd < 0) leftEnd = 0;
+        if (leftEnd > overlay.width) leftEnd = overlay.width;
+        int rightStart = fx + fw - radius - screenX;
+        if (rightStart < 0) rightStart = 0;
+        if (rightStart > overlay.width) rightStart = overlay.width;
+
+        for (int col = 0; col < leftEnd; col++)
+        {
+            int cx = screenX + col - fx;
+            uint coverage = cornerCoverage(cx, cy, radius);
+            uint opacity = (w.opacity * coverage + 127) / 255;
+            dst[col] = blendWindowOpacityPixel(src[col], dst[col], opacity);
+        }
+        for (int col = leftEnd; col < rightStart; col++)
             dst[col] = blendWindowOpacityPixel(src[col], dst[col], w.opacity);
+        for (int col = rightStart; col < overlay.width; col++)
+        {
+            int cx = fx + fw - 1 - (screenX + col);
+            uint coverage = cornerCoverage(cx, cy, radius);
+            uint opacity = (w.opacity * coverage + 127) / 255;
+            dst[col] = blendWindowOpacityPixel(src[col], dst[col], opacity);
+        }
+    }
+}
+
+// Draw an opaque window directly, retaining just its corner pixels to restore or antialias against the scene.
+private void renderOpaqueWindow(Canvas* c, const(WmWindow)* w, bool focused, int rx, int ry)
+{
+    int radius = windowCornerRadiusFor(w);
+    size_t radiusStride = cast(size_t)windowCornerMaskRadius;
+    int fx = wmFrameX(w);
+    int fy = wmFrameY(w);
+    int fw = wmFrameW(w);
+    int fh = wmFrameH(w);
+
+    if (radius != 0)
+    {
+        for (int corner = 0; corner < 4; corner++)
+        {
+            bool right = (corner & 1) != 0;
+            bool bottom = (corner & 2) != 0;
+            for (int cy = 0; cy < radius; cy++)
+            {
+                int sy = bottom ? fy + fh - radius + cy : fy + cy;
+                for (int cx = 0; cx < radius; cx++)
+                {
+                    int sx = right ? fx + fw - radius + cx : fx + cx;
+                    if (sx < rx || sy < ry || sx >= rx + c.width || sy >= ry + c.height)
+                        continue;
+                    size_t dst = cast(size_t)(sy - ry) * cast(size_t)c.stride + (sx - rx);
+                    size_t save = cast(size_t)corner * radiusStride * radiusStride +
+                        cast(size_t)cy * radiusStride + cx;
+                    windowCornerBackground[save] = c.pixels[dst];
+                }
+            }
+        }
+    }
+
+    if (wmDecorated(w))
+        renderDecoration(c, w, focused, rx, ry);
+    c.blit(&w.canvas, w.x - rx, w.y - ry);
+
+    if (radius == 0)
+        return;
+
+    for (int corner = 0; corner < 4; corner++)
+    {
+        bool right = (corner & 1) != 0;
+        bool bottom = (corner & 2) != 0;
+        for (int cy = 0; cy < radius; cy++)
+        {
+            int sy = bottom ? fy + fh - radius + cy : fy + cy;
+            for (int cx = 0; cx < radius; cx++)
+            {
+                int sx = right ? fx + fw - radius + cx : fx + cx;
+                if (sx < rx || sy < ry || sx >= rx + c.width || sy >= ry + c.height)
+                    continue;
+
+                size_t dst = cast(size_t)(sy - ry) * cast(size_t)c.stride + (sx - rx);
+                size_t save = cast(size_t)corner * radiusStride * radiusStride +
+                    cast(size_t)cy * radiusStride + cx;
+                int maskX = right ? radius - 1 - cx : cx;
+                int maskY = bottom ? radius - 1 - cy : cy;
+                uint coverage = cornerCoverage(maskX, maskY, radius);
+                if (coverage == 0)
+                    c.pixels[dst] = windowCornerBackground[save];
+                else if (coverage != 255)
+                    c.pixels[dst] = blendWindowOpacityPixel(c.pixels[dst], windowCornerBackground[save], coverage);
+            }
+        }
     }
 }
 
@@ -556,9 +727,7 @@ private void renderScenePart(int rx, int ry, int rw, int rh)
             renderOpacityWindow(&c, w, idx == wmFocus, rx, ry);
             continue;
         }
-        if (wmDecorated(w))
-            renderDecoration(&c, w, idx == wmFocus, rx, ry);
-        c.blit(&w.canvas, w.x - rx, w.y - ry);
+        renderOpaqueWindow(&c, w, idx == wmFocus, rx, ry);
     }
 }
 
