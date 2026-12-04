@@ -30,6 +30,10 @@ DIOS kernel functions.
 
 `int uthreadJoin(uint tid, long* result)`
 
+`int uthreadStatus(uint tid, long* result)`
+
+`bool uthreadIsRunning(uint tid)`
+
 `void uclear()`
 
 `void* ubrk(void* newBreak)`

@@ -45,8 +45,10 @@ import dios.user.proc;
 import dios.user.tty;
 import dios._version;
 
-// Buffers of spawn(). Static, like sysPathA: a system call runs with interrupts off and the
-// file system layer never switches tasks, so nobody else can use them in the meantime.
+/*
+ * Buffers of spawn(). Static, like sysPathA: a system call runs with interrupts off and the
+ * file system layer never switches tasks, so nobody else can use them in the meantime.
+ */
 __gshared char[FS_PATH_MAX] spawnPath;
 __gshared char[USER_ARGS_MAX] spawnArgs;
 __gshared ExfatEntry spawnEntry;
@@ -109,7 +111,7 @@ long sysGetKeyTty(bool block) @nogc nothrow
         long have = ttyPendingIn(stdoutId);
         if (have < 0)
         {
-            // the terminal is gone: nobody will ever type
+            // The terminal is gone: nobody will ever type
             if (!block)
                 return -1;
             taskExit(1);
@@ -230,12 +232,14 @@ long sysRandom(void* buffer, size_t size) @nogc nothrow
 
 /**
  * `SYS_SPAWN`. Runs the ELF file `path` as a background task.
- *   path      NUL terminated, exact (no ".elf" or /bin search: the caller resolves names)
- *   args      NUL terminated argument string (shorter than USER_ARGS_MAX), or 0 for none
- *   stdoutId  TTY_CONSOLE (0): the program writes to the kernel console;
- *             SPAWN_INHERIT: to wherever the caller writes;
- *             a channel id: allowed if the caller reads that channel or writes to it itself.
- * Returns the task id of the new program, or -1.
+ *
+ *   path - null-terminated, exact (no ".elf" or /bin search: the caller resolves names)
+ *   args - null-terminated argument string (shorter than USER_ARGS_MAX), or 0 for none
+ *   stdoutId - TTY_CONSOLE (0): the program writes to the kernel console;
+ *              SPAWN_INHERIT: to wherever the caller writes;
+ *              a channel id: allowed if the caller reads that channel or writes to it itself.
+ *
+ *   Returns the task id of the new program, or -1.
  */
 long sysSpawn(ulong path, ulong args, ulong stdoutArg) @nogc nothrow
 {
@@ -378,4 +382,99 @@ long sysTaskKill(ulong id) @nogc nothrow
         return -1;
     taskKill(t, 130); // procPoll() frees what it had
     return 0;
+}
+
+// `SYS_THREAD_CREATE`.
+long sysThreadCreate(ulong entry, ulong arg, ulong returnStub) @nogc nothrow
+{
+    Process* p = cur.process;
+    if (p is null || p.exiting || !procUserOk(entry, 1, false) ||
+        !procUserOk(returnStub, 1, false))
+        return -1;
+
+    Task* t = taskAllocSlot();
+    if (t is null)
+        return -1;
+    uint slot = t.slot;
+    *t = Task.init;
+    t.slot = slot;
+    t.userStackSlot = USER_THREAD_STACK_SLOTS;
+    t.isThread = true;
+    if (!taskAllocKernelStack(t))
+    {
+        taskReset(t, false);
+        return -1;
+    }
+
+    uint stackSlot;
+    ulong stackTop;
+    if (!taskAllocUserStack(p, &stackSlot, &stackTop, returnStub))
+    {
+        taskFreeStack(t);
+        taskReset(t, false);
+        return -1;
+    }
+
+    t.process = p;
+    t.id = p.id;
+    t.tid = nextTaskId++;
+    t.entry = entry;
+    t.argsAddr = arg;
+    t.stackPointer = stackTop - 8;
+    t.userStackSlot = stackSlot;
+    t.state = TaskState.Ready;
+    return t.tid;
+}
+
+// `SYS_THREAD_JOIN`.
+long sysThreadJoin(ulong tid, ulong resultPtr) @nogc nothrow
+{
+    Process* p = cur.process;
+    if (p is null || tid == 0 || tid > 0xFFFFFFFF ||
+        (resultPtr != 0 && !procUserOk(resultPtr, long.sizeof, true)))
+        return -1;
+
+    Task* target = procFindThreadTid(cast(uint)tid);
+    if (target is null || target is cur || target.process !is p || target.joined ||
+       (target.joinerTid != 0 && target.joinerTid != cur.tid))
+        return -1;
+
+    target.joinerTid = cur.tid;
+    while (target.state != TaskState.Zombie)
+    {
+        cur.joinTargetTid = cast(uint)tid;
+        cur.state = TaskState.WaitJoin;
+        taskSchedule();
+        target = procFindThreadTid(cast(uint)tid);
+        if (target is null || target.process !is p)
+        {
+            cur.joinTargetTid = 0;
+            cur.state = TaskState.Ready;
+            return -1;
+        }
+    }
+
+    cur.joinTargetTid = 0;
+    cur.state = TaskState.Ready;
+    target.joined = true;
+    if (resultPtr != 0)
+        *cast(long*)resultPtr = target.exitCode;
+    return 0;
+}
+
+// `SYS_THREAD_STAT`
+long sysThreadState(ulong tid, ulong resultPtr) @nogc nothrow
+{
+    Process* p = cur.process;
+    if (p is null || tid == 0 || tid > 0xFFFFFFFF ||
+        (resultPtr != 0 && !procUserOk(resultPtr, long.sizeof, true)))
+        return -1;
+    
+    Task* target = procFindThreadTid(cast(uint)tid);
+    if (target is null || target.process !is p)
+        return -1;
+    
+    if (resultPtr != 0 && target.state == TaskState.Zombie)
+        *cast(long*)resultPtr = target.exitCode;
+    return target.state;
 }

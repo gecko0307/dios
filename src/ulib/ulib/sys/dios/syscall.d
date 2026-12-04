@@ -54,6 +54,7 @@ enum ulong SYS_THREAD_CREATE = SYS_GROUP0 + 17;
 enum ulong SYS_THREAD_EXIT   = SYS_GROUP0 + 18;
 enum ulong SYS_THREAD_JOIN   = SYS_GROUP0 + 19;
 enum ulong SYS_GETTID        = SYS_GROUP0 + 20;
+enum ulong SYS_THREAD_STAT   = SYS_GROUP0 + 21;
 
 // System calls group 1 (100..199): filesystem
 enum ulong SYS_GROUP1   = 100;
@@ -191,6 +192,18 @@ enum: int
     KEY_DELETE = 0x107
 }
 
+// Thread status
+enum: int
+{
+    TS_INVALID = -1,
+    TS_READY = 1,
+    TS_SLEEP = 2,
+    TS_WAIT_KEY = 3,
+    TS_WAIT_JOIN = 4,
+    TS_ZOMBIE = 5
+}
+
+//
 struct DateTime
 {
     ushort year;
@@ -202,6 +215,7 @@ struct DateTime
     ubyte second;
 }
 
+//
 struct UStat
 {
     ulong size;
@@ -209,6 +223,7 @@ struct UStat
     uint isDir;
 }
 
+//
 struct UDirent
 {
     ulong size;
@@ -316,6 +331,26 @@ void uthreadExit(long code) @nogc nothrow
 int uthreadJoin(uint tid, long* result) @nogc nothrow
 {
     return cast(int)sys_call(SYS_THREAD_JOIN, tid, cast(ulong)result, 0);
+}
+
+/**
+ * Returns thread status (TS_INVALID on invalid thread ID).
+ * If the status is TS_ZOMBIE, stores thread's exit code by `result` pointer
+ * (if it is non-null).
+ */
+int uthreadStatus(uint tid, long* result) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_THREAD_STAT, tid, cast(ulong)result, 0);
+}
+
+/**
+ * Returns true if the thread function has not returned yet, false otherwise.
+ * Invalid thread ID also gives false.
+ */
+bool uthreadIsRunning(uint tid) @nogc nothrow
+{
+    int st = cast(int)sys_call(SYS_THREAD_STAT, tid, 0, 0);
+    return (st != TS_ZOMBIE && st != TS_INVALID);
 }
 
 /// Clears the standard output. On a terminal channel this sends a form feed (12) and the terminal decides what it does.
@@ -447,7 +482,7 @@ bool utaskalive(int id) @nogc nothrow
  * the oldest instance is the same for everybody who asks:
  *
  *     if (utaskfind("desktop") != ugetpid())
- *         return 0;                   // another desktop was started first: leave it alone
+ *         return 0; // another desktop was started first: leave it alone
  *
  * Even if two instances are started at the same moment, exactly one of them keeps running.
  */

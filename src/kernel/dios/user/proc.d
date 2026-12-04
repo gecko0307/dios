@@ -144,6 +144,7 @@ enum ulong SYS_THREAD_CREATE = SYS_GROUP0 + 17;
 enum ulong SYS_THREAD_EXIT   = SYS_GROUP0 + 18;
 enum ulong SYS_THREAD_JOIN   = SYS_GROUP0 + 19;
 enum ulong SYS_GETTID        = SYS_GROUP0 + 20;
+enum ulong SYS_THREAD_STAT   = SYS_GROUP0 + 21;
 
 enum uint SPAWN_INHERIT = 0xFFFFFFFF; // SYS_SPAWN: use the caller's own stdout
 
@@ -264,14 +265,14 @@ enum uint TASK_SLICE_MS = 4;            // length of a time slice of a program
 // ... in ticks (see TICK_HZ in clock.d): at least one, a slice cannot be shorter than the tick
 enum uint TASK_SLICE_TICKS = (TASK_SLICE_MS * TICK_HZ / 1000 > 0) ? TASK_SLICE_MS * TICK_HZ / 1000 : 1;
 
-enum TaskState : ubyte
+enum TaskState: ubyte
 {
-    Free,
-    Ready,          // running or waiting for its turn
-    Sleep,          // until wakeNs
-    WaitKey,        // for a key; only woken while it is the foreground task
-    WaitJoin,       // until the target thread exits
-    Zombie          // finished, waiting for task 0 to clean up
+    Free = 0,
+    Ready = 1,    // running or waiting for its turn
+    Sleep = 2,    // until wakeNs
+    WaitKey = 3,  // for a key; only woken while it is the foreground task
+    WaitJoin = 4, // until the target thread exits
+    Zombie = 5    // finished, waiting for task 0 to clean up
 }
 
 struct Process
@@ -1456,82 +1457,6 @@ bool taskAllocUserStack(Process* p, uint* slotOut, ulong* topOut, ulong returnSt
     return true;
 }
 
-long sysThreadCreate(ulong entry, ulong arg, ulong returnStub) @nogc nothrow
-{
-    Process* p = cur.process;
-    if (p is null || p.exiting || !procUserOk(entry, 1, false) ||
-        !procUserOk(returnStub, 1, false))
-        return -1;
-
-    Task* t = taskAllocSlot();
-    if (t is null)
-        return -1;
-    uint slot = t.slot;
-    *t = Task.init;
-    t.slot = slot;
-    t.userStackSlot = USER_THREAD_STACK_SLOTS;
-    t.isThread = true;
-    if (!taskAllocKernelStack(t))
-    {
-        taskReset(t, false);
-        return -1;
-    }
-
-    uint stackSlot;
-    ulong stackTop;
-    if (!taskAllocUserStack(p, &stackSlot, &stackTop, returnStub))
-    {
-        taskFreeStack(t);
-        taskReset(t, false);
-        return -1;
-    }
-
-    t.process = p;
-    t.id = p.id;
-    t.tid = nextTaskId++;
-    t.entry = entry;
-    t.argsAddr = arg;
-    t.stackPointer = stackTop - 8;
-    t.userStackSlot = stackSlot;
-    t.state = TaskState.Ready;
-    return t.tid;
-}
-
-long sysThreadJoin(ulong tid, ulong resultPtr) @nogc nothrow
-{
-    Process* p = cur.process;
-    if (p is null || tid == 0 || tid > 0xFFFFFFFF ||
-        (resultPtr != 0 && !procUserOk(resultPtr, long.sizeof, true)))
-        return -1;
-
-    Task* target = procFindThreadTid(cast(uint)tid);
-    if (target is null || target is cur || target.process !is p || target.joined ||
-        (target.joinerTid != 0 && target.joinerTid != cur.tid))
-        return -1;
-
-    target.joinerTid = cur.tid;
-    while (target.state != TaskState.Zombie)
-    {
-        cur.joinTargetTid = cast(uint)tid;
-        cur.state = TaskState.WaitJoin;
-        taskSchedule();
-        target = procFindThreadTid(cast(uint)tid);
-        if (target is null || target.process !is p)
-        {
-            cur.joinTargetTid = 0;
-            cur.state = TaskState.Ready;
-            return -1;
-        }
-    }
-
-    cur.joinTargetTid = 0;
-    cur.state = TaskState.Ready;
-    target.joined = true;
-    if (resultPtr != 0)
-        *cast(long*)resultPtr = target.exitCode;
-    return 0;
-}
-
 // Copy a NUL terminated string out of user memory. False if it is not mapped or too long.
 bool procCopyPath(ulong addr, char* dst, uint cap) @nogc nothrow
 {
@@ -1563,7 +1488,7 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
         case SYS_SLEEP:
             return sysSleep(a0);
         case SYS_TICKS:
-            return cast(long)(clockNowNs() / 1_000_000UL);
+            return cast(long)(clockNowNs() / 1000000UL);
         case SYS_CLEAR:
             return sysClear();
         case SYS_BRK:
@@ -1599,6 +1524,8 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysThreadJoin(a0, a1);
         case SYS_GETTID:
             return cur.tid;
+        case SYS_THREAD_STAT:
+            return sysThreadState(a0, a1);
         
         // Group 1:
         case SYS_OPEN:

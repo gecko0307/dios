@@ -54,7 +54,8 @@ Group 1 - process control, memory control, system info:
 - `SYS_THREAD_CREATE` (17) - creates a joinable thread in the current process. `a0` is its user entry point (`void function(void*)`), `a1` is the entry argument, and `a2` is a user-mode return stub called if the entry point returns. Returns a thread ID or -1
 - `SYS_THREAD_EXIT` (18) - ends the calling thread with exit code `a0`; other process threads continue
 - `SYS_THREAD_JOIN` (19) - waits for thread ID `a0` in the same process. `a1` is an optional writable `long*` for the exit code. Returns 0 or -1. A thread may be joined once
-- `SYS_GETTID` (20) - returns the unique ID of the calling thread
+- `SYS_GETTID` (20) - returns the ID of the calling thread
+- `SYS_THREAD_STAT` (21) - returns thread status (`TS_INVALID` on invalid thread ID). `a0` is the thread ID. If the status is `TS_ZOMBIE`, stores thread's exit code by `a1` address (if it is non-null).
 
 Group 2 - filesystem control:
 
@@ -81,15 +82,6 @@ Group 3 - channel control:
 - `SYS_CH_STAT` (202) - returns the number of programs that are writing to a channel now (they end by themselves). `a0` is the channel descriptor. Returns -1 on error
 - `SYS_CH_CLOSE` (203) - closes a channel. Programs still writing to it lose their output (their `SYS_WRITE` calls fail). It is also closed at exit. `a0` is the channel descriptor
 - `SYS_CH_WRITE` (204) - sends keys to the programs that write to a channel
-
-Threads share their process address space, heap, current directory, open-file table,
-stdout, and graphics resources. Each gets a separate 64 KiB user stack and kernel
-stack. A process can create at most 64 additional threads. `SYS_EXIT` and killing a
-process terminate all its threads; a thread that returns through its supplied return
-stub exits with code 0. Kernel execution remains single-CPU and non-preemptive.
-Thread-local storage and kernel/user synchronization primitives are not implemented
-yet, so applications must avoid unsynchronized shared-state access; the ulib allocator
-is not safe for concurrent calls from multiple threads.
 
 Extended Set 1 - the graphics protocol:
 
