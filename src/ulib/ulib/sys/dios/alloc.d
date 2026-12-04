@@ -29,7 +29,8 @@ import ulib.sys.dios.syscall;
 import ulib.sys.dios.mem;
 
 /*
- * Heap allocator
+ * Heap allocator.
+ * Not thread-safe!
  */
 
 private enum size_t ALIGNMENT = 16;
