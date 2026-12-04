@@ -34,12 +34,12 @@ module main;
  * into rows of characters: 80x25 to begin with, and as many as fit when the user resizes the window.
  *
  * Text is drawn with a TrueType font: /etc/gterm/font.ttf, or Inter (the system UI font) when that is
- * missing. The glyphs are rendered once at start (ulib.gfx.text, TextCellFont) and the size of a character
- * cell follows from the font, so a monospace font is the best choice; with a proportional one the characters
- * are centered in cells as wide as a digit.
+ * missing. ASCII glyphs are rendered at start and other glyphs are cached as needed
+ * (ulib.gfx.textcell, TextCellFont). The cell size follows from the font, so a monospace font is the best
+ * choice; with a proportional one the characters are centered in cells as wide as a digit.
  *
- * Bytes GTerm understands: printable ASCII, '\n', '\r' (back to the start of the line), 8 (backspace),
- * 9 (tab), 12 (clear).
+ * Text output is UTF-8; '\n', '\r' (back to the start of the line), 8 (backspace), 9 (tab), and
+ * 12 (clear) are handled as controls.
  *
  * Usage: type a program name with arguments and press Enter.
  * Programs are looked up as /bin/<name>.elf, /bin/<name>; a name with a '/' is used as given
@@ -60,7 +60,7 @@ module main;
  * Scrollback: the last HIST_SIZE bytes of lines are kept (some thousands of lines). The mouse wheel, or
  * Shift+PageUp / Shift+PageDown / Shift+Home / Shift+End, shows what is above the window; typing brings
  * the view back to the bottom. Output that arrives meanwhile does not move the view. "clear" forgets
- * all lines. A line longer than CUR_MAX characters is split there.
+ * all lines. A line longer than CUR_MAX bytes is split there, without breaking UTF-8 codepoints.
  *
  * Programs: while one runs in the foreground, the keys go to it: its ugetkey() returns them (the program
  * does its own echo). Ctrl+C ends it. On the command line Ctrl+C drops what was typed. Background programs
@@ -69,6 +69,7 @@ module main;
 
 import ulib.sys.dios;
 import ulib.gfx;
+import ulib.text.utf8;
 
 enum uint INIT_COLS = 80; // the size of the grid when the window opens
 enum uint INIT_ROWS = 25;
@@ -106,16 +107,18 @@ __gshared int tty = -1;
 __gshared uint cols; // the size of the window in characters
 __gshared uint rows;
 
-// The text. Finished lines are in `hist`, a ring of bytes, each line followed by '\n'; the oldest go first
-// when it is full. The line that is being written, and where the cursor is in it, is `cur`.
+// The text is kept as UTF-8 bytes. Finished lines are in `hist`, a ring of bytes, each line
+// followed by '\n'; the oldest go first when it is full. The line being written is in `cur`.
 __gshared char* hist;
 __gshared uint histStart;  // where the oldest line begins
 __gshared uint histLen;    // bytes used
 __gshared int histRows;    // how many rows the lines in hist take at the present width
 __gshared char[CUR_MAX] cur;
 __gshared uint curLen;
-__gshared uint curPos;     // 0..curLen: where the next character goes
+__gshared uint curPos;     // byte offset (always at a UTF-8 codepoint boundary)
 __gshared char[CUR_MAX] tmpLine;
+__gshared ubyte[4] pendingUtf8;
+__gshared uint pendingUtf8Len;
 
 __gshared int viewOff;     // how many rows the view is scrolled back: 0 is the bottom
 __gshared int lastTotal;   // the number of rows of all text when the view was last looked at
@@ -140,7 +143,25 @@ __gshared ulong blinkPhase;
 
 // Text
 
-/// How many rows a line of n characters takes (an empty line takes one).
+uint utf8CodepointCount(const(char)* text, uint byteCount) @nogc nothrow
+{
+    uint count = 0;
+    for (uint i = 0; i < byteCount; ++i)
+        if ((cast(ubyte)text[i] & 0xC0) != 0x80)
+            count++;
+    return count;
+}
+
+uint histCodepointCount(uint offset, uint byteCount) @nogc nothrow
+{
+    uint count = 0;
+    for (uint i = 0; i < byteCount; ++i)
+        if ((cast(ubyte)histAt(offset + i) & 0xC0) != 0x80)
+            count++;
+    return count;
+}
+
+/// How many rows a line of n codepoints takes (an empty line takes one).
 int rowsOf(uint n) @nogc nothrow
 {
     return n == 0 ? 1 : cast(int)((n + cols - 1) / cols);
@@ -150,8 +171,8 @@ int rowsOf(uint n) @nogc nothrow
 /// a full row the cursor is already on the next one.
 int curRows() @nogc nothrow
 {
-    int a = rowsOf(curLen);
-    int b = cast(int)(curPos / cols) + 1;
+    int a = rowsOf(utf8CodepointCount(cur.ptr, curLen));
+    int b = cast(int)(utf8CodepointCount(cur.ptr, curPos) / cols) + 1;
     return a > b ? a : b;
 }
 
@@ -170,12 +191,12 @@ void evictOldest() @nogc nothrow
     uint n = 0;
     while (histAt(n) != '\n')
         n++;
-    histRows -= rowsOf(n);
+    histRows -= rowsOf(histCodepointCount(0, n));
     histStart = (histStart + n + 1) % HIST_SIZE;
     histLen -= n + 1;
 }
 
-/// Keeps a finished line of n characters.
+/// Keeps a finished line of n UTF-8 bytes.
 void pushHist(const(char)* text, uint n) @nogc nothrow
 {
     while (histLen + n + 1 > HIST_SIZE)
@@ -184,7 +205,7 @@ void pushHist(const(char)* text, uint n) @nogc nothrow
         hist[(histStart + histLen + i) % HIST_SIZE] = text[i];
     hist[(histStart + histLen + n) % HIST_SIZE] = '\n';
     histLen += n + 1;
-    histRows += rowsOf(n);
+    histRows += rowsOf(utf8CodepointCount(text, n));
 }
 
 void recountRows() @nogc nothrow
@@ -196,7 +217,7 @@ void recountRows() @nogc nothrow
         uint n = 0;
         while (histAt(o + n) != '\n')
             n++;
-        histRows += rowsOf(n);
+        histRows += rowsOf(histCodepointCount(o, n));
         o += n + 1;
     }
 }
@@ -282,8 +303,20 @@ void termNewline() @nogc nothrow
     curPos = 0;
 }
 
-/// One byte of output.
-void termPutChar(ubyte c) @nogc nothrow
+uint utf8SequenceLength(ubyte lead) @nogc nothrow
+{
+    if (lead <= 0x7F)
+        return 1;
+    if (lead >= 0xC2 && lead <= 0xDF)
+        return 2;
+    if (lead >= 0xE0 && lead <= 0xEF)
+        return 3;
+    if (lead >= 0xF0 && lead <= 0xF4)
+        return 4;
+    return 0;
+}
+
+void termPutCodepoint(int c) @nogc nothrow
 {
     dirty = true;
     if (c == '\n')
@@ -292,40 +325,189 @@ void termPutChar(ubyte c) @nogc nothrow
         curPos = 0;
     else if (c == 8)
     {
-        // back one character and erase it
+        // Back up over one complete UTF-8 codepoint.
         if (curPos > 0)
         {
-            curPos--;
-            if (curPos + 1 == curLen)
-                curLen--;
+            uint start = curPos - 1;
+            while (start > 0 && (cast(ubyte)cur[start] & 0xC0) == 0x80)
+                start--;
+            uint oldLen = curPos - start;
+            if (curPos == curLen)
+            {
+                curLen = start;
+                curPos = start;
+            }
             else
-                cur[curPos] = ' ';
+            {
+                memmove(cur.ptr + start + 1, cur.ptr + curPos, curLen - curPos);
+                curLen = curLen - oldLen + 1;
+                cur[start] = ' ';
+                curPos = start + 1;
+            }
         }
     }
     else if (c == 9)
     {
         for (uint i = 0; i < 4; i++)
-            termPutChar(' ');
+            termPutCodepoint(' ');
     }
     else if (c == 12)
         termClear();
     else
     {
-        char ch = (c >= 32 && c < 127) ? cast(char)c : '?';
-        if (curPos < curLen)
-            cur[curPos] = ch;
+        if (c < 32 || (c >= 0x7F && c <= 0x9F) ||
+            c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF))
+            c = 0xFFFD;
+
+        char[4] encoded;
+        uint encodedLen;
+        if (c <= 0x7F)
+        {
+            encoded[0] = cast(char)c;
+            encodedLen = 1;
+        }
+        else if (c <= 0x7FF)
+        {
+            encoded[0] = cast(char)(0xC0 | (c >> 6));
+            encoded[1] = cast(char)(0x80 | (c & 0x3F));
+            encodedLen = 2;
+        }
+        else if (c <= 0xFFFF)
+        {
+            encoded[0] = cast(char)(0xE0 | (c >> 12));
+            encoded[1] = cast(char)(0x80 | ((c >> 6) & 0x3F));
+            encoded[2] = cast(char)(0x80 | (c & 0x3F));
+            encodedLen = 3;
+        }
         else
-            cur[curLen++] = ch;
-        curPos++;
+        {
+            encoded[0] = cast(char)(0xF0 | (c >> 18));
+            encoded[1] = cast(char)(0x80 | ((c >> 12) & 0x3F));
+            encoded[2] = cast(char)(0x80 | ((c >> 6) & 0x3F));
+            encoded[3] = cast(char)(0x80 | (c & 0x3F));
+            encodedLen = 4;
+        }
+
+        uint oldLen = 0;
+        if (curPos < curLen)
+        {
+            oldLen = utf8SequenceLength(cast(ubyte)cur[curPos]);
+            if (oldLen == 0 || curPos + oldLen > curLen)
+                oldLen = 1;
+        }
+        uint newLen = curLen - oldLen + encodedLen;
+        if (newLen > CUR_MAX)
+        {
+            termNewline();
+            oldLen = 0;
+            newLen = encodedLen;
+        }
+        if (curPos + oldLen < curLen)
+            memmove(cur.ptr + curPos + encodedLen, cur.ptr + curPos + oldLen,
+                    curLen - curPos - oldLen);
+        for (uint i = 0; i < encodedLen; ++i)
+            cur[curPos + i] = encoded[i];
+        curLen = newLen;
+        curPos += encodedLen;
         if (curLen >= CUR_MAX)
             termNewline();
     }
 }
 
+/// One ASCII control or character; UTF-8 output uses termPutUtf8Bytes.
+void termPutChar(ubyte c) @nogc nothrow
+{
+    termPutCodepoint(c);
+}
+
 void termPutString(const(char)* s) @nogc nothrow
 {
-    while (*s != 0)
-        termPutChar(cast(ubyte)*s++);
+    uint len = 0;
+    while (s[len] != 0)
+        len++;
+
+    UTF8Decoder decoder;
+    decoder.input = cast(string)s[0..len];
+    while (true)
+    {
+        int codepoint = decoder.decodeNext();
+        if (codepoint == UTF8_END)
+            break;
+        termPutCodepoint(codepoint == UTF8_ERROR ? 0xFFFD : codepoint);
+    }
+}
+
+void termPutUtf8Bytes(const(ubyte)* bytes, size_t length, bool flush) @nogc nothrow
+{
+    ubyte[260] input;
+    size_t inputOffset = 0;
+    do
+    {
+        size_t chunkLength = length - inputOffset;
+        if (chunkLength > 256)
+            chunkLength = 256;
+        size_t available = pendingUtf8Len + chunkLength;
+        for (size_t i = 0; i < pendingUtf8Len; ++i)
+            input[i] = pendingUtf8[i];
+        for (size_t i = 0; i < chunkLength; ++i)
+            input[pendingUtf8Len + i] = bytes[inputOffset + i];
+        pendingUtf8Len = 0;
+
+        size_t i = 0;
+        while (i < available)
+        {
+            uint sequenceLength = utf8SequenceLength(input[i]);
+            if (sequenceLength == 0)
+            {
+                termPutCodepoint(0xFFFD);
+                i++;
+                continue;
+            }
+
+            if (i + sequenceLength > available)
+            {
+                bool validPrefix = true;
+                for (size_t j = i + 1; j < available; ++j)
+                    if ((input[j] & 0xC0) != 0x80)
+                        validPrefix = false;
+                if (!flush && validPrefix)
+                {
+                    pendingUtf8Len = cast(uint)(available - i);
+                    for (uint j = 0; j < pendingUtf8Len; ++j)
+                        pendingUtf8[j] = input[i + j];
+                    break;
+                }
+                termPutCodepoint(0xFFFD);
+                i = available;
+                continue;
+            }
+
+            bool valid = true;
+            for (uint j = 1; j < sequenceLength; ++j)
+                if ((input[i + j] & 0xC0) != 0x80)
+                    valid = false;
+            if (!valid)
+            {
+                termPutCodepoint(0xFFFD);
+                i++;
+                continue;
+            }
+
+            UTF8Decoder decoder;
+            decoder.input = cast(string)input[i..i + sequenceLength];
+            int codepoint = decoder.decodeNext();
+            termPutCodepoint(codepoint == UTF8_ERROR ? 0xFFFD : codepoint);
+            i += sequenceLength;
+        }
+
+        inputOffset += chunkLength;
+    }
+    while (inputOffset < length);
+}
+
+void termFlushUtf8() @nogc nothrow
+{
+    termPutUtf8Bytes(null, 0, true);
 }
 
 void termPutUint(uint v) @nogc nothrow
@@ -400,26 +582,32 @@ void notifyJob(uint id, const(char)* text) @nogc nothrow
 
 // Drawing
 
-/// Draws a line of len characters whose first row is row `top` of all the text; first is the row
+/// Draws a UTF-8 line whose first row is row `top` of all the text; first is the row
 /// of all the text that is at the top of the window.
 void drawLine(const(char)* text, uint len, int top, int nrows, int first) @nogc nothrow
 {
-    for (int k = 0; k < nrows; k++)
+    UTF8Decoder decoder;
+    decoder.input = cast(string)text[0..len];
+    uint cell = 0;
+    while (true)
     {
-        int vr = top + k;
-        if (vr < first || vr >= first + cast(int)rows)
-            continue;
-        uint from = cast(uint)k * cols;
-        uint to = from + cols;
-        if (to > len)
-            to = len;
-        for (uint i = from; i < to; i++)
+        int codepoint = decoder.decodeNext();
+        if (codepoint == UTF8_END)
+            break;
+        if (codepoint == UTF8_ERROR || codepoint > 0x10FFFF)
+            codepoint = 0xFFFD;
+
+        int row = cast(int)(cell / cols);
+        if (row >= nrows)
+            break;
+        int vr = top + row;
+        if (vr >= first && vr < first + cast(int)rows && codepoint != ' ')
         {
-            if (text[i] != ' ')
-                textCellFontDraw(&cellFont, &win.canvas, text[i],
-                                 MARGIN + cast(int)((i - from) * cellW),
-                                 MARGIN + (vr - first) * cellH, COLOR_FG);
+            textCellFontDraw(&cellFont, &win.canvas, codepoint,
+                             MARGIN + cast(int)((cell % cols) * cellW),
+                             MARGIN + (vr - first) * cellH, COLOR_FG);
         }
+        cell++;
     }
 }
 
@@ -445,7 +633,7 @@ void render() @nogc nothrow
         while (q > 0 && histAt(q - 1) != '\n')
             q--;
         uint n = le - q;
-        int r = rowsOf(n);
+        int r = rowsOf(histCodepointCount(q, n));
         vr -= r;
         for (uint i = 0; i < n; i++)
             tmpLine[i] = histAt(q + i);
@@ -453,9 +641,10 @@ void render() @nogc nothrow
         pos = q;
     }
 
-    int cy = histRows + cast(int)(curPos / cols) - first;
+    uint cursorCell = utf8CodepointCount(cur.ptr, curPos);
+    int cy = histRows + cast(int)(cursorCell / cols) - first;
     if (!busy && (blinkPhase & 1) == 0 && cy >= 0 && cy < cast(int)rows)
-        win.canvas.fillRect(MARGIN + cast(int)((curPos % cols) * cellW),
+        win.canvas.fillRect(MARGIN + cast(int)((cursorCell % cols) * cellW),
                             MARGIN + cy * cellH + cellH - 3,
                             cellW, 2, COLOR_CURSOR);
     if (viewOff > 0)
@@ -484,8 +673,7 @@ bool pump() @nogc nothrow
         if (n <= 0)
             return true;
         parkInput();
-        for (long k = 0; k < n; k++)
-            termPutChar(buf[cast(size_t)k]);
+        termPutUtf8Bytes(buf.ptr, cast(size_t)n, false);
     }
     return false;
 }
@@ -891,6 +1079,13 @@ void service() @nogc nothrow
     bool drained = pump();
     if (drained)
     {
+        bool allProgramsGone = !busy || fgGone;
+        for (uint k = 0; k < MAX_BG; k++)
+            if (bgTasks[k] != 0 && !bgGone[k])
+                allProgramsGone = false;
+        if (allProgramsGone)
+            termFlushUtf8();
+
         for (uint k = 0; k < MAX_BG; k++)
         {
             if (bgGone[k])
