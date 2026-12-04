@@ -22,6 +22,14 @@ DIOS kernel functions.
 
 `int ugetpid()`
 
+`uint ugettid()`
+
+`int uthreadCreate(UThreadFunction entry, void* arg)`
+
+`void uthreadExit(long code)`
+
+`int uthreadJoin(uint tid, long* result)`
+
 `void uclear()`
 
 `void* ubrk(void* newBreak)`
@@ -141,6 +149,17 @@ Basic input/output functions.
 `int uprintf(const(char)* fmt, ...)`
 
 `uput*` functions are available in two forms: buffered (`_b`) and immediate. Buffered functions don't print immediately, their output is stored in a ring buffer and sent to the kernel by calling `uflush_b`. This makes the output atomic. `uprintf` uses this mechanism to print whole lines that are not messed up at scheduler interrupts.
+
+Threads are joinable and share their process's address space and process resources.
+Use the C calling convention for `UThreadFunction`. `uthreadCreate` returns a thread
+ID or -1; `uthreadJoin` returns 0 on success and optionally writes the thread's exit
+code. Calling `uexit` still terminates the whole process, while `uthreadExit` ends
+only the calling thread. Thread entry functions that return automatically exit with
+code 0.
+
+Thread-local storage and synchronization primitives are not implemented yet.
+Protect shared mutable data yourself, and do not call the ulib heap allocator
+or buffered-output functions concurrently from different threads.
 
 ## ulib.math
 

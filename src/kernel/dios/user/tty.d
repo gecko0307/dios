@@ -28,7 +28,7 @@ module dios.user.tty;
 /**
  * Output channels ("ttys") for the standard output of user programs.
  *
- * Every task has a stdout target (Task.stdoutId in proc.d):
+ * Every process has a stdout target (Process.stdoutId in proc.d), shared by its threads:
  *   0            the kernel console - what the kernel shell shows. This is the default.
  *   N > 0        the channel N: bytes go into a ring buffer owned by a user program (a
  *                terminal), which reads them with SYS_TTY_READ and shows them however it likes.

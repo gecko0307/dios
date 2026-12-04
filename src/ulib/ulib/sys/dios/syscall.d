@@ -50,6 +50,10 @@ enum ulong SYS_TASK_ALIVE = SYS_GROUP0 + 13;
 enum ulong SYS_TASK_FIND  = SYS_GROUP0 + 14;
 enum ulong SYS_CPUFEATURES = SYS_GROUP0 + 15;
 enum ulong SYS_TASK_KILL = SYS_GROUP0 + 16;
+enum ulong SYS_THREAD_CREATE = SYS_GROUP0 + 17;
+enum ulong SYS_THREAD_EXIT   = SYS_GROUP0 + 18;
+enum ulong SYS_THREAD_JOIN   = SYS_GROUP0 + 19;
+enum ulong SYS_GETTID        = SYS_GROUP0 + 20;
 
 // System calls group 1 (100..199): filesystem
 enum ulong SYS_GROUP1   = 100;
@@ -276,6 +280,42 @@ void uyield() @nogc nothrow
 int ugetpid() @nogc nothrow
 {
     return cast(int)sys_call(SYS_GETPID, 0, 0, 0);
+}
+
+/// Unique id of the calling thread.
+uint ugettid() @nogc nothrow
+{
+    return cast(uint)sys_call(SYS_GETTID, 0, 0, 0);
+}
+
+alias UThreadFunction = extern(C) void function(void*) @nogc nothrow;
+extern(C) void uthreadReturnStub();
+
+/**
+ * Starts a joinable thread in the calling process. It shares the process address
+ * space and resources, and receives `arg` in its first argument register.
+ * The callback must use the C calling convention. Returns a thread id, or -1.
+ */
+int uthreadCreate(UThreadFunction entry, void* arg) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_THREAD_CREATE, cast(ulong)entry, cast(ulong)arg,
+        cast(ulong)&uthreadReturnStub);
+}
+
+/// Ends the calling thread without terminating other threads in its process.
+void uthreadExit(long code) @nogc nothrow
+{
+    sys_call(SYS_THREAD_EXIT, cast(ulong)code, 0, 0);
+    for (;;) {}
+}
+
+/**
+ * Waits for a joinable thread in the same process. Returns 0 and stores its exit
+ * code when `result` is non-null, or -1 for an invalid/already-joined thread.
+ */
+int uthreadJoin(uint tid, long* result) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_THREAD_JOIN, tid, cast(ulong)result, 0);
 }
 
 /// Clears the standard output. On a terminal channel this sends a form feed (12) and the terminal decides what it does.

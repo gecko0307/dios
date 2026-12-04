@@ -26,15 +26,14 @@ DEALINGS IN THE SOFTWARE.
 module dios.user.proc;
 
 /**
- * User-space processes (tasks).
+ * User processes and their threads.
  *
- * Task 0 is the kernel itself. Every other task runs an ELF64 program in ring 3
- * in its own address space and talks to the kernel through SYSCALL.
- * Each task has its own kernel stack (taken from the PMM when it starts), its own page tables, break,
- * and table of open files.
+ * Task 0 is the kernel itself. A process owns an ELF64 address space and process resources;
+ * each of its user threads has an independent kernel stack and saved execution context.
+ * All threads in a process share its address space, heap, files, current directory, and stdout.
  *
  * Scheduling: round robin on one CPU.
- *   - Ring 3 is preemptive: a timer tick that interrupted a program ends its time slice
+ *   - Ring 3 threads are preemptive: a timer tick that interrupted a thread ends its time slice
  *     (TASK_SLICE_MS, rounded down to whole ticks) and switches to the next runnable task, from inside the interrupt.
  *   - The kernel is not preemptive: a task switches only at the explicit points
  *     taskSchedule() is called from: the blocking system calls (sleep, getkey, yield), exit,
@@ -43,10 +42,11 @@ module dios.user.proc;
  *   - Task 0 never blocks, so there is always something to run. When no program is runnable the
  *     main loop sleeps in HLT until the next interrupt.
  *
- * Address space of a program (PML4 slot 0 is private, everything else is the kernel's, shared):
+ * Address space of a process (PML4 slot 0 is private, everything else is the kernel's, shared):
  *   0x0000000000400000 - 0x0000000040000000   program image (PT_LOAD segments)
  *   0x0000000040000000 - 0x0000000070000000   heap (brk)
- *   0x0000000070000000 - 0x000000007FFF0000   shared memory (graphics surfaces, see gfxsrv.d)
+ *   0x0000000070000000 - 0x000000007FBB0000   shared memory (graphics surfaces, see gfxsrv.d)
+ *   0x000000007FBB0000 - 0x000000007FFF0000   thread stacks (64 slots, each with a guard page)
  *   0x000000007FFF0000 - 0x0000000080000000   stack (64 KiB), arguments at its top
  * The kernel keeps running on the program's page tables during a syscall; user
  * pointers are validated page by page (present + user + writable if written).
@@ -55,14 +55,14 @@ module dios.user.proc;
  * or by being killed. It becomes a zombie; task 0 reaps it (frees the address space) in
  * procPoll() and reports the exit through taskExitHook.
  *
- * Current directory: every task has its own (Task.cwd). The running task's lives in fsCwd, which
+ * Current directory: each process has its own. The running process's lives in fsCwd, which
  * is what the file system code resolves relative paths against; taskSchedule() saves it into the
- * task that is switched out and loads the next task's. A new task starts in its spawner's directory,
- * and changing it never affects any other task. (So `cd` has to be done by the program whose
+ * process that is switched out and loads the next process's. A new process starts in its spawner's directory,
+ * and changing it never affects any other process. (So `cd` has to be done by the program whose
  * directory it is: the kernel shell and term have it built in.)
  *
- * Standard output: write() and clear() go to the stdout target of the calling task
- * (Task.stdoutId): the kernel console (0, the default, what the shell shows) or a channel
+ * Standard output: write() and clear() go to the stdout target of the calling process
+ * (Process.stdoutId): the kernel console (0, the default, what the shell shows) or a channel
  * (tty.d) read by a user program such as a terminal. The same channel carries the input the other
  * way: a task whose stdout is a channel gets its keys (getkey) from that channel, as 4 byte values
  * (the same numbers getkey returns) that the terminal puts there with SYS_CH_WRITE; the keyboard is
@@ -110,10 +110,15 @@ enum ulong USER_IMAGE_MIN = 0x400000;
 enum ulong USER_IMAGE_MAX = 0x40000000;
 enum ulong USER_STACK_TOP = 0x80000000;
 enum uint  USER_STACK_PAGES = 16;
+enum uint  USER_THREAD_STACK_SLOTS = 64;
+enum uint  USER_THREAD_STACK_PAGES = 16;
+enum uint  USER_THREAD_STACK_STRIDE_PAGES = USER_THREAD_STACK_PAGES + 1; // one unmapped guard page
+enum ulong USER_THREAD_STACK_BASE = USER_STACK_TOP -
+    cast(ulong)(USER_STACK_PAGES + USER_THREAD_STACK_SLOTS * USER_THREAD_STACK_STRIDE_PAGES) * 4096;
 enum ulong USER_ARGS_MAX = 256;
 enum ulong USER_HEAP_BASE  = USER_IMAGE_MAX;
 enum ulong USER_SHM_BASE   = 0x70000000; // shared memory window
-enum ulong USER_SHM_LIMIT  = USER_STACK_TOP - USER_STACK_PAGES * 4096;
+enum ulong USER_SHM_LIMIT  = USER_THREAD_STACK_BASE;
 enum ulong USER_HEAP_LIMIT = USER_SHM_BASE; // the heap stops where it starts
 
 // System calls group 0 (0..99): process control, memory control, system info
@@ -135,6 +140,10 @@ enum ulong SYS_TASK_ALIVE = SYS_GROUP0 + 13;
 enum ulong SYS_TASK_FIND  = SYS_GROUP0 + 14;
 enum ulong SYS_TASK_KILL  = SYS_GROUP0 + 16;
 enum ulong SYS_CPUFEATURES = SYS_GROUP0 + 15;
+enum ulong SYS_THREAD_CREATE = SYS_GROUP0 + 17;
+enum ulong SYS_THREAD_EXIT   = SYS_GROUP0 + 18;
+enum ulong SYS_THREAD_JOIN   = SYS_GROUP0 + 19;
+enum ulong SYS_GETTID        = SYS_GROUP0 + 20;
 
 enum uint SPAWN_INHERIT = 0xFFFFFFFF; // SYS_SPAWN: use the caller's own stdout
 
@@ -261,30 +270,49 @@ enum TaskState : ubyte
     Ready,          // running or waiting for its turn
     Sleep,          // until wakeNs
     WaitKey,        // for a key; only woken while it is the foreground task
+    WaitJoin,       // until the target thread exits
     Zombie          // finished, waiting for task 0 to clean up
+}
+
+struct Process
+{
+    uint ownerSlot;             // stable task-table slot used by process-owned resources
+    uint id;                    // process id (the initial thread's id)
+    ulong allocPhys;            // backing allocation for this structure
+    ulong allocPages;
+    ulong pml4Phys;
+    ulong heapBreak;
+    ulong startMs;
+    ulong threadStackBitmap;
+    long exitCode;
+    uint stdoutId;
+    bool exiting;
+    void* gfxQueue;
+    char[FS_PATH_MAX] cwd;
+    char[PROC_NAME_MAX] name;
+    OpenFile[SYSFILE_MAX_OPEN] files;
 }
 
 struct Task
 {
     TaskState state;
     uint slot;                  // index in the pool (set when its chunk is created, never changes)
-    uint id;                    // shown by ps, used by kill/fg; 0 is the kernel
+    uint id;                    // process id (0 for task 0)
+    uint tid;                   // unique thread id
+    Process* process;           // null for task 0; shared by every thread in the process
     ulong kstackPhys;           // kernel stack (TASK_STACK_PAGES pages of the PMM); 0 for task 0
     ulong kstackBase;           // ... and where the kernel sees it (HHDM)
-    void* gfxQueue;             // events for this program (gfxsrv.d owns it); null until needed
-    ulong pml4Phys;             // 0 for task 0 (kernel page tables)
     ulong entry;
     ulong stackPointer;         // initial user stack pointer
     ulong argsAddr;
-    ulong heapBreak;
     ulong savedSp;              // kernel stack pointer while switched out
     ulong wakeNs;
-    ulong startMs;
     long exitCode;
-    uint stdoutId;              // where write()/clear() go: TTY_CONSOLE or a channel of tty.d
-    char[FS_PATH_MAX] cwd;      // current directory while switched out; the running task's is fsCwd
-    char[PROC_NAME_MAX] name;
-    OpenFile[SYSFILE_MAX_OPEN] files;
+    uint joinerTid;
+    uint joinTargetTid;
+    uint userStackSlot;         // USER_THREAD_STACK_SLOTS for the initial process stack
+    bool joined;
+    bool isThread;
 }
 
 /// Reports a reaped task: id, name, exit code, was it the foreground task. Set by the shell.
@@ -305,6 +333,8 @@ __gshared Task*[TASK_CHUNKS_MAX] taskChunks;
 __gshared uint taskSlots;               // slots in the pool so far (a multiple of TASK_CHUNK_SIZE)
 __gshared Task* cur;                    // the running task
 __gshared Task* fgTask;                 // owns the keyboard (null: the shell does)
+__gshared char[FS_PATH_MAX] kernelCwd;
+__gshared OpenFile[SYSFILE_MAX_OPEN] kernelFiles;
 __gshared uint nextTaskId = 1;
 __gshared uint sliceTicks;
 __gshared TaskExitHook taskExitHook;
@@ -326,6 +356,20 @@ Task* taskAt(uint slot) @nogc nothrow
     if (slot >= taskSlots)
         return null;
     return &taskChunks[slot >> TASK_CHUNK_SHIFT][slot & (TASK_CHUNK_SIZE - 1)];
+}
+
+/// The process anchor is kept at its initial thread's slot until process teardown.
+Process* procAtOwnerSlot(uint slot) @nogc nothrow
+{
+    Task* t = taskAt(slot);
+    if (t is null || t.process is null || t.process.ownerSlot != slot)
+        return null;
+    return t.process;
+}
+
+Process* taskProcess(Task* t) @nogc nothrow
+{
+    return (t is null) ? null : t.process;
 }
 
 /// Add one chunk of free slots. False if the PMM has no room or the directory is full.
@@ -401,21 +445,20 @@ void procCwdCopy(char* dst, const(char)* src) @nogc nothrow
     dst[i] = 0;
 }
 
-// Mount `slot` goes away: tasks whose current directory is inside it go back to "/". (The
-// running task's own was already dealt with by fsCwdLeave; it is not in Task.cwd right now.)
+// Mount `slot` goes away: processes whose current directory is inside it go back to "/".
 // FS_CWD_ALL: the root itself was swapped (rmount), so no old directory means anything: all go to "/".
 void procCwdLeave(int slot) @nogc nothrow
 {
-    for (uint i = 0; i < taskSlots; i++)
+    for (uint i = 1; i < taskSlots; i++)
     {
-        Task* t = taskAt(i);
+        Process* p = procAtOwnerSlot(i);
         const(char)* rest;
-        if (t is cur || t.state == TaskState.Free)
+        if (p is null || p is cur.process)
             continue;
-        if (slot == FS_CWD_ALL || fsMountOfPath(t.cwd.ptr, &rest) == slot)
+        if (slot == FS_CWD_ALL || fsMountOfPath(p.cwd.ptr, &rest) == slot)
         {
-            t.cwd[0] = '/';
-            t.cwd[1] = 0;
+            p.cwd[0] = '/';
+            p.cwd[1] = 0;
         }
     }
 }
@@ -440,12 +483,12 @@ void procInit() @nogc nothrow
     Task* t0 = taskAt(0);
     t0.state = TaskState.Ready;
     t0.id = 0;
-    procCopyName(t0.name.ptr, "shell");
+    t0.tid = 0;
     cur = t0;
-    sysfileClear(t0.files.ptr);
-    sysfileBind(t0.files.ptr);
+    sysfileClear(kernelFiles.ptr);
+    sysfileBind(kernelFiles.ptr);
     fsInitCwd();
-    procCwdCopy(t0.cwd.ptr, fsCwd.ptr);
+    procCwdCopy(kernelCwd.ptr, fsCwd.ptr);
     fsCwdLeaveHook = &procCwdLeave;
 
     programCount = 0;
@@ -560,9 +603,9 @@ ubyte* procMapPage(ulong pml4Phys, ulong vaddr, bool writable) @nogc nothrow
 }
 
 // Unmap one user page and return its physical page to PMM.
-bool procUnmapUserPage(ulong vaddr) @nogc nothrow
+bool procUnmapUserPage(ulong pml4Phys, ulong vaddr) @nogc nothrow
 {
-    ulong* pte = procPte(cur.pml4Phys, vaddr, false);
+    ulong* pte = procPte(pml4Phys, vaddr, false);
     if (pte is null || !(*pte & PTE_PRESENT))
         return false;
 
@@ -603,16 +646,17 @@ void procUnmapShared(ulong pml4Phys, ulong vaddr) @nogc nothrow
 // Returns the new/current break, or -1 on failure.
 long procSetBreak(ulong requested) @nogc nothrow
 {
-    if (cur.pml4Phys == 0)
+    Process* p = cur.process;
+    if (p is null)
         return -1;
 
     if (requested == 0)
-        return cast(long)cur.heapBreak;
+        return cast(long)p.heapBreak;
 
     if (requested < USER_HEAP_BASE || requested > USER_HEAP_LIMIT)
         return -1;
 
-    ulong oldBreak = cur.heapBreak;
+    ulong oldBreak = p.heapBreak;
     ulong oldEnd = (oldBreak + 4095) & ~4095UL;
     ulong newEnd = (requested + 4095) & ~4095UL;
 
@@ -624,23 +668,23 @@ long procSetBreak(ulong requested) @nogc nothrow
         while (va < newEnd)
         {
             // Do not overwrite an existing mapping.
-            ulong* pte = procPte(cur.pml4Phys, va, false);
+            ulong* pte = procPte(p.pml4Phys, va, false);
             if (pte !is null && (*pte & PTE_PRESENT))
                 goto rollback;
 
-            if (procMapPage(cur.pml4Phys, va, true) is null)
+            if (procMapPage(p.pml4Phys, va, true) is null)
                 goto rollback;
 
             va += 4096;
         }
 
-        cur.heapBreak = requested;
+        p.heapBreak = requested;
         return cast(long)requested;
 
     rollback:
         // Roll back every page mapped during this expansion.
         for (ulong undo = oldEnd; undo < va; undo += 4096)
-            procUnmapUserPage(undo);
+            procUnmapUserPage(p.pml4Phys, undo);
 
         return -1;
     }
@@ -650,19 +694,19 @@ long procSetBreak(ulong requested) @nogc nothrow
     {
         for (ulong va = newEnd; va < oldEnd; va += 4096)
         {
-            ulong* pte = procPte(cur.pml4Phys, va, false);
+            ulong* pte = procPte(p.pml4Phys, va, false);
             if (pte is null || !(*pte & PTE_PRESENT) || !(*pte & PTE_USER))
                 return -1;
         }
 
         for (ulong va = newEnd; va < oldEnd; va += 4096)
         {
-            if (!procUnmapUserPage(va))
+            if (!procUnmapUserPage(p.pml4Phys, va))
                 return -1;
         }
     }
 
-    cur.heapBreak = requested;
+    p.heapBreak = requested;
     return cast(long)requested;
 }
 
@@ -741,7 +785,7 @@ bool procLoadElf(Program* prog, ulong pml4Phys, ulong* entry) @nogc nothrow
     return true;
 }
 
-bool procBuildSpace(Task* t, Program* prog, const(char)* args) @nogc nothrow
+bool procBuildSpace(Process* p, Task* t, Program* prog, const(char)* args) @nogc nothrow
 {
     ulong pml4Phys;
     void* pml4 = vmemAllocTable(&pml4Phys);
@@ -754,8 +798,8 @@ bool procBuildSpace(Task* t, Program* prog, const(char)* args) @nogc nothrow
     // Share the kernel half; slot 0 (low half) is the program's own.
     memcpy(pml4, cast(void*)vmemPhysToVirt(PML4_PHYS), 4096);
     (cast(ulong*)pml4)[0] = 0;
-    t.pml4Phys = pml4Phys;
-    t.heapBreak = USER_HEAP_BASE;
+    p.pml4Phys = pml4Phys;
+    p.heapBreak = USER_HEAP_BASE;
 
     if (!procLoadElf(prog, pml4Phys, &t.entry))
         return false;
@@ -803,7 +847,16 @@ bool taskRunnable(const(Task)* t, ulong nowNs) @nogc nothrow
         case TaskState.Sleep:
             return nowNs >= t.wakeNs;
         case TaskState.WaitKey:
-            return t is fgTask && keyQueueHasKey();
+            return t.process !is null && fgTask !is null &&
+                t.process is fgTask.process && keyQueueHasKey();
+        case TaskState.WaitJoin:
+            for (uint i = 1; i < taskSlots; i++)
+            {
+                Task* target = taskAt(i);
+                if (target.tid == t.joinTargetTid && target.process is t.process)
+                    return target.state == TaskState.Zombie;
+            }
+            return true;
         default:
             return false;
     }
@@ -853,19 +906,21 @@ void taskSchedule() @nogc nothrow
     if (next !is prev)
     {
         cur = next;
-        ulong want = (next.pml4Phys != 0) ? next.pml4Phys : PML4_PHYS;
+        Process* prevProc = prev.process;
+        Process* nextProc = next.process;
+        ulong want = (nextProc !is null) ? nextProc.pml4Phys : PML4_PHYS;
         if ((cpuReadCR3() & PTE_ADDR_MASK) != want)
             cpuWriteCR3(want);
-        if (next.pml4Phys != 0)
+        if (nextProc !is null)
         {
             // The next ring 3 -> ring 0 transition (interrupt or syscall) lands on its stack.
             ulong top = taskStackTop(next);
             tss.rsp0 = top;
             syscallSetStack(top);
         }
-        sysfileBind(next.files.ptr);
-        procCwdCopy(prev.cwd.ptr, fsCwd.ptr); // each task has its own current directory
-        procCwdCopy(fsCwd.ptr, next.cwd.ptr);
+        sysfileBind(nextProc is null ? kernelFiles.ptr : nextProc.files.ptr);
+        procCwdCopy(prevProc is null ? kernelCwd.ptr : prevProc.cwd.ptr, fsCwd.ptr);
+        procCwdCopy(fsCwd.ptr, nextProc is null ? kernelCwd.ptr : nextProc.cwd.ptr);
         sliceTicks = 0;
         taskSwitch(&prev.savedSp, next.savedSp);
         // ... and we are back: somebody switched to this task again.
@@ -897,32 +952,197 @@ void taskFreeStack(Task* t) @nogc nothrow
     t.kstackBase = 0;
 }
 
-// Free the zombies: address space and slot. Runs in task 0 on the kernel page tables.
+Task* taskAllocSlot() @nogc nothrow
+{
+    for (uint i = 1; i < taskSlots; i++)
+    {
+        Task* t = taskAt(i);
+        if (t.state == TaskState.Free && t.process is null)
+            return t;
+    }
+    uint first = taskSlots;
+    return taskPoolGrow() ? taskAt(first) : null;
+}
+
+bool taskAllocKernelStack(Task* t) @nogc nothrow
+{
+    ulong phys = pmmAllocContiguous(TASK_STACK_PAGES, 1, 0);
+    if (phys == 0)
+        return false;
+    t.kstackPhys = phys;
+    t.kstackBase = cast(ulong)pmmPhysToVirt(phys);
+
+    ulong top = taskStackTop(t);
+    ulong* sp = cast(ulong*)top;
+    sp[-2] = cast(ulong)taskTrampolineAddress();
+    for (uint i = 3; i <= 8; i++)
+        sp[-cast(int)i] = 0;
+    t.savedSp = top - 64;
+    return true;
+}
+
+uint taskActiveCount(Process* p) @nogc nothrow
+{
+    uint n = 0;
+    for (uint i = 1; i < taskSlots; i++)
+    {
+        Task* t = taskAt(i);
+        if (t.process is p && t.isThread &&
+            t.state != TaskState.Free && t.state != TaskState.Zombie)
+            n++;
+    }
+    return n;
+}
+
+void taskFreeUserStack(Task* t) @nogc nothrow
+{
+    Process* p = t.process;
+    if (p is null || t.userStackSlot >= USER_THREAD_STACK_SLOTS)
+        return;
+
+    ulong slotBase = USER_THREAD_STACK_BASE +
+        cast(ulong)t.userStackSlot * USER_THREAD_STACK_STRIDE_PAGES * 4096;
+    for (uint page = 0; page < USER_THREAD_STACK_PAGES; page++)
+        procUnmapUserPage(p.pml4Phys, slotBase + (page + 1) * 4096);
+    p.threadStackBitmap &= ~(1UL << t.userStackSlot);
+    t.userStackSlot = USER_THREAD_STACK_SLOTS;
+}
+
+Task* procFindThreadTid(uint tid) @nogc nothrow
+{
+    if (tid == 0)
+        return null;
+    for (uint i = 1; i < taskSlots; i++)
+    {
+        Task* t = taskAt(i);
+        if (t.isThread && t.tid == tid && t.state != TaskState.Free)
+            return t;
+    }
+    return null;
+}
+
+void taskCancelJoin(Task* t) @nogc nothrow
+{
+    if (t.joinTargetTid == 0 || t.process is null)
+        return;
+    Task* target = procFindThreadTid(t.joinTargetTid);
+    if (target !is null && target.process is t.process && target.joinerTid == t.tid)
+        target.joinerTid = 0;
+    t.joinTargetTid = 0;
+}
+
+void procMarkExiting(Process* p, long code) @nogc nothrow
+{
+    if (p is null || p.exiting)
+        return;
+    p.exiting = true;
+    p.exitCode = code;
+    for (uint i = 1; i < taskSlots; i++)
+    {
+        Task* t = taskAt(i);
+        if (t.process is p && t.isThread &&
+            t.state != TaskState.Free && t.state != TaskState.Zombie)
+        {
+            t.exitCode = code;
+            t.state = TaskState.Zombie;
+        }
+    }
+}
+
+void procExitCurrent(long code) @nogc nothrow
+{
+    if (cur.process is null)
+        hcf();
+    procMarkExiting(cur.process, code);
+    taskSchedule();
+    for (;;)
+        cpuHlt();
+}
+
+void taskThreadExit(long code) @nogc nothrow
+{
+    Process* p = cur.process;
+    if (p is null)
+        hcf();
+    taskCancelJoin(cur);
+    cur.exitCode = code;
+    cur.state = TaskState.Zombie;
+    if (taskActiveCount(p) == 0)
+        procMarkExiting(p, code);
+    taskSchedule();
+    for (;;)
+        cpuHlt();
+}
+
+void taskReset(Task* t, bool keepProcessAnchor) @nogc nothrow
+{
+    uint slot = t.slot;
+    Process* p = keepProcessAnchor ? t.process : null;
+    *t = Task.init;
+    t.slot = slot;
+    t.process = p;
+    t.id = (p is null) ? 0 : p.id;
+    t.userStackSlot = USER_THREAD_STACK_SLOTS;
+}
+
+// Reap joined thread contexts and processes whose final thread has exited.
+// Runs in task 0, after the dead thread has switched off its own stack.
 void taskReap() @nogc nothrow
 {
     for (uint i = 1; i < taskSlots; i++)
     {
         Task* t = taskAt(i);
-        if (t.state != TaskState.Zombie)
+        Process* p = t.process;
+        if (t.state != TaskState.Zombie || p is null || p.exiting || !t.joined)
             continue;
 
-        bool wasFg = (t is fgTask);
+        bool anchor = (p.ownerSlot == i);
+        taskFreeUserStack(t);
+        taskFreeStack(t);
+        taskReset(t, anchor);
+    }
+
+    for (uint i = 1; i < taskSlots; i++)
+    {
+        Process* p = procAtOwnerSlot(i);
+        if (p is null)
+            continue;
+
+        if (taskActiveCount(p) == 0)
+            p.exiting = true;
+        if (!p.exiting)
+            continue;
+
+        bool wasFg = (fgTask is taskAt(p.ownerSlot));
         if (wasFg)
             fgTask = null;
         char[PROC_NAME_MAX] name;
-        procCopyName(name.ptr, t.name.ptr);
-        uint id = t.id;
-        long code = t.exitCode;
+        procCopyName(name.ptr, p.name.ptr);
+        uint id = p.id;
+        long code = p.exitCode;
+        ulong processPhys = p.allocPhys;
+        ulong processPages = p.allocPages;
 
-        procFreeSpace(t.pml4Phys);
-        t.pml4Phys = 0;
-        ttyDropWriter(t.stdoutId);              // its output channel has one writer less...
-        ttyReaderGone(id);                      // ...and the channels it was reading are closed
-        t.stdoutId = TTY_CONSOLE;
+        for (uint j = 1; j < taskSlots; j++)
+        {
+            Task* t = taskAt(j);
+            if (t.process is p)
+                taskFreeStack(t);
+        }
+        procFreeSpace(p.pml4Phys);
+        p.pml4Phys = 0;
+        ttyDropWriter(p.stdoutId);
+        ttyReaderGone(id);
         if (taskDeathHook !is null)
-            taskDeathHook(i, id);               // shared resources (gfxsrv.d) go back now
-        taskFreeStack(t);                       // nobody runs on it: the task is switched out for good
-        t.state = TaskState.Free;
+            taskDeathHook(p.ownerSlot, id);
+
+        for (uint j = 1; j < taskSlots; j++)
+        {
+            Task* t = taskAt(j);
+            if (t.process is p)
+                taskReset(t, false);
+        }
+        pmmFreePages(processPhys, processPages);
 
         if (taskExitHook !is null)
             taskExitHook(id, name.ptr, code, wasFg);
@@ -937,7 +1157,7 @@ void procPoll() @nogc nothrow
     {
         keyQueueClear();
         kprintf("^C\n");
-        taskKill(fgTask, 130);
+        procMarkExiting(fgTask.process, 130);
         taskReap();
     }
 }
@@ -954,7 +1174,8 @@ Task* procFindId(uint id) @nogc nothrow
     for (uint i = 1; i < taskSlots; i++)
     {
         Task* t = taskAt(i);
-        if (t.state != TaskState.Free && t.state != TaskState.Zombie && t.id == id)
+        if (t.process !is null && t.process.ownerSlot == i &&
+            t.process.id == id && !t.process.exiting)
             return t;
     }
     return null;
@@ -966,7 +1187,7 @@ bool procKillId(uint id) @nogc nothrow
     Task* t = procFindId(id);
     if (t is null)
         return false;
-    taskKill(t, 137);
+    procMarkExiting(t.process, 137);
     taskReap();
     return true;
 }
@@ -980,9 +1201,9 @@ uint procForeground(uint id) @nogc nothrow
     else
         for (uint i = 1; i < taskSlots; i++)
         {
-            Task* c = taskAt(i);
-            if (c.state != TaskState.Free && c.state != TaskState.Zombie && (t is null || c.id > t.id))
-                t = c;
+            Process* p = procAtOwnerSlot(i);
+            if (p !is null && !p.exiting && (t is null || p.id > t.id))
+                t = taskAt(i);
         }
     if (t is null)
         return 0;
@@ -993,34 +1214,41 @@ uint procForeground(uint id) @nogc nothrow
 
 void procPrintTasks() @nogc nothrow
 {
-    cprintf("  ID  STATE   TIME  NAME\n");
+    cprintf("  ID  STATE   TIME  THREADS  NAME\n");
     ulong nowMs = clockNowNs() / 1_000_000UL;
     for (uint i = 1; i < taskSlots; i++)
     {
-        Task* t = taskAt(i);
-        if (t.state == TaskState.Free)
+        Process* p = procAtOwnerSlot(i);
+        if (p is null)
             continue;
-        const(char)* st = "run";
-        if (t.state == TaskState.Sleep)
-            st = "sleep";
-        else if (t.state == TaskState.WaitKey)
-            st = "key";
-        else if (t.state == TaskState.Zombie)
-            st = "zombie";
-        cprintf("%c %u  %s  %llu s  %s", t is fgTask ? '*' : ' ', t.id, st,
-            (nowMs - t.startMs) / 1000, t.name.ptr);
-        if (t.stdoutId != TTY_CONSOLE)
-            cprintf("  (stdout: tty %u)", t.stdoutId);
+        uint threads = 0;
+        const(char)* state = p.exiting ? "zombie".ptr : "run".ptr;
+        for (uint j = 1; j < taskSlots; j++)
+        {
+            Task* t = taskAt(j);
+            if (t.process is p && t.isThread && t.state != TaskState.Free)
+            {
+                threads++;
+                if (!p.exiting && t.state == TaskState.Sleep)
+                    state = "sleep".ptr;
+                else if (!p.exiting && t.state == TaskState.WaitKey)
+                    state = "key".ptr;
+            }
+        }
+        cprintf("%c %u  %s  %llu s  %u  %s", (fgTask is taskAt(i)) ? '*' : ' ',
+            p.id, state, (nowMs - p.startMs) / 1000, threads, p.name.ptr);
+        if (p.stdoutId != TTY_CONSOLE)
+            cprintf("  (stdout: tty %u)", p.stdoutId);
         cprintf("\n");
     }
-    cprintf("(* = foreground; the shell waits for it)\n");
+    cprintf("(* = foreground; the shell waits for the process)\n");
 }
 
 void procUserFault(InterruptFrame* f) @nogc nothrow
 {
     uint v = cast(uint)f.vector;
     kprintf("\nProgram '%s' (%u) crashed: %s (vector %u) at %llx",
-        cur.name.ptr, cur.id, exceptionNames[v & 31].ptr, v, f.rip);
+        cur.process.name.ptr, cur.id, exceptionNames[v & 31].ptr, v, f.rip);
     if (v == 14)
         kprintf(", address %llx", cpuReadCr2());
     kprintf("\n");
@@ -1030,7 +1258,7 @@ void procUserFault(InterruptFrame* f) @nogc nothrow
 // Timer tick that interrupted ring 3 (already acknowledged): end of a time slice?
 void procUserTick(InterruptFrame* f) @nogc nothrow
 {
-    if (cur.pml4Phys == 0)
+    if (cur.process is null)
         return;
     if (++sliceTicks < TASK_SLICE_TICKS)
         return;
@@ -1038,74 +1266,77 @@ void procUserTick(InterruptFrame* f) @nogc nothrow
     taskSchedule();
 }
 
+Process* procAlloc(uint ownerSlot) @nogc nothrow
+{
+    ulong pages = (Process.sizeof + 4095) / 4096;
+    ulong phys = pmmAllocContiguousZeroed(pages, 1, 0);
+    if (phys == 0)
+        return null;
+    Process* p = cast(Process*)pmmPhysToVirt(phys);
+    p.allocPhys = phys;
+    p.allocPages = pages;
+    p.ownerSlot = ownerSlot;
+    return p;
+}
+
 /// Create a task for `prog`: address space, kernel stack, ready to run. 0 on failure.
 /// The image only has to stay around until this returns (it is copied).
 /// `stdoutId` is where its write() output goes: TTY_CONSOLE, or an open channel of tty.d.
 uint procSpawn(Program* prog, const(char)* args, bool foreground, uint stdoutId) @nogc nothrow
 {
-    Task* t = null;
-    for (uint i = 1; i < taskSlots; i++)
-    {
-        Task* c = taskAt(i);
-        if (c.state == TaskState.Free)
-        {
-            t = c;
-            break;
-        }
-    }
+    Task* t = taskAllocSlot();
     if (t is null)
     {
-        // Every slot is taken: grow the pool by one chunk (its first slot is the new task's).
-        uint first = taskSlots;
-        if (!taskPoolGrow())
-        {
-            cprintf("run: too many running programs (%u, no room to add more)\n", taskSlots - 1);
-            return 0;
-        }
-        t = taskAt(first);
+        cprintf("run: too many running programs (%u, no room to add more)\n", taskSlots - 1);
+        return 0;
     }
 
-    ulong kphys = pmmAllocContiguous(TASK_STACK_PAGES, 1, 0);
-    if (kphys == 0)
+    uint slot = t.slot;
+    *t = Task.init;
+    t.slot = slot;
+    t.userStackSlot = USER_THREAD_STACK_SLOTS;
+    t.isThread = true;
+    if (!taskAllocKernelStack(t))
     {
         cprintf("run: out of memory for the kernel stack\n");
         return 0;
     }
-    t.kstackPhys = kphys;
-    t.kstackBase = cast(ulong)pmmPhysToVirt(kphys);
 
-    procCopyName(t.name.ptr, prog.name.ptr);
-    t.pml4Phys = 0;
-    if (!procBuildSpace(t, prog, args))
+    Process* p = procAlloc(slot);
+    if (p is null)
     {
-        procFreeSpace(t.pml4Phys);
-        t.pml4Phys = 0;
         taskFreeStack(t);
+        taskReset(t, false);
         return 0;
     }
-    sysfileClear(t.files.ptr);
-    procCwdCopy(t.cwd.ptr, fsCwd.ptr);      // starts where its spawner is (fsCwd is the running task's)
-
-    // First switch to this task "returns" from taskSwitch into taskTrampoline.
-    ulong top = taskStackTop(t);
-    ulong* sp = cast(ulong*)top;
-    sp[-2] = cast(ulong)taskTrampolineAddress();
-    for (uint i = 3; i <= 8; i++)
-        sp[-cast(int)i] = 0;                // rbx, rbp, r12..r15
-    t.savedSp = top - 64;
-
-    t.id = nextTaskId++;
-    t.startMs = clockNowNs() / 1_000_000UL;
-    t.exitCode = 0;
-    t.stdoutId = ttyExists(stdoutId) ? stdoutId : TTY_CONSOLE;
-    ttyAddWriter(t.stdoutId);
+    t.process = p;
+    t.id = 0;
+    procCopyName(p.name.ptr, prog.name.ptr);
+    if (!procBuildSpace(p, t, prog, args))
+    {
+        procFreeSpace(p.pml4Phys);
+        taskFreeStack(t);
+        ulong phys = p.allocPhys;
+        ulong pages = p.allocPages;
+        taskReset(t, false);
+        pmmFreePages(phys, pages);
+        return 0;
+    }
+    p.id = nextTaskId++;
+    t.id = p.id;
+    t.tid = p.id;
+    p.startMs = clockNowNs() / 1_000_000UL;
+    p.stdoutId = ttyExists(stdoutId) ? stdoutId : TTY_CONSOLE;
+    ttyAddWriter(p.stdoutId);
+    sysfileClear(p.files.ptr);
+    procCwdCopy(p.cwd.ptr, fsCwd.ptr);
     if (foreground)
     {
         keyQueueClear();                    // keys typed before the program started are not its input
         fgTask = t;
     }
     t.state = TaskState.Ready;
-    return t.id;
+    return p.id;
 }
 
 /// Start boot module `index`. Returns its task id, 0 if it could not be started.
@@ -1140,12 +1371,13 @@ bool procUserOk(ulong addr, ulong len, bool write) @nogc nothrow
 {
     if (len == 0)
         return true;
-    if (addr < USER_IMAGE_MIN || addr + len < addr || addr + len > USER_STACK_TOP)
+    if (cur.process is null || addr < USER_IMAGE_MIN ||
+        addr + len < addr || addr + len > USER_STACK_TOP)
         return false;
 
     for (ulong page = addr & ~0xFFFUL; page < addr + len; page += 4096)
     {
-        ulong* pte = procPte(cur.pml4Phys, page, false);
+        ulong* pte = procPte(cur.process.pml4Phys, page, false);
         if (pte is null)
             return false;
         ulong e = *pte;
@@ -1179,15 +1411,125 @@ long procKeyCode(const(KeyEvent)* ev) @nogc nothrow
     return (c != 0) ? c : -1;
 }
 
-/// Ends a task (current or the running one). Its resources are freed by `procPoll`.
+/// Ends a process. Its resources are freed by `procPoll`.
 void taskKill(Task* t, long code) @nogc nothrow
 {
-    if (t is cur)
-        taskExit(code);
-    if (t is taskAt(0) || t.state == TaskState.Free || t.state == TaskState.Zombie)
+    if (t is null || t.process is null || t.process.exiting)
         return;
-    t.exitCode = code;
-    t.state = TaskState.Zombie;
+    if (t.process is cur.process)
+        procExitCurrent(code);
+    procMarkExiting(t.process, code);
+}
+
+bool taskAllocUserStack(Process* p, uint* slotOut, ulong* topOut, ulong returnStub) @nogc nothrow
+{
+    uint slot = 0;
+    while (slot < USER_THREAD_STACK_SLOTS && (p.threadStackBitmap & (1UL << slot)))
+        slot++;
+    if (slot == USER_THREAD_STACK_SLOTS)
+        return false;
+
+    p.threadStackBitmap |= 1UL << slot;
+    ulong slotBase = USER_THREAD_STACK_BASE +
+        cast(ulong)slot * USER_THREAD_STACK_STRIDE_PAGES * 4096;
+    uint mapped = 0;
+    ubyte* lastPage = null;
+    while (mapped < USER_THREAD_STACK_PAGES)
+    {
+        lastPage = procMapPage(p.pml4Phys, slotBase + (mapped + 1) * 4096, true);
+        if (lastPage is null)
+            break;
+        mapped++;
+    }
+    if (mapped != USER_THREAD_STACK_PAGES)
+    {
+        for (uint page = 0; page < mapped; page++)
+            procUnmapUserPage(p.pml4Phys, slotBase + (page + 1) * 4096);
+        p.threadStackBitmap &= ~(1UL << slot);
+        return false;
+    }
+
+    ulong top = slotBase + USER_THREAD_STACK_STRIDE_PAGES * 4096;
+    *cast(ulong*)(lastPage + 4096 - 8) = returnStub;
+    *slotOut = slot;
+    *topOut = top;
+    return true;
+}
+
+long sysThreadCreate(ulong entry, ulong arg, ulong returnStub) @nogc nothrow
+{
+    Process* p = cur.process;
+    if (p is null || p.exiting || !procUserOk(entry, 1, false) ||
+        !procUserOk(returnStub, 1, false))
+        return -1;
+
+    Task* t = taskAllocSlot();
+    if (t is null)
+        return -1;
+    uint slot = t.slot;
+    *t = Task.init;
+    t.slot = slot;
+    t.userStackSlot = USER_THREAD_STACK_SLOTS;
+    t.isThread = true;
+    if (!taskAllocKernelStack(t))
+    {
+        taskReset(t, false);
+        return -1;
+    }
+
+    uint stackSlot;
+    ulong stackTop;
+    if (!taskAllocUserStack(p, &stackSlot, &stackTop, returnStub))
+    {
+        taskFreeStack(t);
+        taskReset(t, false);
+        return -1;
+    }
+
+    t.process = p;
+    t.id = p.id;
+    t.tid = nextTaskId++;
+    t.entry = entry;
+    t.argsAddr = arg;
+    t.stackPointer = stackTop - 8;
+    t.userStackSlot = stackSlot;
+    t.state = TaskState.Ready;
+    return t.tid;
+}
+
+long sysThreadJoin(ulong tid, ulong resultPtr) @nogc nothrow
+{
+    Process* p = cur.process;
+    if (p is null || tid == 0 || tid > 0xFFFFFFFF ||
+        (resultPtr != 0 && !procUserOk(resultPtr, long.sizeof, true)))
+        return -1;
+
+    Task* target = procFindThreadTid(cast(uint)tid);
+    if (target is null || target is cur || target.process !is p || target.joined ||
+        (target.joinerTid != 0 && target.joinerTid != cur.tid))
+        return -1;
+
+    target.joinerTid = cur.tid;
+    while (target.state != TaskState.Zombie)
+    {
+        cur.joinTargetTid = cast(uint)tid;
+        cur.state = TaskState.WaitJoin;
+        taskSchedule();
+        target = procFindThreadTid(cast(uint)tid);
+        if (target is null || target.process !is p)
+        {
+            cur.joinTargetTid = 0;
+            cur.state = TaskState.Ready;
+            return -1;
+        }
+    }
+
+    cur.joinTargetTid = 0;
+    cur.state = TaskState.Ready;
+    target.joined = true;
+    if (resultPtr != 0)
+        *cast(long*)resultPtr = target.exitCode;
+    return 0;
 }
 
 // Copy a NUL terminated string out of user memory. False if it is not mapped or too long.
@@ -1248,6 +1590,15 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysTaskKill(a0);
         case SYS_CPUFEATURES:
             return cast(long)simdFeatures;
+        case SYS_THREAD_CREATE:
+            return sysThreadCreate(a0, a1, a2);
+        case SYS_THREAD_EXIT:
+            taskThreadExit(cast(long)a0);
+            return 0;
+        case SYS_THREAD_JOIN:
+            return sysThreadJoin(a0, a1);
+        case SYS_GETTID:
+            return cur.tid;
         
         // Group 1:
         case SYS_OPEN:

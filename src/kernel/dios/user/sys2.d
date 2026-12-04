@@ -66,7 +66,7 @@ long sysChannelWrite(uint id, const(ubyte)* p, ulong len) @nogc nothrow
 /// `SYS_CH_CREATE`.
 long sysChannelCreate() @nogc nothrow
 {
-    if (cur.pml4Phys == 0)
+    if (cur.process is null)
         return -1;
     uint id = ttyCreate(cur.id);
     return (id != 0) ? cast(long)id : -1;

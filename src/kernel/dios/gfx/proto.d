@@ -262,17 +262,17 @@ void evqClear(GfxEventQueue* q) @nogc nothrow
 // reaped (gfxsrvTaskDied). Null if there is no such task or no memory.
 GfxEventQueue* clientQueue(uint slot) @nogc nothrow
 {
-    Task* t = taskAt(slot);
-    if (t is null)
+    Process* p = procAtOwnerSlot(slot);
+    if (p is null)
         return null;
-    if (t.gfxQueue is null)
+    if (p.gfxQueue is null)
     {
         ulong phys = pmmAllocContiguousZeroed(GFX_QUEUE_PAGES, 1, 0);
         if (phys == 0)
             return null;
-        t.gfxQueue = pmmPhysToVirt(phys);
+        p.gfxQueue = pmmPhysToVirt(phys);
     }
-    return cast(GfxEventQueue*)t.gfxQueue;
+    return cast(GfxEventQueue*)p.gfxQueue;
 }
 
 UserGfxEvent evMake(uint type, uint surface, int a, int b, int c, int d) @nogc nothrow
@@ -317,7 +317,7 @@ void notifyClients(int running) @nogc nothrow
 
 uint slotOf(const(Task)* t) @nogc nothrow
 {
-    return t.slot;
+    return t.process.ownerSlot;
 }
 
 bool callerIsServer() @nogc nothrow
@@ -393,17 +393,17 @@ ulong shmFindVa(uint taskId, ulong bytes) @nogc nothrow
 }
 
 // Map the surface into task `t`. Returns the address, 0 on failure (nothing stays mapped).
-ulong surfaceMapInto(Task* t, GfxSurface* s) @nogc nothrow
+ulong surfaceMapInto(Process* p, GfxSurface* s) @nogc nothrow
 {
-    ulong va = shmFindVa(t.id, s.pages * MEM_PAGE_SIZE);
+    ulong va = shmFindVa(p.id, s.pages * MEM_PAGE_SIZE);
     if (va == 0)
         return 0;
-    for (ulong p = 0; p < s.pages; p++)
+    for (ulong page = 0; page < s.pages; page++)
     {
-        if (!procMapShared(t.pml4Phys, va + p * MEM_PAGE_SIZE, s.phys + p * MEM_PAGE_SIZE))
+        if (!procMapShared(p.pml4Phys, va + page * MEM_PAGE_SIZE, s.phys + page * MEM_PAGE_SIZE))
         {
-            for (ulong q = 0; q < p; q++)
-                procUnmapShared(t.pml4Phys, va + q * MEM_PAGE_SIZE);
+            for (ulong q = 0; q < page; q++)
+                procUnmapShared(p.pml4Phys, va + q * MEM_PAGE_SIZE);
             return 0;
         }
     }
@@ -415,7 +415,7 @@ void surfaceServerUnmap(GfxSurface* s) @nogc nothrow
 {
     if (s.serverVa != 0 && gsrv.taskId != 0)
     {
-        ulong pml4 = taskAt(gsrv.slot).pml4Phys;
+        ulong pml4 = procAtOwnerSlot(gsrv.slot).pml4Phys;
         for (ulong p = 0; p < s.pages; p++)
             procUnmapShared(pml4, s.serverVa + p * MEM_PAGE_SIZE);
     }
@@ -429,7 +429,7 @@ void surfaceOwnerRelease(GfxSurface* s, bool ownerAlive) @nogc nothrow
 {
     if (ownerAlive && s.ownerVa != 0)
     {
-        ulong pml4 = taskAt(s.ownerSlot).pml4Phys;
+        ulong pml4 = procAtOwnerSlot(s.ownerSlot).pml4Phys;
         for (ulong p = 0; p < s.pages; p++)
             procUnmapShared(pml4, s.ownerVa + p * MEM_PAGE_SIZE);
     }
@@ -543,7 +543,7 @@ void serverRelease(bool alive) @nogc nothrow
             continue;
         if (alive)
         {
-            ulong pml4 = taskAt(gsrv.slot).pml4Phys;
+            ulong pml4 = procAtOwnerSlot(gsrv.slot).pml4Phys;
             for (ulong p = 0; p < s.pages; p++)
                 procUnmapShared(pml4, s.serverVa + p * MEM_PAGE_SIZE);
         }
@@ -586,11 +586,11 @@ extern(C) void gfxsrvTaskDied(uint slot, uint id) @nogc nothrow
     for (uint i = 0; i < GFX_MAX_SURFACES; i++)
         if (gsurf[i].used && !gsurf[i].ownerGone && gsurf[i].ownerId == id)
             surfaceOwnerRelease(&gsurf[i], false);
-    Task* t = taskAt(slot);
-    if (t !is null && t.gfxQueue !is null)
+    Process* p = procAtOwnerSlot(slot);
+    if (p !is null && p.gfxQueue !is null)
     {
-        pmmFreePages(cast(ulong)t.gfxQueue - pmm.hhdm, GFX_QUEUE_PAGES);
-        t.gfxQueue = null;
+        pmmFreePages(cast(ulong)p.gfxQueue - pmm.hhdm, GFX_QUEUE_PAGES);
+        p.gfxQueue = null;
     }
 }
 
@@ -793,7 +793,7 @@ long sysGfxServerMap(ulong descPtr) @nogc nothrow
         return -1;
     if (s.serverVa == 0)
     {
-        ulong va = surfaceMapInto(cur, s);
+        ulong va = surfaceMapInto(cur.process, s);
         if (va == 0)
             return -1;
         s.serverVa = va;
@@ -871,7 +871,7 @@ long sysGfxSurfaceCreate(ulong descPtr) @nogc nothrow
     s.serverVa = 0;
     s.damaged = false;
 
-    ulong va = surfaceMapInto(cur, s);
+    ulong va = surfaceMapInto(cur.process, s);
     if (va == 0)
     {
         surfaceFree(s);
@@ -967,7 +967,7 @@ long sysGfxPoll(ulong evPtr, long timeoutMs) @nogc nothrow
     for (;;)
     {
         bool server = callerIsServer();
-        GfxEventQueue* q = server ? &gsrvQueue : clientQueue(cur.slot);
+        GfxEventQueue* q = server ? &gsrvQueue : clientQueue(cur.process.ownerSlot);
         if (q is null)
             return -1;                  // no memory for the queue
         UserGfxEvent e;
@@ -987,7 +987,7 @@ long sysGfxPoll(ulong evPtr, long timeoutMs) @nogc nothrow
 // Called from syscallDispatch() (proc.d) for numbers 16..31 through syscallExtHook.
 extern(C) long gfxsrvSyscall(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
 {
-    if (cur.pml4Phys == 0)
+    if (cur.process is null)
         return -1;                      // the kernel shell has no use for these
     switch (nr)
     {

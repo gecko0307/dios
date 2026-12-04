@@ -57,13 +57,7 @@ extern(C):
 /// `SYS_EXIT`. End the running task. Never returns.
 void taskExit(long code) @nogc nothrow
 {
-    if (cur is taskAt(0))
-        hcf();
-    cur.exitCode = code;
-    cur.state = TaskState.Zombie;
-    taskSchedule();
-    for (;;)
-        cpuHlt();
+    procExitCurrent(code);
 }
 
 /// `SYS_WRITE`. Writes to the current task's stdout - a channel or the kernel console.
@@ -75,12 +69,15 @@ long sysWrite(ulong buf, ulong len) @nogc nothrow
         return -1;
 
     // Output that does not go to the kernel console goes into a channel for a terminal.
-    if (cur.stdoutId != TTY_CONSOLE)
-        return sysChannelWrite(cur.stdoutId, cast(const(ubyte)*)buf, len);
+    uint stdoutId = (cur.process is null) ? TTY_CONSOLE : cur.process.stdoutId;
+    if (stdoutId != TTY_CONSOLE)
+        return sysChannelWrite(stdoutId, cast(const(ubyte)*)buf, len);
 
     // A background task prints while the shell is waiting at its prompt: get the input
     // line out of the way first and bring it back afterwards.
-    bool park = (cur !is fgTask) && fgTask is null && taskOutBegin !is null;
+    bool foreground = cur.process !is null && fgTask !is null &&
+        cur.process is fgTask.process;
+    bool park = !foreground && fgTask is null && taskOutBegin !is null;
     if (park)
         taskOutBegin();
 
@@ -106,9 +103,10 @@ long sysWrite(ulong buf, ulong len) @nogc nothrow
 /// `getkey` of a program that writes to a channel: its keys are what the terminal sent.
 long sysGetKeyTty(bool block) @nogc nothrow
 {
+    uint stdoutId = cur.process.stdoutId;
     for (;;)
     {
-        long have = ttyPendingIn(cur.stdoutId);
+        long have = ttyPendingIn(stdoutId);
         if (have < 0)
         {
             // the terminal is gone: nobody will ever type
@@ -119,7 +117,7 @@ long sysGetKeyTty(bool block) @nogc nothrow
         if (have >= 4)
         {
             ubyte[4] b;
-            ttyGetIn(cur.stdoutId, b.ptr, 4);
+            ttyGetIn(stdoutId, b.ptr, 4);
             return cast(long)cast(int)(cast(uint)b[0] | (cast(uint)b[1] << 8) | (cast(uint)b[2] << 16) |
                                        (cast(uint)b[3] << 24));
         }
@@ -136,11 +134,11 @@ long sysGetKeyTty(bool block) @nogc nothrow
  */
 long sysGetKey(bool block) @nogc nothrow
 {
-    if (cur.stdoutId != TTY_CONSOLE)
+    if (cur.process !is null && cur.process.stdoutId != TTY_CONSOLE)
         return sysGetKeyTty(block);
     for (;;)
     {
-        if (cur is fgTask)
+        if (cur.process !is null && fgTask !is null && cur.process is fgTask.process)
         {
             KeyEvent ev;
             while (keyPopEvent(&ev))
@@ -178,10 +176,10 @@ long sysSleep(ulong ms) @nogc nothrow
 /// `SYS_CLEAR`. Clear the current task's stdout. A channel gets a form feed (12), the terminal application decides.
 long sysClear() @nogc nothrow
 {
-    if (cur.stdoutId != TTY_CONSOLE)
+    if (cur.process !is null && cur.process.stdoutId != TTY_CONSOLE)
     {
         ubyte ff = 12;
-        return sysChannelWrite(cur.stdoutId, &ff, 1);
+        return sysChannelWrite(cur.process.stdoutId, &ff, 1);
     }
     consoleClear();
     gfxPresent();
@@ -241,15 +239,16 @@ long sysRandom(void* buffer, size_t size) @nogc nothrow
  */
 long sysSpawn(ulong path, ulong args, ulong stdoutArg) @nogc nothrow
 {
-    if (cur.pml4Phys == 0)
+    if (cur.process is null)
         return -1;
 
+    Process* process = cur.process;
     uint target = cast(uint)stdoutArg;
     if (stdoutArg == SPAWN_INHERIT)
-        target = cur.stdoutId;
+        target = process.stdoutId;
     else if (stdoutArg > SPAWN_INHERIT)
         return -1;
-    else if (target != TTY_CONSOLE && !ttyIsReader(target, cur.id) && target != cur.stdoutId)
+    else if (target != TTY_CONSOLE && !ttyIsReader(target, cur.id) && target != process.stdoutId)
         return -1;
     if (target != TTY_CONSOLE && !ttyExists(target))
         return -1;
@@ -359,11 +358,11 @@ long sysTaskFind(ulong namePtr) @nogc nothrow
     uint best = 0;
     for (uint i = 1; i < taskSlots; i++)
     {
-        Task* t = taskAt(i);
-        if (t.state == TaskState.Free || t.state == TaskState.Zombie)
+        Process* p = procAtOwnerSlot(i);
+        if (p is null || p.exiting)
             continue;
-        if (procNameEq(t.name.ptr, wanted.ptr) && (best == 0 || t.id < best))
-            best = t.id;
+        if (procNameEq(p.name.ptr, wanted.ptr) && (best == 0 || p.id < best))
+            best = p.id;
     }
     return cast(long)best;
 }
@@ -374,7 +373,8 @@ long sysTaskKill(ulong id) @nogc nothrow
     if (id == 0 || id > 0xFFFFFFFF)
         return -1;
     Task* t = procFindId(cast(uint)id);
-    if (t is null || t is cur || t.stdoutId == TTY_CONSOLE || !ttyIsReader(t.stdoutId, cur.id))
+    if (t is null || t.process is cur.process || t.process.stdoutId == TTY_CONSOLE ||
+        !ttyIsReader(t.process.stdoutId, cur.id))
         return -1;
     taskKill(t, 130); // procPoll() frees what it had
     return 0;

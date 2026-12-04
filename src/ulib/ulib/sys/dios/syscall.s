@@ -2,6 +2,7 @@
 bits 64
 
 global sys_call
+global uthreadReturnStub
 
 section .text
 
@@ -13,3 +14,10 @@ sys_call:
     mov rdx, rcx
     syscall
     ret
+
+; Used as the return address for a new thread's callback.
+uthreadReturnStub:
+    xor edi, edi
+    mov eax, 18                 ; SYS_THREAD_EXIT
+    syscall
+    ud2

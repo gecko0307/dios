@@ -70,8 +70,8 @@ struct OpenFile
     FwFile wf; // directory entry and cluster cursor for writing
 }
 
-/// Every task owns an OpenFile[SYSFILE_MAX_OPEN] table; the scheduler points this at the
-/// running task's table (sysfileBind). Task 0 (the shell) has one too, but never uses it.
+/// Every process owns an OpenFile[SYSFILE_MAX_OPEN] table; the scheduler points this at the
+/// running process's table (sysfileBind). Task 0 (the shell) has one too, but never uses it.
 __gshared OpenFile* openFiles;
 
 struct DirPick
