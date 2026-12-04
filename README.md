@@ -10,13 +10,13 @@ You can use DIOS as a basis for creating your own OS! PRs implementing new featu
 
 ## Notes
 
-- DIOS is a monolithic kernel that contains all the device drivers in itself. It is mostly designed for modern computers and doesn't support legacy hardware
-- DIOS is now 64-bit only, x86 support was dropped
-- DIOS is planned as a graphical OS, but there's no built-in GUI toolkit yet. Graphical features are work-in-progress
-- DIOS is an ELF kernel that requires a bootloader to run. Currently only [Limine](https://github.com/limine-bootloader/limine) bootloader is supported
-- Default workflow in this repo assumes booting from a GPT-partitioned USB mass storage device on UEFI systems. CD images are not generated anymore. Simply copy the contents of the `bootmedia` folder to your FAT32 USB stick and make it the first boot device in UEFI settings
-- It is theoretically possible to install DIOS on a SATA disk, but this wasn't tested on hardware and the process is not streamlined; DIOS doesn't have a user-friendly graphical installer yet. As a practical matter, there is currently no reason for you to install the system permanently, but if you really want to, see [installation.md](doc/installation.md) for details
-- Most of the userland are minimal reference implementations and may be not suitable for everyone. Any program can be replaced with an alternative, even the graphics server.
+- DIOS uses a monolithic kernel with all device drivers built into the kernel. It is primarily designed for modern computers and does not support legacy hardware.
+- DIOS is now x86_64-only; 32-bit x86 support has been dropped.
+- DIOS is designed as a graphical OS, but no built-in GUI toolkit is available yet. Graphical features are still under development.
+- DIOS is an ELF kernel that requires a bootloader. Currently, only the [Limine](https://github.com/limine-bootloader/limine) bootloader is supported.
+- The default workflow in this repository assumes booting from a GPT-partitioned USB mass storage device on a UEFI system. CD images are no longer generated. Simply copy the contents of the `bootmedia` folder to a FAT32-formatted USB drive and select it as the first boot device in UEFI settings.
+- Installing DIOS on a SATA disk is theoretically possible, but this has not been tested on physical hardware, and the installation process is not yet streamlined. DIOS does not have a user-friendly graphical installer. In practice, there is currently little reason to install the system permanently. If you still want to try, see [installation.md](https://github.com/gecko0307/dios/blob/main/doc/installation.md) for details.
+- Most userland programs are minimal reference implementations and may not meet everyone's needs. Any program can be replaced with an alternative implementation, including the graphics server.
 
 ## Features
 
