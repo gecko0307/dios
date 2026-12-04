@@ -151,22 +151,12 @@ Basic input/output functions.
 
 `int uprintf(const(char)* fmt, ...)`
 
-`uput*` functions are available in two forms: buffered (`_b`) and immediate.
-Buffered calls store output in a shared ring buffer and `uflush_b` sends it to the
-kernel. The buffer is protected across threads; separate calls may still interleave.
-`uprintf` formats and flushes under one lock, keeping each call's output together.
-Raw `uwrite` calls bypass this lock.
+`uput*` functions are available in two forms: buffered (`_b`) and immediate. Buffered calls store output in a shared ring buffer and `uflush_b` sends it to the kernel. The buffer is protected across threads; separate calls may still interleave. `uprintf` formats and flushes under one lock, keeping each call's output together. Raw `uwrite` calls bypass this lock.
 
-Threads are joinable and share their process's address space and process resources.
-Use the C calling convention for `UThreadFunction`. `uthreadCreate` returns a thread
-ID or -1; `uthreadJoin` returns 0 on success and optionally writes the thread's exit
-code. Calling `uexit` still terminates the whole process, while `uthreadExit` ends
-only the calling thread. Thread entry functions that return automatically exit with
+Threads are joinable and share their process's address space and process resources. Use the C calling convention for `UThreadFunction`. `uthreadCreate` returns a thread ID or -1; `uthreadJoin` returns 0 on success and optionally writes the thread's exit code. Calling `uexit` still terminates the whole process, while `uthreadExit` ends only the calling thread. Thread entry functions that return automatically exit with
 code 0.
 
-Thread-local storage and synchronization primitives are not implemented yet.
-Protect shared mutable data yourself. ulib output helpers serialize access to
-their shared output buffer; raw `uwrite` calls bypass that buffer.
+Thread-local storage and user-side synchronization primitives are not implemented yet. Protect shared mutable data yourself. ulib output helpers serialize access to their shared output buffer; raw `uwrite` calls bypass that buffer.
 
 ## ulib.math
 
