@@ -1,15 +1,20 @@
 DIOS 0.16.0 - TBD
 -----------------
+- **Kernel**:
+  - New syscall `SYS_THREAD_STAT`
+- **ulib**:
+  - New system functions `uthreadStatus`, `uthreadIsRunning`
 - **GFXD**:
   - Rounded window corners support.
 
 DIOS 0.15.0 - 4 Dec, 2026
 -------------------------
 - **Kernel**:
-  - Multithreading. Each process can create up to 64 threads
+  - Multithreading. Each process can create up to 64 threads. New syscalls `SYS_THREAD_CREATE`, `SYS_THREAD_EXIT`, `SYS_THREAD_JOIN`, `SYS_GETTID`
   - Kernel source code cleanup: all modules from `dios.core` are now organized into packages
 - **ulib**:
   - **Breaking change**: `ulib.dios` is now `ulib.sys.dios`
+  - New system functions `ugettid`, `uthreadCreate`, `uthreadExit`, `uthreadJoin`
   - Rich `object.d` that supports many features of D, including classes
   - Many new modules ported from [RTLD](https://github.com/gecko0307/rtld): memory allocators and profiler, xxHash, containers, formatted output, type conversion, text encodings, ownership system, JSON parser
   - New math functions: `log`, `log2`, `log10`, `ldexp`, `exp`, `exp2`, `pow`
