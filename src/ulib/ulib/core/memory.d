@@ -28,7 +28,7 @@ DEALINGS IN THE SOFTWARE.
 module ulib.core.memory;
 
 import ulib.core.atomic;
-//import ulib.core.io;
+import ulib.core.io;
 import ulib.core.traits;
 import ulib.core.errors;
 import ulib.core.process;
@@ -132,41 +132,37 @@ private void unlockProfiler() @nogc nothrow
     atomicStore(cast(shared(bool)*)&profilerLock, false);
 }
 
-// TODO: printMemoryLog
-
 ///
 void printMemoryLeaks() @nogc nothrow
 {
     if (!_memoryProfilerEnabled)
         return;
     
-    //stdout.printLn("=== MEMORY LEAK REPORT ===");
+    printLn("=== MEMORY LEAK REPORT ===");
     
     lockProfiler();
     if (profilerHead is null)
     {
-        //stdout.printLn("No allocations.");
+        printLn("No allocations.");
         unlockProfiler();
-        //stdout.printLn("==========================");
+        printLn("==========================");
         return;
     }
 
-    //stdout.printFmtLn("Active allocations: {0}, total bytes: {1}\n", _allocationCount, _allocatedMemory);
+    printFmtLn("Active allocations: {0}, total bytes: {1}\n", _allocationCount, _allocatedMemory);
 
     MPRecord* current = profilerHead;
     while(current !is null)
     {
-        /*
-        stdout.printFmtLn("Leak: {0} ({1} byte(s)) @ {2}:{3}",
+        printFmtLn("Leak: {0} ({1} byte(s)) @ {2}:{3}",
             current.name,
             current.size,
             current.file,
             current.line
         );
-        */
         current = current.next;
     }
-    //stdout.printLn("==========================");
+    printLn("==========================");
     unlockProfiler();
 }
 
