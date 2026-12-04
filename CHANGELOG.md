@@ -6,6 +6,8 @@ DIOS 0.16.0 - TBD
   - New system functions `uthreadStatus`, `uthreadIsRunning`
 - **GFXD**:
   - Rounded window corners support.
+- **GScript**:
+  - New built-in program `gs` - a [GScript 3](https://github.com/gecko0307/gscript3) compiler and virtual machine.
 
 DIOS 0.15.0 - 4 Dec, 2026
 -------------------------
