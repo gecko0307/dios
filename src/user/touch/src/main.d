@@ -25,7 +25,7 @@ For more information, please refer to <https://unlicense.org>
 */
 module main;
 
-import ulib.dios;
+import ulib.sys.dios;
 
 // touch FILE... - create empty files. Files that exist are left alone (the time is not changed).
 int main(string[] args)

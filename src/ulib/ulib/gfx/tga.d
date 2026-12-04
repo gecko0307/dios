@@ -29,7 +29,7 @@ module ulib.gfx.tga;
  * TGA image decoder.
  */
 
-import ulib.dios;
+import ulib.sys.dios;
 import ulib.gfx.image;
 
 align(1) struct TGAHeader

@@ -35,14 +35,14 @@ module ulib.gfx.proto;
  *   client - a normal program that wants a drawable area: ugfxSurfaceCreate(), draw into the
  *            pixels, ugfxSurfaceCommit(), react to events from ugfxPoll(). Most programs
  *            should use ulib.gfx.window instead of calling these directly.
- *   server - THE program that shows the clients' surfaces on screen (src/user/gfxd).
- *            ugfxServerBegin() takes the screen; ugfxPoll() delivers what happens; the
- *            server maps surfaces, composes them in a back buffer and ugfxServerPresent()s it.
+ *   server - the program that shows the clients' surfaces on screen (src/user/gfxd).
+ *            ugfxServerBegin() takes the screen; ugfxPoll() delivers what happens;
+ *            the server maps surfaces, composes them in a back buffer and presents it.
  *
  * Pixels are 32 bit, 0x00RRGGBB, rows are `stride` bytes apart.
  */
 
-import ulib.dios.sys;
+import ulib.sys.dios.syscall;
 
 enum ulong SYS_GFX                 = SYS_EXT1;
 enum ulong SYS_GFX_INFO            = SYS_GFX + 0;

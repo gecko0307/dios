@@ -39,7 +39,7 @@ module main;
  * and then, when something changed, a new picture is composed (render.d) and presented.
  */
 
-import ulib.dios;
+import ulib.sys.dios;
 import ulib.gfx;
 import wm;
 import render;

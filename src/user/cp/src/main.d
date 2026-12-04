@@ -25,7 +25,7 @@ For more information, please refer to <https://unlicense.org>
 */
 module main;
 
-import ulib.dios;
+import ulib.sys.dios;
 
 enum size_t PATH_MAX = 256;
 enum size_t CHUNK = 16384;

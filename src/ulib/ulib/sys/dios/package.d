@@ -23,13 +23,14 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
 */
-module ulib.dios;
+module ulib.sys.dios;
 
 public
 {
-    import ulib.dios.alloc;
-    import ulib.dios.channel;
-    import ulib.dios.io;
-    import ulib.dios.mem;
-    import ulib.dios.sys;
+    import ulib.sys.dios.alloc;
+    import ulib.sys.dios.channel;
+    import ulib.sys.dios.cpu;
+    import ulib.sys.dios.io;
+    import ulib.sys.dios.mem;
+    import ulib.sys.dios.syscall;
 }

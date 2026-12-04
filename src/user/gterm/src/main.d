@@ -67,9 +67,8 @@ module main;
  * share the input with the foreground one, so they should not read keys.
  */
 
-import ulib.dios;
+import ulib.sys.dios;
 import ulib.gfx;
-import ulib.gfx.text;
 
 enum uint INIT_COLS = 80; // the size of the grid when the window opens
 enum uint INIT_ROWS = 25;

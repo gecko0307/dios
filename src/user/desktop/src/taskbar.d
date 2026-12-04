@@ -26,9 +26,8 @@ For more information, please refer to <https://unlicense.org>
 module taskbar;
 
 import ulib.gfx;
-import ulib.dios;
+import ulib.sys.dios;
 import config;
-import text;
 
 enum TaskbarAction
 {

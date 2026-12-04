@@ -27,7 +27,6 @@ module menu;
 
 import ulib.gfx;
 import config;
-import text;
 
 enum MenuAction
 {

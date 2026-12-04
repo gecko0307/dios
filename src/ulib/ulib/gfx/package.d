@@ -31,6 +31,7 @@ public
     import ulib.gfx.canvas;
     import ulib.gfx.image;
     import ulib.gfx.proto;
+    import ulib.gfx.text;
     import ulib.gfx.tga;
     import ulib.gfx.truetype;
     import ulib.gfx.window;

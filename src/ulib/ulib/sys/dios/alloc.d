@@ -23,10 +23,10 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
 */
-module ulib.dios.alloc;
+module ulib.sys.dios.alloc;
 
-import ulib.dios.sys;
-import ulib.dios.mem;
+import ulib.sys.dios.syscall;
+import ulib.sys.dios.mem;
 
 /*
  * Heap allocator

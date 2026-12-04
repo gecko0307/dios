@@ -29,7 +29,7 @@ module ulib.gfx.text;
  * Simple text label rendering module.
  */
 
-import ulib.dios;
+import ulib.sys.dios;
 import ulib.gfx.canvas;
 import ulib.gfx.truetype;
 

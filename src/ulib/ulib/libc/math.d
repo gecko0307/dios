@@ -25,7 +25,8 @@ For more information, please refer to <https://unlicense.org>
 */
 module ulib.libc.math;
 
-import ulib.dios.mem;
+import ulib.sys.dios.mem;
+import ulib.sys.dios.cpu;
 import ulib.libc.stdint;
 import ulib.math.base;
 
@@ -181,7 +182,6 @@ double remquo(double x, double y, c_int* quo) nothrow @nogc
  */
 double fma(double x, double y, double z) nothrow @nogc
 {
-    import ulib.dios.cpu;
     if (cpuFeatures & SIMD_FMA3)
         return _fmaImplSimd(x, y, z);
     else
@@ -190,7 +190,6 @@ double fma(double x, double y, double z) nothrow @nogc
 
 float fmaf(float x, float y, float z) nothrow @nogc
 {
-    import ulib.dios.cpu;
     if (cpuFeatures & SIMD_FMA3)
         return _fmafImplSimd(x, y, z);
     else

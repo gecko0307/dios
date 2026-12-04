@@ -25,7 +25,7 @@ For more information, please refer to <https://unlicense.org>
 */
 module user.clock.src.main;
 
-import ulib.dios;
+import ulib.sys.dios;
 import ulib.gfx;
 
 enum uint windowWidth = 370;

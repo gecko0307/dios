@@ -50,12 +50,11 @@ module render;
  * Image loading, fonts, window decorations, alpha blending: all of that goes here.
  */
 
-import ulib.dios;
+import ulib.sys.dios;
 import ulib.gfx;
 import wm;
 import cursor;
 import tgafile;
-import text;
 
 enum uint COLOR_DESKTOP      = 0x00203A5A;
 

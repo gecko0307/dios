@@ -46,7 +46,7 @@ module main;
  * Press Q or Escape to quit.
  */
 
-import ulib.dios;
+import ulib.sys.dios;
 import ulib.gfx;
 
 enum uint WIDTH = 640;

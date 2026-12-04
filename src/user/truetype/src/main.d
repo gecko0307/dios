@@ -25,7 +25,7 @@ For more information, please refer to <https://unlicense.org>
 */
 module main;
 
-import ulib.dios;
+import ulib.sys.dios;
 import ulib.gfx;
 
 int floorDiv3(int value) @nogc nothrow

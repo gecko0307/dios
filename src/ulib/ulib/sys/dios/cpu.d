@@ -23,9 +23,9 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
 */
-module ulib.dios.cpu;
+module ulib.sys.dios.cpu;
 
-public import ulib.dios.sys;
+public import ulib.sys.dios.syscall;
 
 __gshared cpuFeatures = 0;
 

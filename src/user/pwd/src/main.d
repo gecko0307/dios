@@ -25,7 +25,7 @@ For more information, please refer to <https://unlicense.org>
 */
 module main;
 
-import ulib.dios;
+import ulib.sys.dios;
 
 enum uint FS_PATH_MAX = 256;
 

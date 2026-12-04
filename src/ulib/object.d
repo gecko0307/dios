@@ -29,7 +29,7 @@ For more information, please refer to <https://unlicense.org>
  */
 module object;
 
-import ulib.dios.sys;
+import ulib.sys.dios.syscall;
 
 alias size_t = typeof(int.init.sizeof);
 alias ptrdiff_t = typeof(cast(void*)0 - cast(void*)0);

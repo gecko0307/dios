@@ -23,9 +23,9 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
 */
-module ulib.dios.sys;
+module ulib.sys.dios.syscall;
 
-import ulib.dios.io;
+import ulib.sys.dios.io;
 
 /**
  * DIOS kernel API

@@ -29,7 +29,7 @@ For more information, please refer to <https://unlicense.org>
  */
 module ulib.math.base;
 
-import ulib.dios.cpu;
+import ulib.sys.dios.cpu;
 import ulib.core.traits;
 import ulib.math.constants;
 public

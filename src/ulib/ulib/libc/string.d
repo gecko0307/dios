@@ -25,7 +25,7 @@ For more information, please refer to <https://unlicense.org>
 */
 module ulib.libc.string;
 
-import ulib.dios.alloc;
+import ulib.sys.dios.alloc;
 
 // Internal strtok state
 private __gshared char* strtokState;

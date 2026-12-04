@@ -23,11 +23,20 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
 */
-module ulib;
+module ulib.sys.dios.mem;
 
-public
+public import ulib.libc.string;
+
+extern(C):
+
+///
+size_t alignUp(size_t value, size_t alignment) @nogc nothrow
 {
-    import ulib.core;
-    import ulib.dios;
-    import ulib.math;
+    return (value + alignment - 1) & ~(alignment - 1);
+}
+
+///
+size_t alignDown(size_t a, size_t alignment) @nogc nothrow
+{
+    return a & ~(alignment - 1);
 }

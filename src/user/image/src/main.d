@@ -30,7 +30,7 @@ module main;
  * Supports only TGA format at the moment (both raw RGB and RLE-compressed).
  */
 
-import ulib.dios;
+import ulib.sys.dios;
 import ulib.gfx;
 
 int main(string[] args)

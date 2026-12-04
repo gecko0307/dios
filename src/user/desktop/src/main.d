@@ -30,13 +30,12 @@ module main;
  * Work-in-progress.
  */
 
-import ulib.dios;
+import ulib.sys.dios;
 import ulib.gfx;
 import image;
 import config;
 import wallpaper;
 import taskbar;
-import text;
 import menu;
 
 void openTerminal()

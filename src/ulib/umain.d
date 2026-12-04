@@ -30,9 +30,9 @@ module umain;
  * Allocates an arguments array and calls compiler-generated `_Dmain`.
  */
 
-import ulib.dios.cpu;
-import ulib.dios.alloc;
-import ulib.dios.io;
+import ulib.sys.dios.cpu;
+import ulib.sys.dios.alloc;
+import ulib.sys.dios.io;
 
 private bool isSpace(char c) @nogc nothrow
 {

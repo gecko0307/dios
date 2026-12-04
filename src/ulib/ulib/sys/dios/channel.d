@@ -23,9 +23,9 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
 */
-module ulib.dios.channel;
+module ulib.sys.dios.channel;
 
-import ulib.dios.sys;
+import ulib.sys.dios.syscall;
 
 extern(C):
 

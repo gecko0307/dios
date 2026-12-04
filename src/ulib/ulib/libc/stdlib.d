@@ -25,8 +25,8 @@ For more information, please refer to <https://unlicense.org>
 */
 module ulib.libc.stdlib;
 
-import ulib.dios.sys;
-import ulib.dios.alloc;
+import ulib.sys.dios.syscall;
+import ulib.sys.dios.alloc;
 import ulib.math.base;
 
 extern(C):

@@ -85,7 +85,7 @@ module wm;
  * Keyboard shortcuts (Alt+Tab needs a modifier the kernel does not report yet) remain future work.
  */
 
-import ulib.dios;
+import ulib.sys.dios;
 import ulib.gfx;
 
 enum int WM_MAX_WINDOWS = 32;

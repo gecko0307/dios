@@ -25,7 +25,7 @@ For more information, please refer to <https://unlicense.org>
 */
 module image;
 
-import ulib.dios;
+import ulib.sys.dios;
 import ulib.gfx;
 
 bool loadImage(string path, ImageBGRA* img)

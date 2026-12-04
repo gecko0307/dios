@@ -25,7 +25,7 @@ For more information, please refer to <https://unlicense.org>
 */
 module ulib.core.process;
 
-import ulib.dios.sys;
+import ulib.sys.dios.syscall;
 public import ulib.libc.stdlib: exit;
 
 pragma(inline, true)

@@ -25,7 +25,7 @@ For more information, please refer to <https://unlicense.org>
 */
 module main;
 
-import ulib.dios;
+import ulib.sys.dios;
 
 enum size_t TEXT_MAX = 300;     // the argument string of a program is shorter than 256 bytes anyway
 

@@ -23,10 +23,9 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
 */
-
 module tgafile;
 
-import ulib.dios;
+import ulib.sys.dios;
 import ulib.gfx;
 
 /**

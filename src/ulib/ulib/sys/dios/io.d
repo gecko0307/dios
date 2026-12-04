@@ -23,9 +23,9 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
 */
-module ulib.dios.io;
+module ulib.sys.dios.io;
 
-import ulib.dios.sys;
+import ulib.sys.dios.syscall;
 import ulib.libc.string;
 import core.stdc.stdarg;
 
