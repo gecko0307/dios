@@ -27,7 +27,8 @@ DEALINGS IN THE SOFTWARE.
 /**
  * Peripheral Component Interconnect.
  *
- * This module enumerates devices and initializes supported ones.
+ * This module enumerates the PCI configuration space
+ * and initializes supported devices.
  */
 module dios.drivers.pci;
 
