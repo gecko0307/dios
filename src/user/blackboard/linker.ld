@@ -20,6 +20,8 @@ SECTIONS
     . = ALIGN(0x1000);
     .data : { *(.data .data.*) } :data
     .bss : { *(COMMON) *(.bss .bss.*) } :data
+    
+    .icon 0 : { KEEP(*(.icon)) } :NONE
 
     /DISCARD/ : { *(.eh_frame*) *(.note .note.*) *(.comment) }
 }

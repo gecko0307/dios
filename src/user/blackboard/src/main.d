@@ -49,6 +49,12 @@ module main;
 import ulib.sys.dios;
 import ulib.gfx;
 
+// Icon
+import ldc.attributes: section;
+private enum _iconData = cast(immutable(ubyte)[]) import("icon.tga");
+@(section(".icon"))
+immutable ubyte[_iconData.length] embeddedIcon = _iconData;
+
 enum uint WIDTH = 640;
 enum uint HEIGHT = 480;
 enum uint PAPER = 0x00153535;
