@@ -3,6 +3,7 @@ DIOS 0.16.0 - TBD
 - **Kernel**:
   - New syscall `SYS_THREAD_STAT`
 - **ulib**:
+  - Fix arguments bug in `umain.d`
   - New system functions `uthreadStatus`, `uthreadIsRunning`
 - **GFXD**:
   - Rounded window corners support.
