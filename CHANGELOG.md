@@ -1,5 +1,5 @@
-DIOS 0.16.0 - TBD
------------------
+DIOS 0.16.0 - 5 Dec, 2026
+-------------------------
 - **Kernel**:
   - New syscall `SYS_THREAD_STAT`
 - **ulib**:
