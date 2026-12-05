@@ -1,10 +1,12 @@
 DIOS 0.16.0 - 5 Dec, 2026
 -------------------------
 - **Kernel**:
+  - Timezone awareness. The kernel treats the CMOS time as local wall-clock time, like Windows. The system time is internally stored in UTC + a signed timezone offset from UTC in minutes read from `/kernel/timezone.txt` file at startup. For example, for UTC+3 this file should say `180`. A missing or invalid file defaults to `0`, meaning that the reported wall-clock time will be in UTC
+  - `SYS_DATETIME` now accepts a second argument that indicates which time to report: 0 for UTC or non-zero for local time
   - New syscalls `SYS_FSTAT`, `SYS_THREAD_STAT`, `SYS_THREAD_CANCEL`, `SYS_THREAD_DETACH`, `SYS_TICKS_NS`
 - **ulib**:
   - **Breaking change**: `DateTime` is now `UDateTime`
-  - Fix arguments bug in `umain.d`
+  - `udatetime` now accepts a second parameter that indicates which time to report: `false` for UTC or `true` for local time
   - New system functions `ufstat`, `uthreadStatus`, `uthreadIsRunning`, `uthreadCancel`, `uthreadDetach`, `uticksNs`
   - `ulib.core.file` - high-level file I/O API
   - `ulib.core.thread` - high-level object-oriented thread API
@@ -13,10 +15,13 @@ DIOS 0.16.0 - 5 Dec, 2026
   - `ulib.random` - non-cryptographic random number generator based on PCG + Ziggurat algorithm implementation for sampling Gaussian distribution
   - `uprintf` now support sized string argument `"%.*s"` and global floating-point output precision that can be set using `setStdoutFloatPrecision`
   - `String.fromFile`
+  - Fix arguments bug in `umain.d`
 - **GFXD**:
   - Rounded window corners support
 - **GScript**:
-  - New built-in program `gs` - a [GScript 3](https://github.com/gecko0307/gscript3) compiler and virtual machine.
+  - New built-in program `gs` - a [GScript 3](https://github.com/gecko0307/gscript3) compiler and virtual machine
+- **Timezone**
+  - New built-in program `timezone` that reports the system timezone and allows to easily set it (run `timezone set MINUTES`).
 
 DIOS 0.15.0 - 4 Dec, 2026
 -------------------------
