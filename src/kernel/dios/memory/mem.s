@@ -16,7 +16,7 @@ vmemInvalidatePage:
     ret
 
 ; void* fastMemcpyNT(void* dest, const void* src, size_t size)
-; Returns dest (the old version returned the END pointer).
+; Returns dest.
 fastMemcpyNT:
     mov r8, rdi
     mov rcx, rdx
@@ -37,9 +37,9 @@ fastMemcpyNT:
     mov rax, r8
     ret
 
-; The libc-style routines are written in asm on purpose: if they are written
-; as plain byte loops in D, LLVM at -O2 recognises the loop and replaces it
-; with a call to memcpy/memset - i.e. memcpy calls itself forever.
+; The libc-style routines are written in asm on purpose: if they are written in D,
+; compiler may optimize the loop, replacing it with a call to memcpy/memset -
+; i.e. memcpy recursively calls itself
 memcpy:
     mov rax, rdi
     mov rcx, rdx

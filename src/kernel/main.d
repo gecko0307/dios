@@ -77,6 +77,8 @@ __gshared
     string BOOTLOADER_LIMINE = "Limine\0";
     BootInfo bootInfo;
     __gshared MemRange[MAX_MEM_RANGES] memRanges;
+    
+    Framebuffer sceneBuffer;
 }
 
 extern(C):
@@ -159,7 +161,7 @@ void loadTimezoneOffset() @nogc nothrow
 /// Kernel entry point. Early init
 void kmain() @nogc nothrow
 {
-    // DIOS requires SSE2.
+    // Init SSE2 first thing, compiler vectorizes at every turn
     simdInit();
 
     // Every Limine response can be null (request not understood)
@@ -169,6 +171,7 @@ void kmain() @nogc nothrow
         framebufferRequest.response.framebuffer_count < 1)
         hcf();
 
+    // Fill the bootInfo struct
     bootInfo.bootloaderName = BOOTLOADER_LIMINE.ptr;
     bootInfo.arguments = EMPTY_STR.ptr;
     if (kernelFileRequest.response !is null && kernelFileRequest.response.kernel_file !is null &&
@@ -228,9 +231,11 @@ void kmain() @nogc nothrow
     bootInfo.videoBuffer.bytesPerPixel = cast(uint)fb.bpp / 8;
     stdioMode = StdioMode.Framebuffer;
 
+    // Let's go!
     run();
 }
 
+///
 extern(C) void cpuFlushCache() @nogc nothrow
 {
     asm @nogc nothrow
@@ -239,7 +244,7 @@ extern(C) void cpuFlushCache() @nogc nothrow
     }
 }
 
-// Allocate zeroed, contiguous pages and return a usable (HHDM) pointer
+/// Allocate zeroed, contiguous pages and return a usable (HHDM) pointer.
 void* allocBuffer(size_t bytes) @nogc nothrow
 {
     ulong phys = pmmAllocContiguousZeroed(alignUp(bytes, MEM_PAGE_SIZE) / MEM_PAGE_SIZE, 1, 0);
@@ -248,12 +253,7 @@ void* allocBuffer(size_t bytes) @nogc nothrow
     return pmmPhysToVirt(phys);
 }
 
-__gshared
-{
-    Framebuffer sceneBuffer;
-}
-
-// Milliseconds since boot: the tick counter if the timer interrupt runs, else the clock
+/// Milliseconds since boot: the tick counter if the timer interrupt runs, else the clock.
 ulong nowMs() @nogc nothrow
 {
     if (interruptStatus.tick)
@@ -284,14 +284,17 @@ bool bootArgHas(const(char)* args, const(char)* word) @nogc nothrow
     return false;
 }
 
-/// Starts graphics; initializes memory manager and boot peripherals; runs the shell
+/**
+ * Main kernel routine.
+ * Starts graphics, initializes the memory manager and boot peripherals, runs the shell
+ */
 void run() @nogc nothrow
 {
     size_t hhdmOffset = bootInfo.ramInfo.hhdmOffset;
     Framebuffer* frontBuffer = &bootInfo.videoBuffer;
     size_t framebufferSize = frontBuffer.height * frontBuffer.pitch;
 
-    // The scene: the whole picture (minus the mouse cursor) in ordinary RAM
+    // Scene buffer is the whole picture (minus the mouse cursor) in ordinary RAM
     void* sceneAddr = allocBuffer(framebufferSize);
     if (sceneAddr is null)
         hcf();
@@ -301,12 +304,17 @@ void run() @nogc nothrow
     sceneBuffer.pitch = frontBuffer.pitch;
     sceneBuffer.bytesPerPixel = frontBuffer.bytesPerPixel;
 
+    // Blue background and the boot logo
     fillScreen(&sceneBuffer, 0x000000AA);
     drawBitmap(&sceneBuffer, 16, 16, DIOS_LOGO, DIOS_LOGO_WIDTH, DIOS_LOGO_HEIGHT);
 
+    // Kernel console
     consoleInit(&sceneBuffer, 16, 64);
 
+    // Mouse
     mouseInit(cast(uint)frontBuffer.width - 1, cast(uint)frontBuffer.height - 1);
+    
+    // Kernel renderer
     gfxInit(frontBuffer, &sceneBuffer); // from here on kprintf shows up immediately
 
     // From now on a CPU exception prints a register dump instead of resetting the machine
@@ -333,6 +341,7 @@ void run() @nogc nothrow
     if (havePs2 && interruptStatus.ioapic)
         ps2StartIrq(interruptStatus.apicId);
 
+    // All is fine, start logging
     kprintf(diosVersion);
     kprintf("---------------------\n");
     if (!limineBaseRevisionSupported())
@@ -349,18 +358,23 @@ void run() @nogc nothrow
     kprintf("PS/2: %s\n", !havePs2 ? "absent".ptr : (ps2State.irqMode ? "present, interrupt driven".ptr : "present, polled".ptr));
     interruptsPrintStatus();
     
+    // Enumerate PCI devices
     pciScan(); // this also brings up the xHCI controller(s)
     
     usbStorageProbe();
     
-    fsInit(); // root file system (rootfs.tar), then the disks below /mnt
+    // Load root file system from rootfs.tar, then mount disks
+    fsInit();
     fsAutoMount();
     
-    // The root is the volume the kernel was loaded from (a USB stick, or the installed disk: the
-    // same layout). Limine tells where the kernel file came from; the kernel finds that volume
-    // among the auto-mounted ones. A CD cannot be read (no ISO9660 driver), and when the volume is
-    // not found either, the RAM file system (boot/rootfs.tar) stays the root: a rescue system.
-    LimineFile* kernelFile = (kernelFileRequest.response !is null) ? kernelFileRequest.response.kernel_file : null;
+    // Mount the filesystem root.
+    // The root is the volume the kernel was loaded from (USB stick or SATA disk).
+    // Limine tells where the kernel file came from; the kernel finds that volume
+    // among the auto-mounted ones. A CD cannot be read (no ISO9660 driver yet).
+    // If the boot volume cannot be mounted for any reason, the RAM FS (rootfs.tar)
+    // stays the root.
+    LimineFile* kernelFile = (kernelFileRequest.response !is null)?
+        kernelFileRequest.response.kernel_file : null;
     if (kernelFile is null || kernelFile.path is null)
         kprintf("Boot medium: the bootloader did not report the kernel file, the RAM FS stays the root.\n");
     else if (kernelFile.media_type != LIMINE_MEDIA_TYPE_GENERIC)
@@ -385,6 +399,7 @@ void run() @nogc nothrow
             kprintf("Boot medium: the boot volume is not found, the RAM FS stays the root.\n");
     }
 
+    // Read /kernel/timezone.txt and apply the offset
     loadTimezoneOffset();
     DateTime t;
     datetimeNow(&t, false);
@@ -392,19 +407,22 @@ void run() @nogc nothrow
         t.day, t.month, t.year,
         t.hour, t.minute, t.second);
     
+    // Initialize the boilerplate for processes/tasks
     procInit();
     
-    gfxsrvInit(); // graphics server support: system calls 16..26, Ctrl+F1/F2/F3
+    // Initialize the graphics server protocol
+    gfxsrvInit();
     
+    // Finally, start the kernel shell + run the init script.
+    // The kernel arguments from the bootloader go the init script ($1, $2, ...)
     shellInit();
-    
-    // The kernel arguments are for the init script ($1, $2, ...), which decides what to do with them
     if (!shellRunInit("/kernel/init.ss", bootInfo.arguments))
         kprintf("No such script: %s\n", "/kernel/init.ss".ptr);
 
     enum ulong BLINK_MS = 100;
     ulong nextBlink = nowMs() + BLINK_MS;
 
+    // Kernel loop
     while(1)
     {
         usbPoll();
@@ -422,12 +440,15 @@ void run() @nogc nothrow
         else
             ps2Poll();
 
-        // Ctrl+F1 shell, Ctrl+F2 graphics server, Ctrl+F3 stop it. Handled here, in the kernel,
-        // so that a server that hangs or misbehaves can never lock the machine up.
+        // Ctrl+F1 shows the shell;
+        // Ctrl+F2 shows userspace graphics;
+        // Ctrl+F3 stop the graphics server.
+        // A server that hangs or misbehaves can never lock the system up
         gfxsrvPoll();
 
-        // While the graphics server is on screen it gets the keyboard and the mouse. This comes
-        // before procPoll(): a Ctrl+C meant for the server must not kill a foreground program.
+        // While the graphics server is on screen it gets the keyboard and the mouse.
+        // This comes before procPoll(): a Ctrl+C meant for the server must not kill
+        // a foreground program
         if (gfxsrvVisible())
             gfxsrvPumpInput();
 
@@ -435,7 +456,7 @@ void run() @nogc nothrow
         procPoll();
 
         // Every key press, in order (Shift state was captured when it went down).
-        // While a program runs in the foreground the keys stay queued for it.
+        // While a program runs in the foreground the keys stay queued for it
         KeyEvent ev;
         while (!gfxsrvVisible() && !procHasForeground() && keyPopEvent(&ev))
         {
@@ -449,12 +470,13 @@ void run() @nogc nothrow
             nextBlink = now + BLINK_MS;
         }
 
-        // Only touches video memory if something changed (a character, the
-        // blinking cursor, or the mouse moved) - and then only those pixels
+        // Only touches video memory if something changed (a character,
+        // the shell cursor, or the mouse cursor)
         gfxPresent();
 
-        // Sleep until the next interrupt (at most 1 ms: the timer tick).
-        // Without a working tick there would be nothing to wake us, so keep spinning then
+        // Sleep until the next interrupt (the system timer tick).
+        // Without a working tick there would be nothing to wake us,
+        // so keep spinning then
         if (interruptStatus.tick && !procOthersReady())
             cpuHlt();
 
