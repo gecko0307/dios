@@ -47,6 +47,8 @@ extern(C) int _Dmain(string[] args) @nogc nothrow;
 extern(C) int umain(const(char)* rawArgs) @nogc nothrow
 {
     _getCPUFeatures();
+    
+    // Initialize the random number generator
     rndInit();
     
     const(char)* p = rawArgs;

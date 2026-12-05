@@ -37,7 +37,7 @@ module ulib.random.random;
 
 import ulib.random.seed;
 import ulib.random.pcg;
-//import ulib.random.ziggurat;
+import ulib.random.ziggurat;
 
 // Initialize built-in PRNGs with system entropy
 void rndInit() nothrow @nogc
@@ -45,7 +45,7 @@ void rndInit() nothrow @nogc
     ulong seed64 = seed();
     uint seed32 = cast(uint)fmix64(seed64);
     pcgInit(seed64, seed32);
-    //zigguratInit(seed32);
+    zigguratInit(seed32);
 }
 
 //
@@ -108,9 +108,8 @@ T random(T)() nothrow @nogc
  * Returns a pseudo-random floating-point number
  * with non-uniform (Gaussian) distribution.
  */
-//alias gaussian = zigGaussian;
+alias gaussian = zigGaussian;
 
-/++
 unittest
 {
     import ulib.math.base;
@@ -166,4 +165,3 @@ unittest
     assert(zMean < 6.0);
     assert(zVariance < 6.0);
 }
-++/

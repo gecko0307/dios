@@ -40,4 +40,5 @@ public
     import ulib.random.pcg;
     import ulib.random.random;
     import ulib.random.seed;
+    import ulib.random.ziggurat;
 }
