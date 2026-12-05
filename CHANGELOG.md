@@ -6,7 +6,7 @@ DIOS 0.16.0 - 5 Dec, 2026
   - Fix arguments bug in `umain.d`
   - New system functions `ufstat`, `uthreadStatus`, `uthreadIsRunning`, `udosTimestampToDateTime`
   - `ulib.core.file` - high-level file I/O API
-  - `uprintf` now support sized string argument `"%.*s"`
+  - `uprintf` now support sized string argument `"%.*s"` and global floating-point output precision that can be set using `setStdoutFloatPrecision`
 - **GFXD**:
   - Rounded window corners support
 - **GScript**:
