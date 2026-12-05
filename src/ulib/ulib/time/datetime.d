@@ -25,6 +25,10 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/*
+ * Gregorian calendar date-time functionality.
+ */
 module ulib.time.datetime;
 
 import ulib.sys.dios;
@@ -193,6 +197,14 @@ DateTime currentTime() nothrow @nogc
     return DateTime.fromUDateTime(udt);
 }
 
+/// The current time as seconds since 1970-01-01 (UTC).
+long currentUnixTime() nothrow @nogc
+{
+    UDateTime dt;
+    udatetime(&dt);
+    return unixFromDateTime(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second);
+}
+
 /**
  * Returns whether `year` is a leap year in the Gregorian calendar.
  *
@@ -320,4 +332,15 @@ WeekDay weekdayFromDays(long days) pure @nogc nothrow
     if (weekday < 0)
         weekday += 7;
     return cast(WeekDay)(weekday + 1);
+}
+
+///
+long unixFromDateTime(
+    uint year, ubyte month, ubyte day,
+    ubyte hours, ubyte minutes, ubyte seconds) pure @nogc nothrow
+{
+    return daysFromCivil(year, month, day) * 86400 + 
+           cast(long)hours * 3600 +
+           cast(long)minutes * 60 +
+           cast(long)seconds;
 }
