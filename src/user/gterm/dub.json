@@ -31,7 +31,8 @@
         "--fno-exceptions",
         "--nogc",
         "-link-internally",
-        "-defaultlib="
+        "-defaultlib=",
+        "-J=./embed"
     ],
 
     "lflags": [

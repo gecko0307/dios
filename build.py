@@ -370,8 +370,9 @@ def compile_user(user_out: Path, ulib_out: Path, flag_sets: dict, only=None):
         if not script.is_file():
             raise RuntimeError(f"user/{name}: no linker.ld (neither in {folder.relative_to(ROOT)} nor in src/user)")
         src = folder / "src"
+        embed = folder / "embed"
         # the program's own src/ is an import path too ("import wm;" finds src/wm.d)
-        d_flags = [*flag_sets["d_user"], f"-I={src.relative_to(ROOT).as_posix()}"]
+        d_flags = [*flag_sets["d_user"], f"-I={src.relative_to(ROOT).as_posix()}", f"-J={embed.relative_to(ROOT).as_posix()}"]
         objects = [
             compile_d(path, src, OBJ_USER / name, d_flags, incremental=False)
             for path in sorted(src.rglob("*.d"))

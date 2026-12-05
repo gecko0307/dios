@@ -71,6 +71,12 @@ import ulib.sys.dios;
 import ulib.gfx;
 import ulib.text.utf8;
 
+// Icon
+import ldc.attributes: section;
+private enum _iconData = cast(immutable(ubyte)[]) import("icon.tga");
+@(section(".icon"))
+immutable ubyte[_iconData.length] embeddedIcon = _iconData;
+
 enum uint INIT_COLS = 80; // the size of the grid when the window opens
 enum uint INIT_ROWS = 25;
 enum int FONT_PIXEL_HEIGHT = 18; // ascent to descent of the font, in pixels; the cell size comes from it
