@@ -120,8 +120,49 @@ long sysGetKeyTty(bool block) @nogc nothrow
         {
             ubyte[4] b;
             ttyGetIn(stdoutId, b.ptr, 4);
-            return cast(long)cast(int)(cast(uint)b[0] | (cast(uint)b[1] << 8) | (cast(uint)b[2] << 16) |
-                                       (cast(uint)b[3] << 24));
+            uint value = cast(uint)b[0] | (cast(uint)b[1] << 8) | (cast(uint)b[2] << 16) |
+                         (cast(uint)b[3] << 24);
+            if ((value & TTY_KEY_EVENT_TAG) != 0)
+            {
+                uint key = value & 0xFFFF;
+                if (key == TTY_KEY_EVENT_NO_KEY)
+                    continue;
+                return cast(long)key;
+            }
+            return cast(long)cast(int)value;
+        }
+        if (!block)
+            return -1;
+        sysSleep(5);
+    }
+}
+
+/// `SYS_GETSCANCODE` input for a program attached to a terminal channel.
+long sysGetScancodeTty(bool block) @nogc nothrow
+{
+    uint stdoutId = cur.process.stdoutId;
+    for (;;)
+    {
+        long have = ttyPendingIn(stdoutId);
+        if (have < 0)
+        {
+            if (!block)
+                return -1;
+            taskExit(1);
+        }
+        if (have >= 4)
+        {
+            ubyte[4] b;
+            ttyGetIn(stdoutId, b.ptr, 4);
+            uint value = cast(uint)b[0] | (cast(uint)b[1] << 8) | (cast(uint)b[2] << 16) |
+                         (cast(uint)b[3] << 24);
+            if ((value & TTY_KEY_EVENT_TAG) != 0)
+            {
+                uint scancode = (value >> 16) & 0x1FF;
+                if (scancode != 0)
+                    return scancode;
+            }
+            continue;
         }
         if (!block)
             return -1;
@@ -158,6 +199,37 @@ long sysGetKey(bool block) @nogc nothrow
         if (!block)
             return -1;
         cur.state = TaskState.WaitKey; // woken when we are the foreground task and a key is queued
+        taskSchedule();
+    }
+}
+
+/**
+ * `SYS_GETSCANCODE`. Returns the Set-1 make code of a queued key press. Bit 8
+ * marks an E0-extended code. Like `SYS_GETKEY`, only the foreground task reads
+ * the keyboard queue; TTY tasks receive the code through their input channel.
+ */
+long sysGetScancode(bool block) @nogc nothrow
+{
+    if (cur.process.stdoutId != TTY_CONSOLE)
+        return sysGetScancodeTty(block);
+    for (;;)
+    {
+        if (fgTask !is null && cur.process is fgTask.process)
+        {
+            KeyEvent ev;
+            while (keyPopRawEvent(&ev))
+            {
+                if (ev.ctrl && keyEventChar(&ev) == 3)
+                {
+                    kprintf("^C\n");
+                    taskExit(130);
+                }
+                return ev.scancode | (ev.extended ? 0x100 : 0);
+            }
+        }
+        if (!block)
+            return -1;
+        cur.state = TaskState.WaitKey;
         taskSchedule();
     }
 }

@@ -615,14 +615,17 @@ void gfxsrvPumpInput() @nogc nothrow
         return;
 
     KeyEvent ke;
-    while (keyPopEvent(&ke))
+    while (keyPopRawEvent(&ke))
     {
+        KeyEvent charEvent = ke;
+        if (charEvent.extended && (charEvent.scancode == 0x1C || charEvent.scancode == 0x35))
+            charEvent.extended = false;
         int mods = 0;
         if (ke.shift)    mods |= GFX_MOD_SHIFT;
         if (ke.ctrl)     mods |= GFX_MOD_CTRL;
         if (ke.caps)     mods |= GFX_MOD_CAPS;
         if (ke.extended) mods |= GFX_MOD_EXT;
-        char ch = keyEventChar(&ke);
+        char ch = keyEventChar(&charEvent);
         postToServer(GFX_EV_KEY, 0, cast(int)ke.scancode, cast(int)cast(ubyte)ch, mods, 0);
     }
 

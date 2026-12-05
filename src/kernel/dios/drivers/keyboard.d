@@ -225,10 +225,8 @@ bool keyPush(ubyte scancode, bool shift, bool extended, bool ctrl = false) @nogc
     return true;
 }
 
-/// Next key press, in order, with everything the event carries. Keypad Enter
-/// and keypad "/" (extended 0x1C / 0x35) are reported as their plain
-/// counterparts; every other extended key keeps its `extended` flag.
-bool keyPopEvent(KeyEvent* ev) @nogc nothrow
+/// Next key press, without normalizing extended keypad Enter or "/".
+bool keyPopRawEvent(KeyEvent* ev) @nogc nothrow
 {
     if (keyQueue.tail == keyQueue.head)
         return false;
@@ -239,6 +237,14 @@ bool keyPopEvent(KeyEvent* ev) @nogc nothrow
     ev.extended = (e & KEYF_EXT) != 0;
     ev.ctrl = (e & KEYF_CTRL) != 0;
     ev.caps = (e & KEYF_CAPS) != 0;
+    return true;
+}
+
+/// Next key press, with keypad Enter and "/" normalized to their plain counterparts.
+bool keyPopEvent(KeyEvent* ev) @nogc nothrow
+{
+    if (!keyPopRawEvent(ev))
+        return false;
     if (ev.extended && (ev.scancode == 0x1C || ev.scancode == 0x35))
         ev.extended = false;
     return true;

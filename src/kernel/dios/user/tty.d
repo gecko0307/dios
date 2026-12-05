@@ -53,6 +53,8 @@ import dios.user.proc;
 enum uint TTY_BUF_SIZE = 4096;          // bytes per channel, power of two
 enum uint TTY_IN_SIZE = 256;            // bytes of input (keys) per channel, power of two
 enum uint TTY_CONSOLE = 0;              // stdoutId of the kernel console
+enum uint TTY_KEY_EVENT_TAG = 0x80000000;
+enum uint TTY_KEY_EVENT_NO_KEY = 0xFFFF;
 
 struct Tty
 {

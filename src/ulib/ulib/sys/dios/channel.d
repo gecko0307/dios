@@ -55,8 +55,8 @@ long chRead(int ch, void* buf, size_t n) @nogc nothrow
 /**
  * Sends keys to the programs that write to your channel: what their ugetkey() returns while
  * they run there (instead of keys of the keyboard). Each key is a 32 bit value, little endian: ASCII
- * (Enter = 10) or KEY_*; use chSendKey(). Without waiting: n bytes (at most 256), all or none. Returns
- * n, 0 if there is no room for them now, or -1 if the channel is not yours or is gone.
+ * (Enter = 10) or KEY_*; use chSendKey() or chSendKeyEvent(). Without waiting: n bytes (at most 256),
+ * all or none. Returns n, 0 if there is no room for them now, or -1 if the channel is not yours or is gone.
  * Programs on the same channel share this input.
  */
 long chWrite(int ch, const(void)* buf, size_t n) @nogc nothrow
@@ -73,6 +73,19 @@ bool chSendKey(int ch, int key) @nogc nothrow
     b[1] = cast(ubyte)((k >> 8) & 0xFF);
     b[2] = cast(ubyte)((k >> 16) & 0xFF);
     b[3] = cast(ubyte)((k >> 24) & 0xFF);
+    return chWrite(ch, b.ptr, 4) == 4;
+}
+
+/// Sends one key value and Set-1 make code for ugetkey() and ugetscancode(); a negative key is scan-code-only.
+bool chSendKeyEvent(int ch, int key, int scancode) @nogc nothrow
+{
+    uint keyValue = (key < 0) ? 0xFFFF : (cast(uint)key & 0xFFFF);
+    uint value = 0x80000000 | ((cast(uint)scancode & 0x1FF) << 16) | keyValue;
+    ubyte[4] b;
+    b[0] = cast(ubyte)(value & 0xFF);
+    b[1] = cast(ubyte)((value >> 8) & 0xFF);
+    b[2] = cast(ubyte)((value >> 16) & 0xFF);
+    b[3] = cast(ubyte)((value >> 24) & 0xFF);
     return chWrite(ch, b.ptr, 4) == 4;
 }
 

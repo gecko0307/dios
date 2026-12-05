@@ -941,6 +941,8 @@ int programKey(const(GfxEvent)* ev) @nogc nothrow
     {
         switch (ev.a)
         {
+            case 0x1C: return 10;
+            case 0x35: return '/';
             case SC_UP:   return KEY_UP;
             case SC_DOWN: return KEY_DOWN;
             case 0x4B:    return KEY_LEFT;
@@ -999,16 +1001,17 @@ void handleKey(const(GfxEvent)* ev) @nogc nothrow
     }
     if (busy)
     {
-        // The running program reads keys with ugetkey(): they are sent to it through the channel
+        // The running program reads keys through the channel.
         int code = programKey(ev);
-        if (code >= 0)
+        int scancode = ev.a | (((ev.c & GFX_MOD_EXT) != 0) ? 0x100 : 0);
+        if (code >= 0 || scancode != 0)
         {
-            if (viewOff != 0)
+            if (code >= 0 && viewOff != 0)
             {
                 viewOff = 0;
                 dirty = true;
             }
-            chSendKey(tty, code);       // (dropped if the program does not read: its input is full)
+            chSendKeyEvent(tty, code, scancode);
         }
         return;
     }

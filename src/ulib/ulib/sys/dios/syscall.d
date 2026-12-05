@@ -60,6 +60,7 @@ enum ulong SYS_THREAD_STAT   = SYS_GROUP0 + 21;
 enum ulong SYS_THREAD_CANCEL = SYS_GROUP0 + 22;
 enum ulong SYS_THREAD_DETACH = SYS_GROUP0 + 23;
 enum ulong SYS_TICKS_NS      = SYS_GROUP0 + 24;
+enum ulong SYS_GETSCANCODE   = SYS_GROUP0 + 25;
 
 // System calls group 1 (100..199): filesystem
 enum ulong SYS_GROUP1   = 100;
@@ -264,6 +265,12 @@ void uwrite(const(char)* s, size_t n) @nogc nothrow
 int ugetkey(bool block) @nogc nothrow
 {
     return cast(int)sys_call(SYS_GETKEY, block ? 1 : 0, 0, 0);
+}
+
+/// Next Set-1 key-down code (bit 8 marks E0). Shares the input queue with ugetkey(); nonblocking returns -1 if empty.
+int ugetscancode(bool block) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_GETSCANCODE, block ? 1 : 0, 0, 0);
 }
 
 /// Stops execution for a given time in milliseconds.
