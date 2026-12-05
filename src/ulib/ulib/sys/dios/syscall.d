@@ -57,6 +57,8 @@ enum ulong SYS_THREAD_EXIT   = SYS_GROUP0 + 18;
 enum ulong SYS_THREAD_JOIN   = SYS_GROUP0 + 19;
 enum ulong SYS_GETTID        = SYS_GROUP0 + 20;
 enum ulong SYS_THREAD_STAT   = SYS_GROUP0 + 21;
+enum ulong SYS_THREAD_CANCEL = SYS_GROUP0 + 22;
+enum ulong SYS_THREAD_DETACH = SYS_GROUP0 + 23;
 
 // System calls group 1 (100..199): filesystem
 enum ulong SYS_GROUP1   = 100;
@@ -334,6 +336,24 @@ void uthreadExit(long code) @nogc nothrow
 int uthreadJoin(uint tid, long* result) @nogc nothrow
 {
     return cast(int)sys_call(SYS_THREAD_JOIN, tid, cast(ulong)result, 0);
+}
+
+/**
+ * Immediately stops a thread in the calling process. This is unsafe if the
+ * thread holds shared resources. A later join reports an exit code of -1.
+ */
+int uthreadCancel(uint tid) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_THREAD_CANCEL, tid, 0, 0);
+}
+
+/**
+ * Makes a thread in the calling process unjoinable. Its kernel resources are
+ * automatically reclaimed after it exits. Returns 0 or -1 on error.
+ */
+int uthreadDetach(uint tid) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_THREAD_DETACH, tid, 0, 0);
 }
 
 /**

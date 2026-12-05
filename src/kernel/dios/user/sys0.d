@@ -462,6 +462,46 @@ long sysThreadJoin(ulong tid, ulong resultPtr) @nogc nothrow
     return 0;
 }
 
+// `SYS_THREAD_CANCEL`. Stops the target immediately; the thread's join result is -1.
+long sysThreadCancel(ulong tid) @nogc nothrow
+{
+    Process* p = cur.process;
+    if (p is null || tid == 0 || tid > 0xFFFFFFFF)
+        return -1;
+
+    Task* target = procFindThreadTid(cast(uint)tid);
+    if (target is null || target.process !is p || target.state == TaskState.Zombie)
+        return -1;
+    if (target is cur)
+    {
+        taskThreadExit(-1);
+        return -1;
+    }
+
+    taskCancelJoin(target);
+    target.exitCode = -1;
+    target.state = TaskState.Zombie;
+    if (taskActiveCount(p) == 0)
+        procMarkExiting(p, -1);
+    return 0;
+}
+
+// `SYS_THREAD_DETACH`. Detached threads cannot be joined and are reaped on exit.
+long sysThreadDetach(ulong tid) @nogc nothrow
+{
+    Process* p = cur.process;
+    if (p is null || tid == 0 || tid > 0xFFFFFFFF)
+        return -1;
+
+    Task* target = procFindThreadTid(cast(uint)tid);
+    if (target is null || target.process !is p || target.joined ||
+        target.joinerTid != 0)
+        return -1;
+
+    target.joined = true;
+    return 0;
+}
+
 // `SYS_THREAD_STAT`
 long sysThreadState(ulong tid, ulong resultPtr) @nogc nothrow
 {

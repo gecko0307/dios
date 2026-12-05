@@ -145,6 +145,8 @@ enum ulong SYS_THREAD_EXIT   = SYS_GROUP0 + 18;
 enum ulong SYS_THREAD_JOIN   = SYS_GROUP0 + 19;
 enum ulong SYS_GETTID        = SYS_GROUP0 + 20;
 enum ulong SYS_THREAD_STAT   = SYS_GROUP0 + 21;
+enum ulong SYS_THREAD_CANCEL = SYS_GROUP0 + 22;
+enum ulong SYS_THREAD_DETACH = SYS_GROUP0 + 23;
 
 enum uint SPAWN_INHERIT = 0xFFFFFFFF; // SYS_SPAWN: use the caller's own stdout
 
@@ -1527,6 +1529,10 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return cur.tid;
         case SYS_THREAD_STAT:
             return sysThreadState(a0, a1);
+        case SYS_THREAD_CANCEL:
+            return sysThreadCancel(a0);
+        case SYS_THREAD_DETACH:
+            return sysThreadDetach(a0);
         
         // Group 1:
         case SYS_OPEN:

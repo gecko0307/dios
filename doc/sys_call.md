@@ -56,6 +56,8 @@ Group 1 - process control, memory control, system info:
 - `SYS_THREAD_JOIN` (19) - waits for thread ID `a0` in the same process. `a1` is an optional writable `long*` for the exit code. Returns 0 or -1. A thread may be joined once
 - `SYS_GETTID` (20) - returns the ID of the calling thread
 - `SYS_THREAD_STAT` (21) - returns thread status (`TS_INVALID` on invalid thread ID). `a0` is the thread ID. If the status is `TS_ZOMBIE`, stores thread's exit code by `a1` address (if it is non-null).
+- `SYS_THREAD_CANCEL` (22) - immediately stops a thread in the calling process. `a0` is the thread ID. Returns 0 on success or -1 on error; a later join reports exit code -1
+- `SYS_THREAD_DETACH` (23) - makes a thread in the calling process unjoinable and automatically reclaims its resources after exit. `a0` is the thread ID. Returns 0 on success or -1 if invalid, already joined, or currently being joined
 
 Group 2 - filesystem control:
 
