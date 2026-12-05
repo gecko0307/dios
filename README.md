@@ -150,7 +150,10 @@ All *.elf binaries of the demos are automatically copied to `bootdisk/bin`.
 
 ## Running in QEMU
 
-Tianocore's [Open Virtual Machine Firmware](https://wiki.osdev.org/OVMF) is required (`OVMF.fd`).
+Prerequisites:
+
+- Tianocore's [Open Virtual Machine Firmware](https://wiki.osdev.org/OVMF) (`OVMF.fd`)
+- [fstool](https://github.com/KarpelesLab/fstool)
 
 Create a USB stick image from the contents of `bootdisk`:
 
@@ -180,7 +183,7 @@ This disk will be seen by the system as `sata0`.
 
 ## Running is VirtualBox
 
-VirtualBox requires images in VDI format, so you still need QEMU to convert raw *.img to *.vdi:
+You still need fstool to make the image and QEMU to convert it to *.vdi format:
 
 ```
 qemu-img convert -f raw -O vdi usbstick.img usbstick.vdi
