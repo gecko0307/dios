@@ -477,10 +477,10 @@ void udatetime(UDateTime* dt) @nogc nothrow
     sys_call(SYS_DATETIME, cast(ulong)dt, 0, 0);
 }
 
-/// Fills the given buffer with random values. Returns the number of bytes actually written.
-size_t urandom(void* buffer, size_t size) @nogc nothrow
+/// Fills the given buffer with random values. Returns the number of bytes actually written, or -1 on error.
+long urandom(void* buffer, size_t size) @nogc nothrow
 {
-    return cast(size_t)sys_call(SYS_RANDOM, cast(ulong)buffer, size, 0);
+    return sys_call(SYS_RANDOM, cast(ulong)buffer, size, 0);
 }
 
 /**

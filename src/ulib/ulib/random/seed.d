@@ -39,15 +39,15 @@ import ulib.sys.dios;
 import ulib.time.datetime;
 
 /**
- * Seed based on system CSPRNG.
+ * Seed based on system RNG.
  */
 ulong seed() nothrow @nogc
 {
     ulong randomNumber;
-    
-    if (urandom(&randomNumber, ulong.sizeof) < ulong.sizeof)
+    long r = urandom(&randomNumber, ulong.sizeof);
+    if (r != cast(long)ulong.sizeof)
     {
-        // RDRAND failed, use a fallback method
+        // Syscall failed, use a fallback method
         ulong a = uticks();
         ulong b = cast(ulong)currentUnixTime();
         ulong c = cast(ulong)ugetpid();
