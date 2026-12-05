@@ -622,3 +622,19 @@ void usync() @nogc nothrow
 {
     sys_call(SYS_SYNC, 0, 0, 0);
 }
+
+/// Modification time of a file as DIOS time.
+bool udosTimestampToDateTime(uint mtime, DateTime* outDateTime) @nogc nothrow
+{
+    outDateTime.year = cast(ushort)(1980 + ((mtime >> 25) & 0x7F));
+    outDateTime.month = cast(ubyte)((mtime >> 21) & 0xF);
+    outDateTime.day = cast(ubyte)((mtime >> 16) & 0x1F);
+    outDateTime.hour = cast(ubyte)((mtime >> 11) & 0x1F);
+    outDateTime.minute = cast(ubyte)((mtime >> 5) & 0x3F);
+    outDateTime.second = cast(ubyte)((mtime & 0x1F) * 2);
+    if (outDateTime.month < 1)
+        outDateTime.month = 1;
+    if (outDateTime.day < 1)
+        outDateTime.day = 1;
+    return true;
+}

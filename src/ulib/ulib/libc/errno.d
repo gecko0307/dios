@@ -33,6 +33,8 @@ __gshared int errno = 0;
  * The ISO C standard only requires EDOM, EILSEQ, and ERANGE to be defined.
  * The values ​​correspond to those used in Linux.
  */
-enum EDOM   = 33; // Domain error
-enum EILSEQ = 84; // Illegal byte sequence
-enum ERANGE = 34; // Result out of range
+enum int EDOM   = 33; // Domain error
+enum int EILSEQ = 84; // Illegal byte sequence
+enum int EINVAL = 22; // Invalid argument
+enum int ENAMETOOLONG = 36; // File name too long
+enum int ERANGE = 34; // Result out of range

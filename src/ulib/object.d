@@ -60,6 +60,7 @@ else version(AArch64)
 
 alias size_t = typeof(int.init.sizeof);
 alias ptrdiff_t = typeof(cast(void*)0 - cast(void*)0);
+alias ssize_t = ptrdiff_t;
 alias string = immutable(char)[];
 alias wstring = immutable(wchar)[];
 alias noreturn = typeof(*null);
