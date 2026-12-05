@@ -27,6 +27,7 @@ DEALINGS IN THE SOFTWARE.
 */
 module ulib.libc.errno;
 
+// TODO: thread-local errno
 __gshared int errno = 0;
 
 /*

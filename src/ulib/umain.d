@@ -33,6 +33,7 @@ module umain;
 import ulib.sys.dios.cpu;
 import ulib.sys.dios.alloc;
 import ulib.sys.dios.io;
+import ulib.random.random;
 
 private bool isSpace(char c) @nogc nothrow
 {
@@ -50,6 +51,7 @@ extern(C) int _Dmain(string[] args) @nogc nothrow;
 extern(C) int umain(const(char)* rawArgs) @nogc nothrow
 {
     _getCPUFeatures();
+    rndInit();
     
     const(char)* p = rawArgs;
 
