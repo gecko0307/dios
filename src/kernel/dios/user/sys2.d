@@ -32,15 +32,6 @@ module dios.user.sys2;
 import dios.user.proc;
 import dios.user.tty;
 
-/*
-enum ulong SYS_GROUP2    = 200;
-enum ulong SYS_CH_CREATE = SYS_GROUP2 + 0;
-enum ulong SYS_CH_READ   = SYS_GROUP2 + 1;
-enum ulong SYS_CH_STAT   = SYS_GROUP2 + 2;
-enum ulong SYS_CH_CLOSE  = SYS_GROUP2 + 3;
-enum ulong SYS_CH_WRITE  = SYS_GROUP2 + 4;
-*/
-
 extern(C):
 
 /**

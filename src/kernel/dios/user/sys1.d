@@ -33,25 +33,6 @@ import dios.fs.fs;
 import dios.fs.sysfile;
 import dios.user.proc;
 
-/*
-enum ulong SYS_GROUP1   = 100;
-enum ulong SYS_OPEN     = SYS_GROUP1 + 0;
-enum ulong SYS_READ     = SYS_GROUP1 + 1;
-enum ulong SYS_FWRITE   = SYS_GROUP1 + 2;
-enum ulong SYS_CLOSE    = SYS_GROUP1 + 3;
-enum ulong SYS_SEEK     = SYS_GROUP1 + 4;
-enum ulong SYS_STAT     = SYS_GROUP1 + 5;
-enum ulong SYS_READDIR  = SYS_GROUP1 + 6;
-enum ulong SYS_GETCWD   = SYS_GROUP1 + 7;
-enum ulong SYS_UNLINK   = SYS_GROUP1 + 8;
-enum ulong SYS_MKDIR    = SYS_GROUP1 + 9;
-enum ulong SYS_RMDIR    = SYS_GROUP1 + 10;
-enum ulong SYS_RENAME   = SYS_GROUP1 + 11;
-enum ulong SYS_SYNC     = SYS_GROUP1 + 12;
-enum ulong SYS_CHDIR    = SYS_GROUP1 + 13;
-enum ulong SYS_REALPATH = SYS_GROUP1 + 14;
-*/
-
 extern(C):
 
 /// `SYS_OPEN`. Opens a file or directory and returns its descriptor on success, or -1 on error.
