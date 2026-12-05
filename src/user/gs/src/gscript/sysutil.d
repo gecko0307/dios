@@ -166,7 +166,7 @@ bool gsFileExists(Arena* arena, const(char)[] path)
     return ustat(cpath.ptr, &st) >= 0;
 }
 
-// Time
+// Time (TODO: use new ulib.time.datetime module instead)
 
 /// Days since 1970-01-01 of a civil date (proleptic Gregorian).
 long gsDaysFromCivil(long y, long m, long d)
@@ -205,7 +205,7 @@ long gsUnixFromDate(long y, long mo, long d, long h, long mi, long s)
 /// The current time as seconds since 1970-01-01 (UTC).
 long gsNowUnix()
 {
-    DateTime dt;
+    UDateTime dt;
     udatetime(&dt);
     return gsUnixFromDate(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second);
 }

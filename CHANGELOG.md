@@ -1,7 +1,7 @@
 DIOS 0.16.0 - 5 Dec, 2026
 -------------------------
 - **Kernel**:
-  - New syscalls `SYS_FSTAT`, `SYS_THREAD_STAT`, `SYS_THREAD_CANCEL`, `SYS_THREAD_DETACH`
+  - New syscalls `SYS_FSTAT`, `SYS_THREAD_STAT`, `SYS_THREAD_CANCEL`, `SYS_THREAD_DETACH`, `SYS_TICKS_NS`
 - **ulib**:
   - Fix arguments bug in `umain.d`
   - New system functions `ufstat`, `uthreadStatus`, `uthreadIsRunning`, `uthreadCancel`, `uthreadDetach`, `udosTimestampToDateTime`

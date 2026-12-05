@@ -71,7 +71,7 @@ struct Taskbar
     uint hoveredTask;
     TaskbarTask[32] tasks;
     uint taskCount;
-    DateTime clock;
+    UDateTime clock;
 }
 
 void taskbarInit(Taskbar* bar, ImageBGRA* image)
@@ -87,7 +87,7 @@ void taskbarInit(Taskbar* bar, ImageBGRA* image)
 
 bool taskbarUpdateClock(Taskbar* bar)
 {
-    DateTime now;
+    UDateTime now;
     udatetime(&now);
     if (bar.clock.year == now.year &&
         bar.clock.month == now.month &&

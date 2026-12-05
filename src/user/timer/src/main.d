@@ -92,7 +92,7 @@ int main(string[] args)
     
     if (durationMs > 0)
     {
-        DateTime dt;
+        UDateTime dt;
         udatetime(&dt);
         uprintf("Timer started at %02d:%02d:%02d\n", dt.hour, dt.minute, dt.second);
         

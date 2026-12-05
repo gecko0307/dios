@@ -50,7 +50,7 @@ int main(string[] args)
         }
     }
 
-    DateTime dt;
+    UDateTime dt;
     udatetime(&dt);
     uprintf("%02d.%02d.%d %02d:%02d:%02d\n",
         dt.day, dt.month, dt.year,

@@ -32,6 +32,7 @@ DEALINGS IN THE SOFTWARE.
 module ulib.core.file;
 
 import ulib.sys.dios.syscall;
+import ulib.time.datetime;
 import ulib.libc.errno;
 
 alias PlatformHandle = int;
@@ -217,7 +218,7 @@ struct File
             return FileStatResult.Failure(-1);
 
         info.size = ustat.size;
-        udosTimestampToDateTime(ustat.mtime, &info.modificationTime);
+        info.modificationTime = DateTime.fromDOSTime(ustat.mtime);
         info.creationTime = info.modificationTime;
         info.isDirectory = cast(bool)ustat.isDir;
         

@@ -85,7 +85,7 @@ private void drawDigit(Canvas* canvas, int x, int y, int digit)
     drawSegment(canvas, x + segmentThickness, middleY, lowerWidth, segmentThickness, (mask & SEG_G) != 0);
 }
 
-private void drawClock(Canvas* canvas, DateTime* time)
+private void drawClock(Canvas* canvas, UDateTime* time)
 {
     canvas.clear(COLOR_BACKGROUND);
     canvas.rect(9, 9, canvas.width - 18, canvas.height - 18, COLOR_DIM);
@@ -108,7 +108,7 @@ private void drawClock(Canvas* canvas, DateTime* time)
     drawDigit(canvas, groupX + 44, y, time.second % 10);
 }
 
-private bool timeChanged(DateTime* a, DateTime* b)
+private bool timeChanged(UDateTime* a, UDateTime* b)
 {
     return a.hour != b.hour || a.minute != b.minute || a.second != b.second;
 }
@@ -138,7 +138,7 @@ int main(string[] args)
     if (!window.serverRunning)
         uprintf("clock: no graphics server running\n");
 
-    DateTime previous;
+    UDateTime previous;
     udatetime(&previous);
     drawClock(&window.canvas, &previous);
     windowCommit(&window);
@@ -159,7 +159,7 @@ int main(string[] args)
         if (!running)
             break;
 
-        DateTime current;
+        UDateTime current;
         udatetime(&current);
         if (timeChanged(&previous, &current))
         {

@@ -33,7 +33,7 @@ import ulib.sys.dios.io;
  * DIOS kernel API
  */
 
-// System calls group 0 (0..99): process and memory management
+// System calls group 0 (0..99): process and memory management, system info
 enum ulong SYS_GROUP0   = 0;
 enum ulong SYS_EXIT     = SYS_GROUP0 + 0;
 enum ulong SYS_WRITE    = SYS_GROUP0 + 1;
@@ -51,7 +51,7 @@ enum ulong SYS_STR      = SYS_GROUP0 + 12;
 enum ulong SYS_TASK_ALIVE = SYS_GROUP0 + 13;
 enum ulong SYS_TASK_FIND  = SYS_GROUP0 + 14;
 enum ulong SYS_CPUFEATURES = SYS_GROUP0 + 15;
-enum ulong SYS_TASK_KILL = SYS_GROUP0 + 16;
+enum ulong SYS_TASK_KILL   = SYS_GROUP0 + 16;
 enum ulong SYS_THREAD_CREATE = SYS_GROUP0 + 17;
 enum ulong SYS_THREAD_EXIT   = SYS_GROUP0 + 18;
 enum ulong SYS_THREAD_JOIN   = SYS_GROUP0 + 19;
@@ -59,6 +59,7 @@ enum ulong SYS_GETTID        = SYS_GROUP0 + 20;
 enum ulong SYS_THREAD_STAT   = SYS_GROUP0 + 21;
 enum ulong SYS_THREAD_CANCEL = SYS_GROUP0 + 22;
 enum ulong SYS_THREAD_DETACH = SYS_GROUP0 + 23;
+enum ulong SYS_TICKS_NS      = SYS_GROUP0 + 24;
 
 // System calls group 1 (100..199): filesystem
 enum ulong SYS_GROUP1   = 100;
@@ -114,21 +115,21 @@ enum ulong SYS_EXT2 = 2000; // Reserved
 enum ulong SYS_EXT3 = 3000; // Reserved
 enum ulong SYS_EXT4 = 4000; // Reserved
 
-// Recognized by SYS_STR
+/// Recognized by SYS_STR
 enum: uint
 {
     SYS_STR_VERSION = 0,
     SYS_STR_ABOUT   = 1
 }
 
-// Standard output targets for uspawn()
+/// Standard output targets for uspawn()
 enum: uint
 {
     STDOUT_CONSOLE = 0,           // the kernel console (what the kernel shell shows)
     STDOUT_INHERIT = 0xFFFFFFFF   // wherever the spawning program writes itself
 }
 
-// uopen() flags
+/// `uopen` flags
 enum: int
 {
     O_RDONLY = 0,
@@ -140,7 +141,7 @@ enum: int
     O_APPEND = 0x400   // every write goes to the end
 }
 
-// Error codes returned (negated) by the file system calls that change things
+/// Error codes returned (negated) by the file system calls that change things
 enum: int
 {
     UERR_IO = -1,
@@ -177,7 +178,7 @@ enum: uint
     CPU_LZCNT  = 1u << 12
 }
 
-// useek() origins
+/// `useek` origins
 enum: int
 {
     SEEK_SET = 0,
@@ -185,7 +186,7 @@ enum: int
     SEEK_END = 2
 }
 
-// Key codes returned by getkey (besides plain ASCII; Enter is 10).
+/// Key codes returned by getkey (besides plain ASCII; Enter is 10).
 enum: int
 {
     KEY_UP = 0x101,
@@ -197,7 +198,7 @@ enum: int
     KEY_DELETE = 0x107
 }
 
-// Thread status
+/// Thread status
 enum: int
 {
     TS_INVALID = -1,
@@ -208,8 +209,8 @@ enum: int
     TS_ZOMBIE = 5
 }
 
-//
-struct DateTime
+/// 64-bit DIOS timestamp
+struct UDateTime
 {
     ushort year;
     ubyte month;
@@ -220,7 +221,7 @@ struct DateTime
     ubyte second;
 }
 
-//
+/// `ustat` output
 struct UStat
 {
     ulong size;
@@ -228,7 +229,7 @@ struct UStat
     uint isDir;
 }
 
-//
+///
 struct UDirent
 {
     ulong size;
@@ -281,13 +282,19 @@ void usleep(ulong ms) @nogc nothrow
 uint ucpuFeatures() @nogc nothrow
 {
     long r = sys_call(SYS_CPUFEATURES, 0, 0, 0);
-    return (r < 0) ? 0 : cast(uint)r;       // -1: a kernel that does not have this call
+    return (r < 0) ? 0 : cast(uint)r; // -1: a kernel that does not have this call
 }
 
-/// Returns the number of millisecond ticks since the system start.
+/// Returns the number of milliseconds since the system start.
 ulong uticks() @nogc nothrow
 {
     return cast(ulong)sys_call(SYS_TICKS, 0, 0, 0);
+}
+
+/// Returns the number of nanoseconds since the system start.
+ulong uticksNs() @nogc nothrow
+{
+    return cast(ulong)sys_call(SYS_TICKS_NS, 0, 0, 0);
 }
 
 /// Let other programs run now.
@@ -465,7 +472,7 @@ void* ubrk(void* newBreak) @nogc nothrow
 }
 
 /// Retrieves the current UTC date-time.
-void udatetime(DateTime* dt) @nogc nothrow
+void udatetime(UDateTime* dt) @nogc nothrow
 {
     sys_call(SYS_DATETIME, cast(ulong)dt, 0, 0);
 }
@@ -648,20 +655,4 @@ void utargetpath(const(char)* src, const(char)* dst, char* out_, size_t cap) @no
 void usync() @nogc nothrow
 {
     sys_call(SYS_SYNC, 0, 0, 0);
-}
-
-/// Modification time of a file as DIOS time.
-bool udosTimestampToDateTime(uint mtime, DateTime* outDateTime) @nogc nothrow
-{
-    outDateTime.year = cast(ushort)(1980 + ((mtime >> 25) & 0x7F));
-    outDateTime.month = cast(ubyte)((mtime >> 21) & 0xF);
-    outDateTime.day = cast(ubyte)((mtime >> 16) & 0x1F);
-    outDateTime.hour = cast(ubyte)((mtime >> 11) & 0x1F);
-    outDateTime.minute = cast(ubyte)((mtime >> 5) & 0x3F);
-    outDateTime.second = cast(ubyte)((mtime & 0x1F) * 2);
-    if (outDateTime.month < 1)
-        outDateTime.month = 1;
-    if (outDateTime.day < 1)
-        outDateTime.day = 1;
-    return true;
 }
