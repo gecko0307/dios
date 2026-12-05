@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2025-2026 Timur Gafarov
+Copyright (c) 2026 Timur Gafarov
 
 Boost Software License - Version 1.0 - August 17th, 2003
 
@@ -30,6 +30,7 @@ module ulib.math.utils;
 import ulib.core.traits;
 import ulib.math.base;
 public import ulib.core.bitio;
+public import ulib.math.ieee;
 public import ulib.math.angles;
 
 /**
@@ -39,24 +40,6 @@ enum Axis
 {
     x = 0, y = 1, z = 2
 }
-
-/+
-/// Returns true is the input is NaN.
-pragma(inline, true)
-bool isNaN(T)(T x) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    return x != x;
-}
-
-/// Returns true is the input is infinity.
-pragma(inline, true)
-int isInfinity(T)(T x) pure nothrow @nogc
-    if (isFloatingPoint!T)
-{
-    return !isNaN(x) && isNaN(x - x);
-}
-+/
 
 /**
  * Find maximum of two values
