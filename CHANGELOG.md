@@ -4,7 +4,8 @@ DIOS 0.16.0 - 5 Dec, 2026
   - New syscall `SYS_THREAD_STAT`
 - **ulib**:
   - Fix arguments bug in `umain.d`
-  - New system functions `uthreadStatus`, `uthreadIsRunning`
+  - New system functions `uthreadStatus`, `uthreadIsRunning`, `udosTimestampToDateTime`
+  - `ulib.core.file`
 - **GFXD**:
   - Rounded window corners support.
 - **GScript**:
