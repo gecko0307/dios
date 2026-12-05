@@ -13,6 +13,7 @@ DIOS implements a virtual filesystem conceptually analogous to Unix filesystem. 
   - `/home/scripts` - contains example GScript3 scripts.
 - `/kernel` - contains optional files used by the kernel.
   - `/kernel/init.ss` script, if exists, is executed automatically at system startup. You can place your own commands here.
+  - `/kernel/timezone.txt` - a plain text file that defines the system timezone as a signed offset from UTC in minutes. For example, for UTC+3 this file should say `180`. A missing or invalid file defaults to `0`, meaning that the reported local time will be in UTC.
 - `/lib` - contains libraries.
 - `/mnt` - contains mount points for disks (e.g. `/mnt/sata0p1`, `/mnt/usb0p1`).
 

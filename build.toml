@@ -6,7 +6,7 @@ pack_rootfs = true                  # pack rootfs/ into bootdisk/boot/rootfs.tar
 rootfs_programs = [
     "about.elf", "append.elf", "cp.elf", "echo.elf", "file.elf", "ls.elf",
     "mkdir.elf", "mv.elf", "pwd.elf", "rm.elf", "rmdir.elf", "time.elf",
-    "timer.elf", "touch.elf", "write.elf"
+    "timer.elf", "timezone.elf", "touch.elf", "write.elf"
 ]
 
 debug = false
