@@ -34,15 +34,11 @@ import ulib.sys.dios.cpu;
 import ulib.sys.dios.alloc;
 import ulib.sys.dios.io;
 import ulib.random.random;
-
-private bool isSpace(char c) @nogc nothrow
-{
-    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
-}
+import ulib.text.ascii;
 
 private void skipSpaces(ref const(char)* p) @nogc nothrow
 {
-    while (*p && isSpace(*p))
+    while (*p && isWhitespace(*p))
         ++p;
 }
 
@@ -66,7 +62,7 @@ extern(C) int umain(const(char)* rawArgs) @nogc nothrow
             break;
         ++argc;
         ++charsSize; // the terminating zero byte of the argument
-        while (*p && !isSpace(*p))
+        while (*p && !isWhitespace(*p))
         {
             ++charsSize;
             ++p;
@@ -100,7 +96,7 @@ extern(C) int umain(const(char)* rawArgs) @nogc nothrow
         if (!*p)
             break;
         char* start = dst;
-        while (*p && !isSpace(*p))
+        while (*p && !isWhitespace(*p))
         {
             *dst++ = *p++;
         }
