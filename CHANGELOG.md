@@ -3,10 +3,12 @@ DIOS 0.16.0 - 5 Dec, 2026
 - **Kernel**:
   - New syscalls `SYS_FSTAT`, `SYS_THREAD_STAT`, `SYS_THREAD_CANCEL`, `SYS_THREAD_DETACH`, `SYS_TICKS_NS`
 - **ulib**:
+  - **Breaking change**: `DateTime` is now `UDateTime`
   - Fix arguments bug in `umain.d`
-  - New system functions `ufstat`, `uthreadStatus`, `uthreadIsRunning`, `uthreadCancel`, `uthreadDetach`, `udosTimestampToDateTime`
+  - New system functions `ufstat`, `uthreadStatus`, `uthreadIsRunning`, `uthreadCancel`, `uthreadDetach`, `uticksNs`
   - `ulib.core.file` - high-level file I/O API
   - `ulib.core.thread` - high-level object-oriented thread API
+  - `ulib.time.datetime` - high-level date-time API
   - `uprintf` now support sized string argument `"%.*s"` and global floating-point output precision that can be set using `setStdoutFloatPrecision`
   - `String.fromFile`
 - **GFXD**:
