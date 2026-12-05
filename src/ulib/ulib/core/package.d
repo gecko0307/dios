@@ -35,10 +35,12 @@ public
     import ulib.core.compound;
     import ulib.core.conv;
     import ulib.core.errors;
+    import ulib.core.file;
     import ulib.core.io;
     import ulib.core.memory;
     import ulib.core.ownership;
     import ulib.core.process;
+    import ulib.core.thread;
     import ulib.core.traits;
     import ulib.core.tuple;
 }

@@ -370,7 +370,7 @@ void uputf(double v, uint precision = 6) @nogc nothrow
 
 /**
  * Simple formatted output.
- * Supports %c, %s, %d, %u, %x, %f.
+ * Supports %c, %s, %.*s, %d, %u, %x, %f.
  */
 int uprintf(const(char)* fmt, ...) @nogc nothrow
 {
@@ -419,6 +419,22 @@ int uprintf(const(char)* fmt, ...) @nogc nothrow
             i++;
         }
 
+        // Dynamic string precision
+        bool hasStringPrecision = false;
+        int stringPrecision = 0;
+
+        if (i + 1 < len &&
+            fmt[i] == '.' &&
+            fmt[i + 1] == '*')
+        {
+            hasStringPrecision = true;
+            stringPrecision = va_arg!int(ap);
+            i += 2;
+
+            if (i >= len)
+                break;
+        }
+
         if (i >= len)
             break;
 
@@ -444,15 +460,23 @@ int uprintf(const(char)* fmt, ...) @nogc nothrow
         // Zero-terminated string
         if (fmt[i] == 's')
         {
-            char* str = va_arg!(char*)(ap);
+            const(char)* str = va_arg!(const(char)*)(ap);
+            if (str == null)
+                str = "null".ptr;
 
-            if (str != null)
+            size_t stringLen = 0;
+            if (hasStringPrecision && stringPrecision >= 0)
             {
-                while (*str != 0)
-                    outBuf.putc(*str++);
+                size_t maxLen = cast(size_t)stringPrecision;
+                while (stringLen < maxLen && str[stringLen] != 0)
+                    stringLen++;
             }
             else
-                outBuf.puts("null".ptr, 4);
+            {
+                while (str[stringLen] != 0)
+                    stringLen++;
+            }
+            outBuf.puts(str, stringLen);
         }
         // Character
         else if (fmt[i] == 'c')

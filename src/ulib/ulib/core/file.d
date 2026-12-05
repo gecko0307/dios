@@ -223,6 +223,7 @@ struct File
         
         // Allow everything - DIOS FS doesn't support permissions yet
         uint perms = FilePermission.Read | FilePermission.Write | FilePermission.Execute;
+        info.permissions = perms;
 
         return FileStatResult.Success(info);
     }
