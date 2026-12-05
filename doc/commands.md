@@ -46,7 +46,6 @@ Programs:
 
 - `programs` - list the programs in `/bin`
 - `run NAME [ARGS] [&]` - run a program (`&` = run in background). Plain `NAME` works too
-- `timezone` - print the configured UTC offset; `timezone set MINUTES` writes `/kernel/timezone.txt` (signed minutes east of UTC, range: -720 to 840; requires a writable FAT32 root and a reboot to apply)
 - `ps` - list running programs
 - `kill ID` - stop a program
 - `fg [ID]` - bring a background program to the foreground

@@ -17,8 +17,9 @@ These programs are available in `/bin` directory and are recognized as commands 
 - `file PATH [OFFSET]` - prints a text file, optionally starting at a byte offset.
 - `time [-u]` - prints current date and time. `-u` prints time since the system boot.
 - `timer Ns|Nm|Nh` - sets a timer. N - durarion in seconds, minutes, or hours.
+- `timezone` - prints the configured UTC offset; `timezone set MINUTES` writes `/kernel/timezone.txt`: signed minutes east of UTC, range -720 to 840; requires a writable FAT32 root and a reboot to apply.
 - `gfxd` - starts the graphics mode.
 - `gterm` - graphical terminal.
 - `image [PATH]` - displays an image (only TGA format is supported currently).
 - `blackboard` - a tiny sketching application.
-- `gs PATH [-- ARGS]` - executes a script in GScript 3 language.
+- `gs PATH [-- ARGS]` - executes a script in GScript 3 language
