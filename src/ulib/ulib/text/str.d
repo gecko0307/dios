@@ -38,12 +38,12 @@ module ulib.text.str;
 import ulib.core.io;
 import ulib.core.traits;
 import ulib.core.memory;
-//import ulib.core.file;
+import ulib.core.file;
 import ulib.container.array;
 import ulib.text.utf8;
 
 /**
- * GC-free UTF-8 string type based on rtld.container.array.
+ * GC-free UTF-8 string type based on ulib.container.array.
  * Stores up to 128 bytes without dynamic memory allocation,
  * so short strings are processed very fast.
  * String is always zero-terminated and directly compatible with C.
@@ -143,19 +143,14 @@ struct String
     /**
      * Construct from a File.
      */
-    /*
-    // TODO
     this(File file)
     {
         this = String.fromFile(file);
     }
-    */
     
     /**
      * Creates a String from a File.
      */
-    /*
-    // TODO
     static String fromFile(File file)
     {
         String s;
@@ -178,13 +173,10 @@ struct String
         s.addZero();
         return s;
     }
-    */
     
     /**
      * Loads a file and creates a String from it.
      */
-    /*
-    // TODO
     static String fromFile(string path)
     {
         String s;
@@ -208,7 +200,6 @@ struct String
     {
         return String.fromFile(path.toString);
     }
-    */
     
     ///
     pragma(inline, true)
