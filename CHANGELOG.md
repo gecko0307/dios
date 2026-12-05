@@ -9,6 +9,7 @@ DIOS 0.16.0 - 5 Dec, 2026
   - `ulib.core.file` - high-level file I/O API
   - `ulib.core.thread` - high-level object-oriented thread API
   - `ulib.time.datetime` - high-level date-time API
+  - `ulib.time.timer` - nanosecond-precision timer and a stopwatch
   - `uprintf` now support sized string argument `"%.*s"` and global floating-point output precision that can be set using `setStdoutFloatPrecision`
   - `String.fromFile`
 - **GFXD**:
