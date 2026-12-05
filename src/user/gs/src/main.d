@@ -29,9 +29,9 @@ DEALINGS IN THE SOFTWARE.
 module main;
 
 import ulib.sys.dios;
-import ulib.core.arena;
-import ulib.core.vec;
-import ulib.core.strutil;
+import gscript.utils.arena;
+import gscript.utils.vec;
+import gscript.utils.strutil;
 
 import gscript;
 import gscript.sysutil;
@@ -140,7 +140,7 @@ int main(string[] args)
     {
         bool loaded = false;
 
-        // Use a compiled file next to the script if it is newer
+        // Use a bytecode file next to the script if it is newer
         if (!compileOnly)
         {
             long scriptTime;

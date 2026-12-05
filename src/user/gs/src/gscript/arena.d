@@ -28,7 +28,7 @@ DEALINGS IN THE SOFTWARE.
 
 module gscript.arena;
 
-import ulib.core.arena;
+import gscript.utils.arena;
 import ulib.libc.string;
 
 import gscript.dynamic;

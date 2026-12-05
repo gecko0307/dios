@@ -29,13 +29,13 @@ DEALINGS IN THE SOFTWARE.
 module gscript.vm;
 
 import ulib.sys.dios;
-import ulib.core.arena;
-import ulib.core.vec;
-import ulib.core.dict;
-import ulib.core.strutil;
 import ulib.libc.math;
 import ulib.libc.string;
 
+import gscript.utils.arena;
+import gscript.utils.vec;
+import gscript.utils.dict;
+import gscript.utils.strutil;
 import gscript.arena;
 import gscript.instructions;
 import gscript.dynamic;

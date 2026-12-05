@@ -29,9 +29,9 @@ DEALINGS IN THE SOFTWARE.
 module gscript.sysutil;
 
 import ulib.sys.dios;
-import ulib.core.arena;
-import ulib.core.strutil;
 import ulib.libc.string;
+import gscript.utils.arena;
+import gscript.utils.strutil;
 
 /**
  * The few operating system services that GScript needs: console and file input/output, time.

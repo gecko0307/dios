@@ -24,11 +24,11 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <https://unlicense.org>
 */
 
-module ulib.core.vec;
+module gscript.utils.vec;
 
 import ulib.sys.dios;
 import ulib.libc.string;
-import ulib.core.arena;
+import gscript.utils.arena;
 
 /**
  * A growable array without a garbage collector.

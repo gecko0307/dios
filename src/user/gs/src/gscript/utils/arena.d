@@ -24,7 +24,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <https://unlicense.org>
 */
 
-module ulib.core.arena;
+module gscript.utils.arena;
 
 import ulib.sys.dios;
 import ulib.libc.string;

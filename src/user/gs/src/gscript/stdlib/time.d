@@ -28,8 +28,7 @@ DEALINGS IN THE SOFTWARE.
 
 module gscript.stdlib.time;
 
-import ulib.core.arena;
-
+import gscript.utils.arena;
 import gscript.dynamic;
 import gscript.vm;
 import gscript.sysutil;

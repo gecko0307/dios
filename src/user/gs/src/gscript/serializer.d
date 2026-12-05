@@ -28,11 +28,11 @@ DEALINGS IN THE SOFTWARE.
 
 module gscript.serializer;
 
-import ulib.core.arena;
-import ulib.core.vec;
-import ulib.core.strutil;
 import ulib.libc.string;
 
+import gscript.utils.arena;
+import gscript.utils.vec;
+import gscript.utils.strutil;
 import gscript.instructions;
 import gscript.dynamic;
 

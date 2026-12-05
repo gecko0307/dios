@@ -24,12 +24,12 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <https://unlicense.org>
 */
 
-module ulib.core.dict;
+module gscript.utils.dict;
 
 import ulib.sys.dios;
 import ulib.libc.string;
-import ulib.core.arena;
-import ulib.core.strutil;
+import gscript.utils.arena;
+import gscript.utils.strutil;
 
 /**
  * A hash table with string keys and no garbage collector (open addressing).

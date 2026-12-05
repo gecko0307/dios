@@ -28,12 +28,12 @@ DEALINGS IN THE SOFTWARE.
 
 module gscript.codegen;
 
-import ulib.core.arena;
-import ulib.core.vec;
-import ulib.core.dict;
-import ulib.core.strutil;
 import ulib.libc.math;
 
+import gscript.utils.arena;
+import gscript.utils.vec;
+import gscript.utils.dict;
+import gscript.utils.strutil;
 import gscript.parser;
 import gscript.instructions;
 import gscript.dynamic;

@@ -28,11 +28,10 @@ DEALINGS IN THE SOFTWARE.
 
 module gscript.parser;
 
-import ulib.core.arena;
-import ulib.core.vec;
-import ulib.core.dict;
-import ulib.core.strutil;
-
+import gscript.utils.arena;
+import gscript.utils.vec;
+import gscript.utils.dict;
+import gscript.utils.strutil;
 import gscript.lexer;
 import gscript.sysutil;
 

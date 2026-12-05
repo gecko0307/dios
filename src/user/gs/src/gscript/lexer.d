@@ -28,8 +28,8 @@ DEALINGS IN THE SOFTWARE.
 
 module gscript.lexer;
 
-import ulib.core.arena;
-import ulib.core.strutil;
+import gscript.utils.arena;
+import gscript.utils.strutil;
 
 /**
  * The lexer. The original used dlib's delimiter-based Lexer; this one reproduces its behavior:
