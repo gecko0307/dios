@@ -343,26 +343,28 @@ struct String
         }
         else static if (isInteger!T)
         {
-            if (val == 0)
+            long ival = val;
+            
+            if (ival == 0)
             {
                 this ~= '0';
                 return;
             }
             
-            if (val < 0)
+            if (ival < 0)
             {
                 this ~= '-';
-                val = -val;
+                ival = -ival;
             }
             
             char[20] buf;
             size_t pos = buf.length;
             
-            while(val > 0)
+            while(ival > 0)
             {
                 pos--;
-                buf[pos] = cast(char)('0' + (val % 10));
-                val /= 10;
+                buf[pos] = cast(char)('0' + (ival % 10));
+                ival /= 10;
             }
             
             this ~= buf[pos..$];

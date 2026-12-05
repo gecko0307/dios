@@ -197,6 +197,12 @@ DateTime currentTime() nothrow @nogc
     return DateTime.fromUDateTime(udt);
 }
 
+///
+DateTime currentTimeUTC() nothrow @nogc
+{
+    return currentTime();
+}
+
 /// The current time as seconds since 1970-01-01 (UTC).
 long currentUnixTime() nothrow @nogc
 {
