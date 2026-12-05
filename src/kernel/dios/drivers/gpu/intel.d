@@ -23,6 +23,11 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/*
+ * Intel GPU abstraction.
+ * This is currently a stub that does nothing, only logs basic info.
+ */
 module dios.drivers.gpu.intel;
 
 import core.volatile;

@@ -389,7 +389,7 @@ bool blockScanGpt(BlockDev* b) @nogc nothrow
             kind = "EFI system\0";
         partAdd(b, first, last - first + 1, true, 0, false, kind);
     }
-    return true;                        // a valid GPT header: never fall back to the MBR view
+    return true; // a valid GPT header: never fall back to the MBR view
 }
 
 /// Find the partitions of a disk and append them to `partitions`.
