@@ -45,6 +45,7 @@ import dios.drivers.pci;
 import dios.drivers.xhci;
 import dios.drivers.usbstor;
 import dios.fs.fs;
+import dios.fs.exfat;
 import dios.gfx.gfx;
 import dios.gfx.proto;
 import dios.gfx.logo;
@@ -68,6 +69,7 @@ struct BootInfo
 }
 
 enum size_t MAX_MEM_RANGES = 64;
+enum uint TIMEZONE_FILE_MAX = 16;
 
 __gshared
 {
@@ -78,6 +80,81 @@ __gshared
 }
 
 extern(C):
+
+bool parseTimezoneOffset(const(ubyte)* text, uint length, int* offset) @nogc nothrow
+{
+    uint i = 0;
+    while (i < length && (text[i] == ' ' || text[i] == '\t' || text[i] == '\r' || text[i] == '\n'))
+        i++;
+
+    int sign = 1;
+    if (i < length && (text[i] == '+' || text[i] == '-'))
+    {
+        if (text[i] == '-')
+            sign = -1;
+        i++;
+    }
+
+    uint digits = 0;
+    int value = 0;
+    while (i < length && text[i] >= '0' && text[i] <= '9')
+    {
+        int digit = text[i] - '0';
+        if (value > (1440 - digit) / 10)
+            return false;
+        value = value * 10 + digit;
+        digits++;
+        i++;
+    }
+    if (digits == 0)
+        return false;
+
+    while (i < length && (text[i] == ' ' || text[i] == '\t' || text[i] == '\r' || text[i] == '\n'))
+        i++;
+    if (i != length)
+        return false;
+
+    int result = value * sign;
+    if (result < -720 || result > 840)
+        return false;
+    *offset = result;
+    return true;
+}
+
+void loadTimezoneOffset() @nogc nothrow
+{
+    ExfatEntry entry;
+    int slot;
+    if (!fsStat("/kernel/timezone.txt".ptr, &entry, &slot) ||
+        entry.isDir || entry.size == 0 || entry.size > TIMEZONE_FILE_MAX)
+    {
+        datetimeSetTimezoneOffset(0);
+        kprintf("Warning: /kernel/timezone.txt missing or invalid; using UTC offset 0.\n");
+        return;
+    }
+
+    ExfatFile file;
+    ubyte[TIMEZONE_FILE_MAX] contents;
+    int offset;
+    if (!exfatOpen(&file, &entry) ||
+        fsRead(slot, &file, 0, contents.ptr, entry.size) != entry.size ||
+        !parseTimezoneOffset(contents.ptr, cast(uint)entry.size, &offset) ||
+        !datetimeSetTimezoneOffset(offset))
+    {
+        datetimeSetTimezoneOffset(0);
+        kprintf("Warning: invalid /kernel/timezone.txt; using UTC offset 0.\n");
+        return;
+    }
+
+    uint magnitude = cast(uint)(offset < 0 ? -offset : offset);
+    int hours = cast(int)(magnitude / 60);
+    int minutes = cast(int)(magnitude % 60);
+    if (minutes == 0)
+        kprintf("Timezone offset: UTC%c%d\n", offset < 0 ? '-' : '+', hours);
+    else
+        kprintf("Timezone offset: UTC%c%d:%02d\n",
+            offset < 0 ? '-' : '+', hours, minutes);
+}
 
 /// Kernel entry point. Early init
 void kmain() @nogc nothrow
@@ -258,11 +335,6 @@ void run() @nogc nothrow
 
     kprintf(diosVersion);
     kprintf("---------------------\n");
-    DateTime t;
-    datetimeNow(&t);
-    kprintf("UTC %02d.%02d.%d %02d:%02d:%02d\n",
-        t.day, t.month, t.year,
-        t.hour, t.minute, t.second);
     if (!limineBaseRevisionSupported())
         kprintf("Warning: bootloader does not support base revision 3\n");
     kprintf("Bootloader: %s\n", bootInfo.bootloaderName);
@@ -312,6 +384,13 @@ void run() @nogc nothrow
         else
             kprintf("Boot medium: the boot volume is not found, the RAM FS stays the root.\n");
     }
+
+    loadTimezoneOffset();
+    DateTime t;
+    datetimeNow(&t, false);
+    kprintf("UTC %02d.%02d.%d %02d:%02d:%02d\n",
+        t.day, t.month, t.year,
+        t.hour, t.minute, t.second);
     
     procInit();
     

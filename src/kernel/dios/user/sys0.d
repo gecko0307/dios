@@ -261,9 +261,9 @@ long sysClear() @nogc nothrow
 }
 
 /// `SYS_DATETIME`. Fills a given `DateTime` structure.
-long sysDateTime(ulong out_dt) @nogc nothrow
+long sysDateTime(ulong out_dt, ulong local) @nogc nothrow
 {
-    datetimeNow(cast(DateTime*)out_dt);
+    datetimeNow(cast(DateTime*)out_dt, local != 0);
     return 0;
 }
 

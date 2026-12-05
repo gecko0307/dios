@@ -139,7 +139,7 @@ int main(string[] args)
         uprintf("clock: no graphics server running\n");
 
     UDateTime previous;
-    udatetime(&previous);
+    udatetime(&previous, true);
     drawClock(&window.canvas, &previous);
     windowCommit(&window);
 
@@ -160,7 +160,7 @@ int main(string[] args)
             break;
 
         UDateTime current;
-        udatetime(&current);
+        udatetime(&current, true);
         if (timeChanged(&previous, &current))
         {
             previous = current;

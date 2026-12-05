@@ -189,18 +189,20 @@ struct DateTime
     }
 }
 
-/// Gets current datetime from the system.
+/// Gets current local datetime from the system.
 DateTime currentTime() nothrow @nogc
 {
     UDateTime udt;
-    sys_call(SYS_DATETIME, cast(ulong)&udt, 0, 0);
+    udatetime(&udt, true);
     return DateTime.fromUDateTime(udt);
 }
 
-///
+/// Gets current UTC datetime from the system.
 DateTime currentTimeUTC() nothrow @nogc
 {
-    return currentTime();
+    UDateTime udt;
+    udatetime(&udt);
+    return DateTime.fromUDateTime(udt);
 }
 
 /// The current time as seconds since 1970-01-01 (UTC).

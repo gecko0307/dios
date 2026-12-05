@@ -82,13 +82,13 @@ void taskbarInit(Taskbar* bar, ImageBGRA* image)
     bar.hovered = -1;
     bar.hoveredTask = 0;
     bar.taskCount = 0;
-    udatetime(&bar.clock);
+    udatetime(&bar.clock, true);
 }
 
 bool taskbarUpdateClock(Taskbar* bar)
 {
     UDateTime now;
-    udatetime(&now);
+    udatetime(&now, true);
     if (bar.clock.year == now.year &&
         bar.clock.month == now.month &&
         bar.clock.day == now.day &&

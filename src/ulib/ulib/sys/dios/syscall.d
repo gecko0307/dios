@@ -478,10 +478,10 @@ void* ubrk(void* newBreak) @nogc nothrow
     return result < 0 ? null : cast(void*)result;
 }
 
-/// Retrieves the current UTC date-time.
-void udatetime(UDateTime* dt) @nogc nothrow
+/// Retrieves the current date-time; `local` selects local time instead of UTC.
+void udatetime(UDateTime* dt, bool local = false) @nogc nothrow
 {
-    sys_call(SYS_DATETIME, cast(ulong)dt, 0, 0);
+    sys_call(SYS_DATETIME, cast(ulong)dt, local ? 1 : 0, 0);
 }
 
 /// Fills the given buffer with random values. Returns the number of bytes actually written, or -1 on error.

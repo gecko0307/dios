@@ -42,7 +42,9 @@ DIOS kernel functions.
 
 `void* ubrk(void* newBreak)`
 
-`void udatetime(DateTime* dt)`
+`void udatetime(UDateTime* dt, bool local = false)`
+
+Retrieves UTC time by default, or local time when `local` is true.
 
 `void urandom(void* buffer, size_t size)`
 

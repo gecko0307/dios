@@ -43,7 +43,7 @@ Group 1 - process control, memory control, system info:
 - `SYS_BRK` (6) - changes the program break. If `a0` is 0, returns the current break; otherwise sets the break to requested, returns the new break or -1 on error
 - `SYS_YIELD` (7) - let other runnable threads or programs run now
 - `SYS_GETPID` (8) - returns the process ID
-- `SYS_DATETIME` (9) - retrieves current date and time. `a0` is a pointer to an output `DateTime` struct. Returns 0
+- `SYS_DATETIME` (9) - retrieves current date and time. `a0` is a pointer to an output `DateTime` struct; `a1` is 0 for UTC or non-zero for local time. Returns 0. The local UTC offset is a signed number of minutes east of UTC in `/kernel/timezone.txt` (for example, `180` means UTC+03:00); a missing or invalid file defaults to 0
 - `SYS_RANDOM` (10) - generates a random number. This function currently directly uses a hardware RNG (RDRAND)
 - `SYS_SPAWN` (11) - executes a userspace program (ELF64 binary). `a0` is the path to an executable, `a1` is a zero-terminated arguments string, `a2` - stdout descriptor (where `SYS_WRITE` output goes): `STDOUT_CONSOLE`, `STDOUT_INHERIT`, or a channel from `SYS_TTY_CREATE`
 - `SYS_STR` (12) - retrieves a system information string to a user-provided buffer. `a0` - output buffer, `a1` - buffer size in bytes, `a2` - string identifier: `SYS_STR_VERSION` or `SYS_STR_ABOUT`. Returns number of bytes actually written, or -1 on error

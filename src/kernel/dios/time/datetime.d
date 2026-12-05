@@ -50,6 +50,7 @@ __gshared
     CMOS cmos;
     DateTime startTime;
     ulong startTicks;
+    int timezoneOffsetMinutes;
 }
 
 extern(C):
@@ -59,9 +60,18 @@ void datetimeInit() @nogc nothrow
     cmosRead(&cmos);
     startTime = datetimeGetFromCMOS(&cmos);
     startTicks = clockNowNs();
+    timezoneOffsetMinutes = 0;
 }
 
-void datetimeNow(DateTime* outDateTime) @nogc nothrow
+bool datetimeSetTimezoneOffset(int minutes) @nogc nothrow
+{
+    if (minutes < -720 || minutes > 840)
+        return false;
+    timezoneOffsetMinutes = minutes;
+    return true;
+}
+
+void datetimeNow(DateTime* outDateTime, bool local) @nogc nothrow
 {
     ulong elapsed = (clockNowNs() - startTicks) / 1_000_000_000;
 
@@ -112,6 +122,66 @@ void datetimeNow(DateTime* outDateTime) @nogc nothrow
             outDateTime.month = 1;
             outDateTime.year++;
         }
+    }
+
+    if (!local)
+        datetimeShiftMinutes(outDateTime, -timezoneOffsetMinutes);
+}
+
+private void datetimeShiftMinutes(DateTime* dt, int minutes) @nogc nothrow
+{
+    int minutesOfDay = dt.hour * 60 + dt.minute + minutes;
+    int dayShift = 0;
+    while (minutesOfDay < 0)
+    {
+        minutesOfDay += 1440;
+        dayShift--;
+    }
+    while (minutesOfDay >= 1440)
+    {
+        minutesOfDay -= 1440;
+        dayShift++;
+    }
+
+    dt.hour = cast(ubyte)(minutesOfDay / 60);
+    dt.minute = cast(ubyte)(minutesOfDay % 60);
+
+    while (dayShift < 0)
+    {
+        if (dt.day > 1)
+            dt.day--;
+        else
+        {
+            if (dt.month > 1)
+                dt.month--;
+            else
+            {
+                dt.month = 12;
+                dt.year--;
+            }
+            dt.day = daysInMonth(dt.year, dt.month);
+        }
+        if (dt.weekday >= 1 && dt.weekday <= 7)
+            dt.weekday = cast(ubyte)((dt.weekday == 1) ? 7 : dt.weekday - 1);
+        dayShift++;
+    }
+    while (dayShift > 0)
+    {
+        dt.day++;
+        if (dt.day > daysInMonth(dt.year, dt.month))
+        {
+            dt.day = 1;
+            if (dt.month < 12)
+                dt.month++;
+            else
+            {
+                dt.month = 1;
+                dt.year++;
+            }
+        }
+        if (dt.weekday >= 1 && dt.weekday <= 7)
+            dt.weekday = cast(ubyte)((dt.weekday == 7) ? 1 : dt.weekday + 1);
+        dayShift--;
     }
 }
 

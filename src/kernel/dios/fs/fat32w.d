@@ -688,7 +688,7 @@ int fwBuildShort(ExfatVolume* v, uint dirFirst, const(char)* name, uint len,
 uint fwDosNow() @nogc nothrow
 {
     DateTime dt;
-    datetimeNow(&dt);
+    datetimeNow(&dt, true);
     uint year = dt.year < 1980 ? 1980 : dt.year;
     uint date = ((year - 1980) << 9) | (cast(uint)dt.month << 5) | dt.day;
     uint time = (cast(uint)dt.hour << 11) | (cast(uint)dt.minute << 5) | (dt.second / 2);

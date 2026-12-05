@@ -51,7 +51,7 @@ int main(string[] args)
     }
 
     UDateTime dt;
-    udatetime(&dt);
+    udatetime(&dt, true);
     uprintf("%02d.%02d.%d %02d:%02d:%02d\n",
         dt.day, dt.month, dt.year,
         dt.hour, dt.minute, dt.second);

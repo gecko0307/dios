@@ -1507,7 +1507,7 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
         case SYS_GETPID:
             return cur.id;
         case SYS_DATETIME:
-            return sysDateTime(a0);
+            return sysDateTime(a0, a1);
         case SYS_RANDOM:
             return sysRandom(cast(void*)a0, a1);
         case SYS_SPAWN:
