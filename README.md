@@ -10,7 +10,7 @@ You can use DIOS as a basis for creating your own OS! PRs implementing new featu
 
 ## Notes
 
-- DIOS uses a monolithic kernel with all device drivers built into the kernel. It is primarily designed for modern computers and does not support legacy hardware.
+- DIOS uses a monolithic kernel with all device drivers built in. It is primarily designed for modern computers and does not support legacy hardware.
 - DIOS is now x86_64-only; 32-bit x86 support has been dropped.
 - DIOS is designed as a graphical OS, but no built-in GUI toolkit is available yet. Graphical features are still under development.
 - DIOS is an ELF kernel that requires a bootloader. Currently, only the [Limine](https://github.com/limine-bootloader/limine) bootloader is supported.
@@ -44,7 +44,7 @@ Kernel:
 - SATA disk partitioning and FAT32 formatting
 - Standard output channels
 
-Userspace:
+Userland:
 
 - Work-in-progress appliation runtime library (ulib)
 - Work-in-progress libc
@@ -71,7 +71,7 @@ In the graphics mode, you can open a terminal window by pressing a launcher butt
 
 Full list of built-in programs is [here](doc/programs.md).
 
-The repo also contains a number of simple examples of what can be done in DIOS userspace. They are included in the prebuilt ISO image:
+The repo also contains a number of simple examples of what can be done in DIOS userland. They are included in the prebuilt ISO image:
 
 - `hello` - "Hello, World!" program that prints its arguments
 - `memtest` - dynamic memory allocation test
@@ -120,11 +120,11 @@ ulib is currently statically linked; DIOS doesn't support dynamic linking yet.
 
 ## Building
 
-DIOS uses its own build system written in Python that compiles the entire system. It does the following:
+DIOS uses its own build system written in Python that compiles the entire OS. It does the following:
 
 - Compiles the kernel (by default `bootdisk/kernel64.bin`)
 - Compiles ulib (`bootdisk/lib/libulib.a`)
-- Compiles userspace programs (`bootdisk/bin/*.elf`)
+- Compiles userland programs (`bootdisk/bin/*.elf`)
 - Builds the root filesystem image (`bootdisk/boot/rootfs.tar`).
 
 Prerequisites:
@@ -139,9 +139,9 @@ Run `python build.py kernel` to build only the kernel.
 
 Run `python build.py ulib` to build only ulib.
 
-Run `python build.py user` to build only the userspace.
+Run `python build.py user` to build only the userland.
 
-Userspace and sample programs (`src/demos`) can be built individually with DUB:
+Sample programs (`src/demos`) can be built individually with DUB:
 
 ```
 dub build
