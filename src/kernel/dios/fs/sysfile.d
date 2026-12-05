@@ -253,6 +253,17 @@ bool sysfileStat(const(char)* path, UserStat* st) @nogc nothrow
     return true;
 }
 
+bool sysfileFStat(ulong fd, UserStat* st) @nogc nothrow
+{
+    OpenFile* f = sysfileGet(fd);
+    if (f is null)
+        return false;
+    st.size = f.entry.size;
+    st.mtime = f.entry.mtime;
+    st.isDir = f.isDir ? 1 : 0;
+    return true;
+}
+
 extern(C) bool sysfilePickCb(const(ExfatEntry)* e, void* ctx) @nogc nothrow
 {
     DirPick* p = cast(DirPick*)ctx;

@@ -169,6 +169,7 @@ enum ulong SYS_RENAME   = SYS_GROUP1 + 11;
 enum ulong SYS_SYNC     = SYS_GROUP1 + 12;
 enum ulong SYS_CHDIR    = SYS_GROUP1 + 13;
 enum ulong SYS_REALPATH = SYS_GROUP1 + 14;
+enum ulong SYS_FSTAT    = SYS_GROUP1 + 15;
 
 // System calls group 2 (200-299): channel control
 enum ulong SYS_GROUP2    = 200;
@@ -1557,6 +1558,8 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysChdir(a0);
         case SYS_REALPATH:
             return sysRealpath(a0, a1, a2);
+        case SYS_FSTAT:
+            return sysFStat(a0, a1);
         
         // Group 2:
         case SYS_CH_CREATE:

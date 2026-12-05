@@ -33,6 +33,16 @@ import core.stdc.stdarg;
 import ldc.llvmasm;
 import ulib.core.atomic;
 
+__gshared uint _stdoutFloatPrecision = 6;
+
+/// Number of digits after the decimal point.
+void setStdoutFloatPrecision(uint p = 6)
+{
+    if (p == 0)
+        p = 1;
+    _stdoutFloatPrecision = p;
+}
+
 // Buffered output device
 private struct OutBuf
 {
@@ -505,24 +515,26 @@ int uprintf(const(char)* fmt, ...) @nogc nothrow
             //uputhex_b(va_arg!ulong(ap));
             ulong value = va_arg!ulong(ap);
             uint digits = isLongLong ? 16 : 8;
-            _uputint_b_fmt(value, false, 16, digits, width, pad, "0x".ptr, 2);
+            _uputint_b_fmt(value, false, 16, digits, width, pad, null, 2);
         }
+        /*
         // 16-bit hexadecimal
         else if (fmt[i] == 'k')
         {
             ushort value = va_arg!ushort(ap);
-            _uputint_b_fmt(value, false, 16, 4, width, pad, "0x".ptr, 2);
+            _uputint_b_fmt(value, false, 16, 4, width, pad, null, 2);
         }
         // 8-bit hexadecimal
         else if (fmt[i] == 'X')
         {
             ubyte value = va_arg!ubyte(ap);
-            _uputint_b_fmt(value, false, 16, 2, width, pad, "0x".ptr, 2);
+            _uputint_b_fmt(value, false, 16, 2, width, pad, null, 2);
         }
+        */
         // Floating-point
         else if (fmt[i] == 'f')
         {
-            putfBuffered(va_arg!double(ap));
+            putfBuffered(va_arg!double(ap), _stdoutFloatPrecision);
         }
     }
     

@@ -64,7 +64,7 @@ Group 2 - filesystem control:
 - `SYS_FWRITE` (102) - writes bytes to the given file (if opened for writing). `a0` is the file descriptor, `a1` is the input buffer, `a2` is the size of the input in bytes. Returns the number of bytes written (fewer than the input if the volume is full), or -1 on error
 - `SYS_CLOSE` (103) - closes the file. `a0` is the file descriptor. Returns 0 on success, -1 on error
 - `SYS_SEEK` (104) - jumps to a byte offset in the file. `a0` is the file descriptor, `a1` is the offset, `a2` is the origin for the new offset (`SEEK_SET = 0`, `SEEK_CUR = 1`, `SEEK_END = 2`). Returns a new position, or -1 on error
-- `SYS_STAT` (105) - retrieves file stats. `a0` is the file descriptor, `a1` is the pointer to an output `UStat` structure. Returns 0 on success, -1 if the path does not exist
+- `SYS_STAT` (105) - retrieves file stats by path. `a0` is a zero-terminated path, `a1` is the pointer to an output `UStat` structure. Returns 0 on success, -1 if the path does not exist
 - `SYS_READDIR` (106) - retrieves the next entry of an opened directory. `a0` is the directory descriptor, `a1` is the pointer to an output `UDirent` structure. Returns 1 if filled in, 0 if there are no more entries, -1 on error
 - `SYS_GETCWD` (107) - writes current working directory into a provided buffer. `a0` is the pointer to an output buffer, `a1` is the buffer size in bytes. Returns CWD length or -1 on error
 - `SYS_UNLINK` (108) - deletes a file. `a0` is a zero-terminated path. Returns 0 on success or a negative error code (`UERR_*`)
@@ -74,6 +74,7 @@ Group 2 - filesystem control:
 - `SYS_SYNC` (112) - asks the disks to put everything they hold on the medium
 - `SYS_CHDIR` (113) - changes the current directory. Returns 0 on success or a negative error code: `UERR_NOT_FOUND` or `UERR_NOT_DIR`
 - `SYS_REALPATH` (114) - creates the absolute, normalized form of a given path. `a0` is a null-terminated input path, `a1` is a pointer to an output buffer, `a2` is the buffer size in bytes. Returns the resulting path's length, -1 if it does not fit or a pointer is invalid
+- `SYS_FSTAT` (115) - retrieves file stats by descriptor. `a0` is the file descriptor, `a1` is the pointer to an output `UStat` structure. Returns 0 on success, -1 if the descriptor is invalid
 
 Group 3 - channel control:
 

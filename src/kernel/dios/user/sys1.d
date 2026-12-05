@@ -77,6 +77,18 @@ long sysStat(ulong path, ulong out_) @nogc nothrow
     return 0;
 }
 
+// `SYS_FSTAT`.
+long sysFStat(ulong fd, ulong out_) @nogc nothrow
+{
+    UserStat st;
+    if (!procUserOk(out_, UserStat.sizeof, true))
+        return -1;
+    if (!sysfileFStat(fd, &st))
+        return -1;
+    *cast(UserStat*)out_ = st;
+    return 0;
+}
+
 // `SYS_READDIR`
 long sysReaddir(ulong fd, ulong out_) @nogc nothrow
 {

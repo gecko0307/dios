@@ -75,6 +75,7 @@ enum ulong SYS_RENAME   = SYS_GROUP1 + 11;
 enum ulong SYS_SYNC     = SYS_GROUP1 + 12;
 enum ulong SYS_CHDIR    = SYS_GROUP1 + 13;
 enum ulong SYS_REALPATH = SYS_GROUP1 + 14;
+enum ulong SYS_FSTAT    = SYS_GROUP1 + 15;
 
 // System calls group 2 (200-299): stdout/channel control
 enum ulong SYS_GROUP2    = 200;
@@ -412,6 +413,12 @@ long useek(int fd, long offset, int whence) @nogc nothrow
 int ustat(const(char)* path, UStat* st) @nogc nothrow
 {
     return cast(int)sys_call(SYS_STAT, cast(ulong)path, cast(ulong)st, 0);
+}
+
+/// Retrieves file stats by descriptor. Returns 0 on success, -1 if the descriptor is invalid.
+int ufstat(int fd, UStat* st) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_FSTAT, cast(ulong)fd, cast(ulong)st, 0);
 }
 
 /// Fills the next entry of a directory opened with uopen(). Returns 1 if filled in, 0 if there are no more entries, -1 on error.

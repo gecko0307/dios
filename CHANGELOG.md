@@ -1,14 +1,14 @@
 DIOS 0.16.0 - 5 Dec, 2026
 -------------------------
 - **Kernel**:
-  - New syscall `SYS_THREAD_STAT`
+  - New syscalls `SYS_FSTAT`, `SYS_THREAD_STAT`
 - **ulib**:
   - Fix arguments bug in `umain.d`
-  - New system functions `uthreadStatus`, `uthreadIsRunning`, `udosTimestampToDateTime`
-  - `ulib.core.file`
+  - New system functions `ufstat`, `uthreadStatus`, `uthreadIsRunning`, `udosTimestampToDateTime`
+  - `ulib.core.file` - high-level file I/O API
   - `uprintf` now support sized string argument `"%.*s"`
 - **GFXD**:
-  - Rounded window corners support.
+  - Rounded window corners support
 - **GScript**:
   - New built-in program `gs` - a [GScript 3](https://github.com/gecko0307/gscript3) compiler and virtual machine.
 

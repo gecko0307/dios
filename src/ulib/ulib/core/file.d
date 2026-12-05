@@ -228,17 +228,15 @@ struct File
         return FileStatResult.Success(info);
     }
     
-    /*
     FileSizeResult size() scope @nogc nothrow
     {
         if (this.handle == InvalidHandle)
             return FileSizeResult.Failure(cast(int)-1);
 
-        size_t size = 0;
+        UStat statBuf;
+        if (ufstat(this.handle, &statBuf) < 0)
+            return FileSizeResult.Failure(cast(int)-1);
 
-        // TODO
-
-        return FileSizeResult.Success(fsize);
+        return FileSizeResult.Success(cast(long)statBuf.size);
     }
-    */
 }
