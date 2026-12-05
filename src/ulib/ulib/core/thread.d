@@ -25,16 +25,17 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/**
+ * High-level thread API.
+ * Provides a base class for creating threads.
+ */
 module ulib.core.thread;
 
 import ulib.sys.dios;
 import ulib.core.ownership;
 import ulib.core.atomic;
 
-/**
- * High-level thread API.
- * Provides a base class for creating threads
- */
 class Thread: Owner
 {
    protected:
@@ -102,7 +103,6 @@ class Thread: Owner
             initialized = false;
             return false;
         }
-        //running = uthreadIsRunning(cast(uint)threadId);
         return true;
     }
     

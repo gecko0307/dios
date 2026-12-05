@@ -34,9 +34,6 @@ DEALINGS IN THE SOFTWARE.
  * can store references to objects implementing Owned interface (and other Owner
  * objects as well). When an owner is deleted, its owned objects are also deleted.
  *
- * This module is not compatible with GC-collected objects. It can be used only with
- * rtld.core.memory. Using it with objects allocated any other way will cause application to crash.
- *
  * Copyright: Timur Gafarov 2017-2026.
  * License: $(LINK2 https://boost.org/LICENSE_1_0.txt, Boost License 1.0).
  * Authors: Timur Gafarov
