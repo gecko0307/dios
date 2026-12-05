@@ -31,9 +31,9 @@ module gscript.codegen;
 import ulib.libc.math;
 
 import gscript.arena;
-import gscript.utils.vec;
-import gscript.utils.dict;
-import gscript.utils.strutil;
+import gscript.vec;
+import gscript.dict;
+import gscript.strutil;
 import gscript.parser;
 import gscript.instructions;
 import gscript.dynamic;

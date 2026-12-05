@@ -30,8 +30,8 @@ module main;
 
 import ulib.sys.dios;
 import gscript.arena;
-import gscript.utils.vec;
-import gscript.utils.strutil;
+import gscript.vec;
+import gscript.strutil;
 
 import gscript;
 import gscript.sysutil;

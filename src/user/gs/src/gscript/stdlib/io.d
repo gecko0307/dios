@@ -29,7 +29,7 @@ DEALINGS IN THE SOFTWARE.
 module gscript.stdlib.io;
 
 import gscript.arena;
-import gscript.utils.strutil;
+import gscript.strutil;
 import gscript.dynamic;
 import gscript.vm;
 import gscript.sysutil;

@@ -30,8 +30,9 @@ module gscript.sysutil;
 
 import ulib.sys.dios;
 import ulib.libc.string;
+
 import gscript.arena;
-import gscript.utils.strutil;
+import gscript.strutil;
 
 /**
  * The few operating system services that GScript needs: console and file input/output, time.

@@ -33,10 +33,9 @@ import ulib.libc.math;
 import ulib.libc.string;
 
 import gscript.arena;
-import gscript.utils.vec;
-import gscript.utils.dict;
-import gscript.utils.strutil;
-import gscript.arena;
+import gscript.vec;
+import gscript.dict;
+import gscript.strutil;
 import gscript.instructions;
 import gscript.dynamic;
 import gscript.math;

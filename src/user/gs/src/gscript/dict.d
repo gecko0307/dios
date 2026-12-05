@@ -24,12 +24,13 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <https://unlicense.org>
 */
 
-module gscript.utils.dict;
+module gscript.dict;
 
 import ulib.sys.dios;
 import ulib.libc.string;
+
 import gscript.arena;
-import gscript.utils.strutil;
+import gscript.strutil;
 
 /**
  * A hash table with string keys and no garbage collector (open addressing).

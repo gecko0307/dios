@@ -29,7 +29,7 @@ DEALINGS IN THE SOFTWARE.
 module gscript.lexer;
 
 import gscript.arena;
-import gscript.utils.strutil;
+import gscript.strutil;
 
 /**
  * The lexer. The original used dlib's delimiter-based Lexer; this one reproduces its behavior:

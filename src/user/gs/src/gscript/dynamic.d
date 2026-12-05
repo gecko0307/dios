@@ -28,9 +28,10 @@ DEALINGS IN THE SOFTWARE.
 
 module gscript.dynamic;
 
-import gscript.arena;
-import gscript.utils.strutil;
 import ulib.libc.math;
+
+import gscript.arena;
+import gscript.strutil;
 
 /**
  * Dynamic values of GScript.

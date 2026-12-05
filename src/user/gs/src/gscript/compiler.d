@@ -29,7 +29,7 @@ DEALINGS IN THE SOFTWARE.
 module gscript.compiler;
 
 import gscript.arena;
-import gscript.utils.strutil;
+import gscript.strutil;
 import gscript.lexer;
 import gscript.parser;
 import gscript.codegen;

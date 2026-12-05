@@ -31,8 +31,8 @@ module gscript.serializer;
 import ulib.libc.string;
 
 import gscript.arena;
-import gscript.utils.vec;
-import gscript.utils.strutil;
+import gscript.vec;
+import gscript.strutil;
 import gscript.instructions;
 import gscript.dynamic;
 

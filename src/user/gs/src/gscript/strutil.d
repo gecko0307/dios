@@ -24,11 +24,12 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <https://unlicense.org>
 */
 
-module gscript.utils.strutil;
+module gscript.strutil;
 
 import ulib.libc.string;
+
 import gscript.arena;
-import gscript.utils.vec;
+import gscript.vec;
 
 /**
  * String helpers that need no garbage collector and no Phobos: character classes, comparison and

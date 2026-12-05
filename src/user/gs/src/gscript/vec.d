@@ -24,10 +24,11 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <https://unlicense.org>
 */
 
-module gscript.utils.vec;
+module gscript.vec;
 
 import ulib.sys.dios;
 import ulib.libc.string;
+
 import gscript.arena;
 
 /**
