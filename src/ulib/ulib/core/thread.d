@@ -27,168 +27,124 @@ DEALINGS IN THE SOFTWARE.
 */
 module ulib.core.thread;
 
-//import ulib.libc.time;
 import ulib.sys.dios;
+import ulib.core.ownership;
+import ulib.core.atomic;
 
 /**
- * Base class for creating threads
+ * High-level thread API.
+ * Provides a base class for creating threads
  */
-class Thread
+class Thread: Owner
 {
    protected:
     
-    void function() func;
-    void delegate() dlgt;
+    void function(void*) func;
+    void delegate(void*) dlgt;
     bool callFunc;
+    void* userdata;
     
    private:
     
     bool initialized = false;
+    shared(bool) running = false;
     int threadId = 0;
-    bool running = false;
     
    public:
-    
+
     /// Constructor. Initializes a thread using a function pointer
-    this(void function() func)
+    this(void function(void*) func, Owner owner = null)
     {
+        super(owner);
         this.func = func;
         callFunc = true;
     }
     
     /// Constructor. Initializes a thread using a delegate
-    this(void delegate() dlgt)
+    this(void delegate(void*) dlgt, Owner owner = null)
     {
+        super(owner);
         this.dlgt = dlgt;
         callFunc = false;
+    }
+    
+    /// Constructor. Initializes a thread using the class' own `entry` method
+    this(Owner owner = null)
+    {
+        super(owner);
+        this.dlgt = &entry;
+        callFunc = false;
+    }
+    
+    /// Override this.
+    void entry(void* userdata)
+    {
+        //
     }
     
     /// Destructor
     ~this()
     {
-        /*
-        version(Windows)
-        {
-            if (winThread)
-                CloseHandle(winThread);
-        }
-        else version(Posix)
-        {
-            if (initialized)
-                pthread_detach(posixThread);
-        }
-        */
+        if (initialized && threadId)
+            uthreadDetach(threadId);
     }
     
-    /++
     /// Starts the thread
-    final void start() nothrow @nogc
+    final bool start(void* userdata = null) nothrow @nogc
     {
-        version(Windows)
+        this.userdata = userdata;
+        atomicStore(&running, true);
+        initialized = true;
+        threadId = uthreadCreate(&diosThreadFunc, cast(void*)this);
+        if (threadId <= 0)
         {
-            if (winThread)
-                CloseHandle(winThread);
-            uint threadId;
-            winThread = CreateThread(null, cast(size_t)0, &winThreadFunc, cast(void*)this, cast(uint)0, &threadId);
-            assert(winThread !is null);
-            initialized = true;
+            atomicStore(&running, false);
+            initialized = false;
+            return false;
         }
-        else version(Posix)
-        {
-            running = true;
-            int error = pthread_create(&posixThread, null, &posixThreadFunc, cast(void*)this);
-            assert(error == 0);
-            initialized = true;
-        }
+        //running = uthreadIsRunning(cast(uint)threadId);
+        return true;
+    }
+    
+    // System thread entry point
+    private extern(C) static void diosThreadFunc(void* arg)
+    {
+        Thread t = cast(Thread)arg;
+        if (t is null)
+            return;
+        if (t.callFunc)
+            t.func(t.userdata);
+        else
+            t.dlgt(t.userdata);
+        atomicStore(&t.running, false);
     }
     
     /// Waits for the thread to terminate
     final void join() nothrow @nogc
     {
-        version(Windows)
-        {
-            WaitForMultipleObjects(1u, &winThread, 1, INFINITE);
-        }
-        else version(Posix)
-        {
-            pthread_join(posixThread, null);
-        }
+        if (threadId)
+            uthreadJoin(threadId, null);
     }
     
     /// Checks if thread is running
     final bool isRunning() nothrow @nogc
     {
-        version(Windows)
-        {
-            uint c = 0;
-            GetExitCodeThread(winThread, &c);
-            return (c == STILL_ACTIVE);
-        }
-        else version(Posix)
-        {
-            return running;
-        }
-        else
-        {
-            return false;
-        }
+        return threadId > 0 && atomicLoad(&running);
     }
     
     /// Stops the thread immediately. This functionality is unsafe, use with care
     final void terminate() nothrow @nogc
     {
-        version(Windows)
+        if (threadId)
         {
-            TerminateThread(winThread, 1);
-        }
-        else version(Posix)
-        {
-            pthread_cancel(posixThread);
-        }
-    }
-    
-    version(Windows)
-    {
-        // Thread entry point for Windows
-        private extern(Windows) static uint winThreadFunc(const(void)* lpParam)
-        {
-            Thread t = cast(Thread)lpParam;
-            if (t.callFunc)
-                t.func();
-            else
-                t.dlgt();
-            return 0;
-        }
-    }
-    else version(Posix)
-    {
-        // Thread entry point for POSIX
-        private extern(C) static void* posixThreadFunc(void* arg)
-        {
-            Thread t = cast(Thread)arg;
-            if (t.callFunc)
-                t.func();
-            else
-                t.dlgt();
-            t.running = false;
-            return null;
+            uthreadCancel(threadId);
+            atomicStore(&running, false);
         }
     }
     
     /// Wait for specified amout of milliseconds
-    static void sleep(uint msec) nothrow @nogc
+    static void sleep(ulong msec) nothrow @nogc
     {
-        version(Windows)
-        {
-            Sleep(msec);
-        }
-        else version(Posix)
-        {
-            timespec ts;
-            ts.tv_sec = msec / 1000;
-            ts.tv_nsec = (msec % 1000) * 1000000;
-            nanosleep(&ts, null);
-        }
+        sys_call(SYS_SLEEP, msec, 0, 0);
     }
-    ++/
 }

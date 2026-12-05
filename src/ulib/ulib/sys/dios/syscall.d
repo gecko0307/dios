@@ -308,7 +308,7 @@ uint ugettid() @nogc nothrow
     return cast(uint)sys_call(SYS_GETTID, 0, 0, 0);
 }
 
-alias UThreadFunction = extern(C) void function(void*) @nogc nothrow;
+alias UThreadFunction = extern(C) void function(void*); // @nogc nothrow;
 extern(C) void uthreadReturnStub();
 
 /**
