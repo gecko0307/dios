@@ -45,6 +45,7 @@ import gscript.stdlib.lib;
 import gscript.stdlib.str;
 import gscript.stdlib.io;
 import gscript.stdlib.time;
+import gscript.stdlib.window;
 
 /**
  * The GScript virtual machine (freestanding version).
@@ -2020,6 +2021,7 @@ GsVirtualMachine* gsVmCreate()
     vm.globals.set("string", gsObject(&gsCreateStr(&vm.heap).base));
     vm.globals.set("io", gsObject(&gsCreateIO(&vm.heap).base));
     vm.globals.set("time", gsObject(&gsCreateTime(&vm.heap).base));
+    vm.globals.set("window", gsObject(&gsCreateWindow(&vm.heap).base));
     vm.globals.set("channel", gsNativeMethod(gsBind(&vm.heap, &vmCreateChannel, vm)));
 
     vm.mainThread = gsNewThread(vm);
