@@ -29,7 +29,7 @@ DEALINGS IN THE SOFTWARE.
 module main;
 
 import ulib.sys.dios;
-import gscript.utils.arena;
+import gscript.arena;
 import gscript.utils.vec;
 import gscript.utils.strutil;
 

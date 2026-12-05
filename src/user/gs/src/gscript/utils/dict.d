@@ -28,7 +28,7 @@ module gscript.utils.dict;
 
 import ulib.sys.dios;
 import ulib.libc.string;
-import gscript.utils.arena;
+import gscript.arena;
 import gscript.utils.strutil;
 
 /**

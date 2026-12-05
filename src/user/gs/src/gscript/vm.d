@@ -32,7 +32,7 @@ import ulib.sys.dios;
 import ulib.libc.math;
 import ulib.libc.string;
 
-import gscript.utils.arena;
+import gscript.arena;
 import gscript.utils.vec;
 import gscript.utils.dict;
 import gscript.utils.strutil;

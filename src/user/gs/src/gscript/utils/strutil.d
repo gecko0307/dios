@@ -27,7 +27,7 @@ For more information, please refer to <https://unlicense.org>
 module gscript.utils.strutil;
 
 import ulib.libc.string;
-import gscript.utils.arena;
+import gscript.arena;
 import gscript.utils.vec;
 
 /**

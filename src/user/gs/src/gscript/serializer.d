@@ -30,7 +30,7 @@ module gscript.serializer;
 
 import ulib.libc.string;
 
-import gscript.utils.arena;
+import gscript.arena;
 import gscript.utils.vec;
 import gscript.utils.strutil;
 import gscript.instructions;

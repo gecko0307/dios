@@ -28,7 +28,7 @@ module gscript.utils.vec;
 
 import ulib.sys.dios;
 import ulib.libc.string;
-import gscript.utils.arena;
+import gscript.arena;
 
 /**
  * A growable array without a garbage collector.

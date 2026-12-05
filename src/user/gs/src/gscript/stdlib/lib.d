@@ -28,7 +28,7 @@ DEALINGS IN THE SOFTWARE.
 
 module gscript.stdlib.lib;
 
-import gscript.utils.arena;
+import gscript.arena;
 import gscript.dynamic;
 import gscript.instructions;
 import gscript.vm;

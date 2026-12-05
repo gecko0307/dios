@@ -30,7 +30,7 @@ module gscript.codegen;
 
 import ulib.libc.math;
 
-import gscript.utils.arena;
+import gscript.arena;
 import gscript.utils.vec;
 import gscript.utils.dict;
 import gscript.utils.strutil;
