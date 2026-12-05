@@ -21,7 +21,7 @@ DIOS 0.16.0 - 5 Dec, 2026
 - **GScript**:
   - New built-in program `gs` - a [GScript 3](https://github.com/gecko0307/gscript3) compiler and virtual machine
 - **Timezone**
-  - New built-in program `timezone` that reports the system timezone and allows to easily set it (run `timezone set MINUTES`).
+  - New built-in program `timezone` that reports the system timezone and allows to easily set it (run `timezone set MINUTES`). After the change, reboot is required to apply it.
 
 DIOS 0.15.0 - 4 Dec, 2026
 -------------------------
