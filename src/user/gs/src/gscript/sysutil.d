@@ -111,7 +111,10 @@ bool gsReadFile(Arena* arena, const(char)[] path, string* contents)
     size_t got = 0;
     while (got < size)
     {
-        long n = uread(fd, space.ptr + got, size - got);
+        size_t want = size - got;
+        if (want > 1024 * 1024)
+            want = 1024 * 1024; // the system call reads at most 2 MiB at a time
+        long n = uread(fd, space.ptr + got, want);
         if (n <= 0)
             break;
         got += cast(size_t)n;

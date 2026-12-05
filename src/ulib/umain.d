@@ -63,6 +63,7 @@ extern(C) int umain(const(char)* rawArgs) @nogc nothrow
         if (!*p)
             break;
         ++argc;
+        ++charsSize; // the terminating zero byte of the argument
         while (*p && !isSpace(*p))
         {
             ++charsSize;
