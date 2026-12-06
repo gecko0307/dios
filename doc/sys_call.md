@@ -46,7 +46,7 @@ Group 1 - process control, memory control, system info:
 - `SYS_DATETIME` (9) - retrieves current date and time. `a0` is a pointer to an output `DateTime` struct; `a1` is 0 for UTC or non-zero for local time. Returns 0. The local UTC offset is a signed number of minutes east of UTC in `/kernel/timezone.txt` (for example, `180` means UTC+03:00); a missing or invalid file defaults to 0
 - `SYS_RANDOM` (10) - generates a random number. This function currently directly uses a hardware RNG (RDRAND)
 - `SYS_SPAWN` (11) - executes a userspace program (ELF64 binary). `a0` is the path to an executable, `a1` is a zero-terminated arguments string, `a2` - stdout descriptor (where `SYS_WRITE` output goes): `STDOUT_CONSOLE`, `STDOUT_INHERIT`, or a channel from `SYS_TTY_CREATE`
-- `SYS_STR` (12) - retrieves a system information string to a user-provided buffer. `a0` - output buffer, `a1` - buffer size in bytes, `a2` - string identifier: `SYS_STR_VERSION` or `SYS_STR_ABOUT`. Returns number of bytes actually written, or -1 on error
+- `SYS_STR` (12) - retrieves a system information string to a user-provided buffer (**without** a null-terminator). `a0` - output buffer, `a1` - buffer size in bytes, `a2` - string identifier `SYS_STR_*`. If `a0` is null, or `a1` is 0, nothing is written and the full length of a system string in bytes is returned. Otherwise returns number of bytes actually written, or -1 on error
 - `SYS_TASK_ALIVE` (13) - returns 1 if a task is running, 0 otherwise. `a0` is a task ID
 - `SYS_TASK_FIND` (14) - returns the ID of the oldest running task whose name is the given string. `a0` is the name (without the directory and `.elf` extension). Returns 0 if there is none, -1 on error
 - `SYS_CPUFEATURES` (15) - returns bit flags indicating CPU extensions, such as SSE2, AVX, FMA3 and others
@@ -128,8 +128,10 @@ Recognized by `SYS_STR`:
 ```d
 enum: uint
 {
-    SYS_STR_VERSION = 0,
-    SYS_STR_ABOUT = 1
+    SYS_STR_VERSION  = 0,
+    SYS_STR_ABOUT    = 1,
+    SYS_STR_PROCNAME = 2,
+    SYS_STR_PROCPATH = 3
 }
 ```
 
