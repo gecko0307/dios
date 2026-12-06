@@ -2,7 +2,9 @@ DIOS 0.17.0 - TBD
 -----------------
 - **Kernel**:
   - New system strings: `SYS_STR_PROCNAME`, `SYS_STR_PROCPATH`
+  - Inter-process communication protocol
 - **ulib**:
+  - `ulib.sys.dios.ipc`
   - New system functions `uprocName`, `uprocPath`
   - Formatted file output in `ulib.core.io`
   - `String.toFile`.

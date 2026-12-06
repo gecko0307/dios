@@ -40,14 +40,15 @@ Kernel:
 - PS/2 keyboard and mouse
 - A shell with built-in kernel commands; shell scripts
 - Basic multi-tasking userspace in Ring 3; multithreading; system calls; spawning processes from other processes
+- Standard output channels
+- Inter-process communication
 - Virtual filesystem; multiple mount points; any detected volume can be mounted as the filesystem root
 - RAM filesystem image loaded from a TAR archive (`rootfs.tar`) provided by the bootloader
 - SATA disk partitioning and FAT32 formatting
-- Standard output channels
 
 Userland:
 
-- Work-in-progress appliation runtime library (ulib)
+- Work-in-progress application runtime library (ulib)
 - Work-in-progress libc
 - Graphics server (GFXD), windowed applications, transparent windows
 - Work-in-progress desktop manager with a taskbar
