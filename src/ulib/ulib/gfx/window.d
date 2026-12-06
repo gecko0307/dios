@@ -56,6 +56,8 @@ struct Window
     uint id;                // kernel surface id, 0 = not open
     Canvas canvas;          // draw here
     bool serverRunning;     // is a graphics server running? (kept up to date by windowPoll)
+    bool visible;
+    bool firstCommit;       // show automatically on the first commit unless explicitly shown/hidden
     uint flags;             // GFX_WIN_* requested from the window manager (see windowSetHints)
     int posX, posY;         // ... and the position that goes with GFX_WIN_POSITION
     ubyte opacity;          // whole-window opacity: 0 transparent, 255 opaque
@@ -76,6 +78,16 @@ private void windowSendHints(Window* win) @nogc nothrow
     e.a = cast(int)win.flags;
     e.b = win.posX;
     e.c = win.posY;
+    ugfxSend(win.id, &e);
+}
+
+private void windowSendVisibility(Window* win) @nogc nothrow
+{
+    if (win.id == 0)
+        return;
+    GfxEvent e;
+    e.type = GFX_EV_WM_VISIBILITY;
+    e.a = win.visible ? 1 : 0;
     ugfxSend(win.id, &e);
 }
 
@@ -149,8 +161,8 @@ private void windowSendResizeRefused(Window* win, int w, int h) @nogc nothrow
 }
 
 /**
- * Opens a window of width x height pixels (black). False if it could not be created
- * (too big, too many windows, out of memory).
+ * Creates a hidden window of width x height pixels (black). The first windowCommit() shows it,
+ * after the client has initialized its contents and properties. windowShow() can show it explicitly.
  */
 bool windowCreate(Window* win, uint width, uint height) @nogc nothrow
 {
@@ -162,7 +174,7 @@ bool windowCreate(Window* win, uint width, uint height) @nogc nothrow
     d.pixels = null;
     d.owner = 0;
     d.replaces = 0;
-    if (ugfxSurfaceCreate(&d) != 0)
+    if (ugfxSurfaceCreateWithFlags(&d, GFX_SURFACE_CREATE_HIDDEN) != 0)
         return false;
 
     win.id = d.id;
@@ -170,6 +182,8 @@ bool windowCreate(Window* win, uint width, uint height) @nogc nothrow
     win.canvas.width = cast(int)d.width;
     win.canvas.height = cast(int)d.height;
     win.canvas.stride = cast(int)(d.stride / 4);
+    win.visible = false;
+    win.firstCommit = true;
     win.flags = 0;
     win.opacity = 255;
     win.posX = 0;
@@ -200,6 +214,28 @@ void windowSetHints(Window* win, uint flags, int x, int y) @nogc nothrow
     win.posX = x;
     win.posY = y;
     windowSendHints(win);
+}
+
+/// Shows the window with the current hints and position.
+void windowShow(Window* win) @nogc nothrow
+{
+    win.firstCommit = false;
+    if (!win.visible)
+    {
+        win.visible = true;
+        windowSendVisibility(win);
+    }
+}
+
+/// Hides the window without destroying its surface or contents.
+void windowHide(Window* win) @nogc nothrow
+{
+    win.firstCommit = false;
+    if (win.visible)
+    {
+        win.visible = false;
+        windowSendVisibility(win);
+    }
 }
 
 /// Moves a window that has the GFX_WIN_POSITION hint (or gives it one) to x, y on the screen.
@@ -328,7 +364,7 @@ bool windowResize(Window* win, uint width, uint height) @nogc nothrow
     d.pixels = null;
     d.owner = 0;
     d.replaces = win.id;
-    if (ugfxSurfaceCreate(&d) != 0)
+    if (ugfxSurfaceCreateWithFlags(&d, GFX_SURFACE_CREATE_HIDDEN) != 0)
         return false;
 
     Canvas next;
@@ -341,7 +377,10 @@ bool windowResize(Window* win, uint width, uint height) @nogc nothrow
     uint old = win.id;
     win.id = d.id;
     win.canvas = next;
-    windowCommit(win);                  // the server swaps surfaces when this arrives
+    if (win.firstCommit)
+        ugfxSurfaceCommit(win.id, null); // swapping the initial surface is not the ready-to-show commit
+    else
+        windowCommit(win);              // the server swaps surfaces when this arrives
     ugfxSurfaceDestroy(old);
     return true;
 }
@@ -349,12 +388,16 @@ bool windowResize(Window* win, uint width, uint height) @nogc nothrow
 /// Tells the server that all of the window changed.
 void windowCommit(Window* win) @nogc nothrow
 {
+    if (win.firstCommit)
+        windowShow(win);
     ugfxSurfaceCommit(win.id, null);
 }
 
 /// Tells the server that only x, y, w, h changed (cheaper when it can do something with that).
 void windowCommitRect(Window* win, int x, int y, int w, int h) @nogc nothrow
 {
+    if (win.firstCommit)
+        windowShow(win);
     GfxRect r;
     r.x = x;
     r.y = y;
@@ -380,13 +423,13 @@ void windowHandleEvent(Window* win, GfxEvent* ev) @nogc nothrow
         // A server that starts knows nothing about us yet (hints sent before it were dropped)
         if (ev.a != 0)
         {
-            if (win.flags != 0)
-                windowSendHints(win);
+            windowSendHints(win);
             windowSendOpacity(win);
             if (win.minW != 0 || win.minH != 0 || win.maxW != 0 || win.maxH != 0)
                 windowSendLimits(win);
             if (win.title[0] != 0)
                 windowSendTitle(win);
+            windowSendVisibility(win);
         }
     }
     else if (ev.type == GFX_EV_RESIZE && ev.surface == win.id)
@@ -421,6 +464,8 @@ void windowClose(Window* win) @nogc nothrow
     if (win.id != 0)
         ugfxSurfaceDestroy(win.id);
     win.id = 0;
+    win.visible = false;
+    win.firstCommit = false;
     win.canvas.pixels = null;
     win.canvas.width = 0;
     win.canvas.height = 0;

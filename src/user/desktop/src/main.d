@@ -37,6 +37,8 @@ import config;
 import wallpaper;
 import taskbar;
 import menu;
+import toast;
+import ulib.sys.dios.notification;
 
 void openTerminal()
 {
@@ -174,6 +176,16 @@ int main(string[] args)
     bool taskbarChanged = false;
     uint clickedSurface = 0;
     ulong nextClockCheck = uticks() + 1000;
+    IpcEndpoint notificationEndpoint = 0;
+    long notificationEndpointResult = ipcEndpointCreate(0);
+    if (notificationEndpointResult > 0)
+        notificationEndpoint = cast(IpcEndpoint)notificationEndpointResult;
+    else
+        uprintf("desktop: cannot create notification endpoint (%d)\n", cast(int)notificationEndpointResult);
+
+    DesktopToast toast;
+    ulong nextBrokerRegistration = 0;
+    bool brokerUnavailableReported = false;
 
     while(running)
     {
@@ -192,6 +204,7 @@ int main(string[] args)
                 windowHandleEvent(&desktop, &event);
             else if (event.surface == taskbarWindow.id)
                 windowHandleEvent(&taskbarWindow, &event);
+            toastHandleEvent(&toast, &event);
             if (menuIsOpen(&menu) && event.surface == menu.window.id)
                 windowHandleEvent(&menu.window, &event);
 
@@ -246,6 +259,56 @@ int main(string[] args)
             
             got = ugfxPoll(&event, 0);
         }
+
+        if (notificationEndpoint != 0)
+        {
+            ulong now = uticks();
+            if (now >= nextBrokerRegistration)
+            {
+                NotifyRegistration registration;
+                registration.type = NOTIFY_REGISTER_DESKTOP;
+                registration.reserved = 0;
+                int registrationResult = ipcSend(notificationEndpoint, IPC_BROKER_ENDPOINT,
+                    &registration, NotifyRegistration.sizeof);
+                if (registrationResult == 0)
+                    brokerUnavailableReported = false;
+                else if (!brokerUnavailableReported)
+                {
+                    uprintf("desktop: notification registration failed (%d); will retry\n",
+                        registrationResult);
+                    brokerUnavailableReported = true;
+                }
+                nextBrokerRegistration = now + 1000;
+            }
+
+            align(8) ubyte[IPC_MAX_MESSAGE_SIZE] notificationBuffer;
+            for (;;)
+            {
+                IpcMessageInfo notificationInfo;
+                int received = ipcTryReceive(notificationEndpoint,
+                    notificationBuffer.ptr, notificationBuffer.length, &notificationInfo);
+                if (received == 0)
+                    break;
+                if (received < 0)
+                {
+                    uprintf("desktop: notification receive failed (%d)\n", received);
+                    ipcEndpointClose(notificationEndpoint);
+                    notificationEndpoint = 0;
+                    break;
+                }
+
+                NotifyHeader header;
+                if (!notifyParse(notificationBuffer.ptr, notificationInfo.length, &header))
+                    continue;
+
+                const(char)* text = cast(const(char)*)(notificationBuffer.ptr + NotifyHeader.sizeof);
+                const(char)[] title = text[0 .. header.titleLength];
+                const(char)[] content = text[header.titleLength .. header.titleLength + header.contentLength];
+                if (!toastShow(&toast, &menuFont, &gfxInfo, title, content))
+                    uputs("desktop: could not display notification\n");
+            }
+            toastExpire(&toast, now);
+        }
         if (uticks() >= nextClockCheck)
         {
             nextClockCheck = uticks() + 1000;
@@ -295,6 +358,9 @@ int main(string[] args)
     }
 
     menuClose(&menu);
+    toastClose(&toast);
+    if (notificationEndpoint != 0)
+        ipcEndpointClose(notificationEndpoint);
     windowClose(&taskbarWindow);
     windowClose(&desktop);
     

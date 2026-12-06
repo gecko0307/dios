@@ -99,7 +99,7 @@ enum ulong SYS_GFX_POLL            = 10;
 // Event types (UserGfxEvent.type). Meaning of the fields a, b, c, d:
 enum uint GFX_EV_NONE           = 0;
 // kernel -> server
-enum uint GFX_EV_SURFACE_NEW    = 1;    // surface; a = width, b = height, c = owner task id, d = id of the surface it replaces (0: none)
+enum uint GFX_EV_SURFACE_NEW    = 1;    // surface; a = width, b = height, c = owner task id, d = replaces (0: none), reserved = create flags
 enum uint GFX_EV_SURFACE_DAMAGE = 2;    // surface; a, b, c, d = x, y, w, h that changed (merged)
 enum uint GFX_EV_SURFACE_GONE   = 3;    // surface; the owner is gone. Drop it, then gfx_server_unmap it
 enum uint GFX_EV_VISIBLE        = 4;    // a = 1: you own the screen now (repaint ALL), 0: you lost it
@@ -113,6 +113,8 @@ enum uint GFX_EV_CLOSE          = 34;   // the user asked to close the window
 enum uint GFX_EV_RESIZE         = 35;   // a, b = size the window manager wants for the drawable area
 // From here on: free for you. Clients may only send these (to the server); the server may send anything.
 enum uint GFX_EV_USER           = 0x1000;
+enum uint GFX_EV_WM_VISIBILITY  = GFX_EV_USER + 9;
+enum uint GFX_SURFACE_CREATE_HIDDEN = 1;
 
 enum uint GFX_MOD_SHIFT = 1;
 enum uint GFX_MOD_CTRL  = 2;
@@ -172,6 +174,7 @@ struct GfxSurface
 {
     bool used;
     bool ownerGone;     // owner exited or destroyed it; lives on until the server unmaps it
+    uint createFlags;
     uint id;            // never reused
     uint ownerSlot;     // Task.slot of the owner (taskAt)
     uint ownerId;
@@ -288,11 +291,12 @@ UserGfxEvent evMake(uint type, uint surface, int a, int b, int c, int d) @nogc n
     return e;
 }
 
-void postToServer(uint type, uint surface, int a, int b, int c, int d) @nogc nothrow
+void postToServer(uint type, uint surface, int a, int b, int c, int d, uint reserved = 0) @nogc nothrow
 {
     if (gsrv.taskId == 0)
         return;
     UserGfxEvent e = evMake(type, surface, a, b, c, d);
+    e.reserved = reserved;
     evqPush(&gsrvQueue, &e);
 }
 
@@ -721,7 +725,7 @@ long sysGfxServerBegin() @nogc nothrow
         if (!s.used || s.ownerGone)
             continue;
         s.serverVa = 0;
-        postToServer(GFX_EV_SURFACE_NEW, s.id, cast(int)s.width, cast(int)s.height, cast(int)s.ownerId, 0);
+        postToServer(GFX_EV_SURFACE_NEW, s.id, cast(int)s.width, cast(int)s.height, cast(int)s.ownerId, 0, s.createFlags);
         s.damaged = true;
         s.dx0 = 0;
         s.dy0 = 0;
@@ -819,9 +823,11 @@ long sysGfxServerUnmap(ulong id) @nogc nothrow
     return 0;
 }
 
-long sysGfxSurfaceCreate(ulong descPtr) @nogc nothrow
+long sysGfxSurfaceCreate(ulong descPtr, ulong createFlags) @nogc nothrow
 {
     if (!procUserOk(descPtr, UserGfxSurface.sizeof, true))
+        return -1;
+    if ((createFlags & ~cast(ulong)GFX_SURFACE_CREATE_HIDDEN) != 0)
         return -1;
     UserGfxSurface* d = cast(UserGfxSurface*)descPtr;
     uint w = d.width;
@@ -862,6 +868,7 @@ long sysGfxSurfaceCreate(ulong descPtr) @nogc nothrow
 
     s.used = true;                      // claimed first: shmFindVa and the mapping see it
     s.ownerGone = false;
+    s.createFlags = cast(uint)createFlags;
     s.id = gsurfNextId++;
     s.ownerSlot = slotOf(cur);
     s.ownerId = cur.id;
@@ -887,7 +894,7 @@ long sysGfxSurfaceCreate(ulong descPtr) @nogc nothrow
     d.owner = cur.id;
     d.replaces = 0;
 
-    postToServer(GFX_EV_SURFACE_NEW, s.id, cast(int)w, cast(int)h, cast(int)cur.id, cast(int)replaces);
+    postToServer(GFX_EV_SURFACE_NEW, s.id, cast(int)w, cast(int)h, cast(int)cur.id, cast(int)replaces, s.createFlags);
     // A program that replaces its own surface already knows whether a server is running
     if (replaces == 0)
         postToOwner(s, GFX_EV_SERVER, gsrv.taskId != 0 ? 1 : 0, 0, 0, 0);
@@ -998,7 +1005,7 @@ extern(C) long gfxsrvSyscall(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothr
         case SYS_GFX_SERVER_PRESENT:  return sysGfxServerPresent(a0, a1, a2);
         case SYS_GFX_SERVER_MAP:      return sysGfxServerMap(a0);
         case SYS_GFX_SERVER_UNMAP:    return sysGfxServerUnmap(a0);
-        case SYS_GFX_SURFACE_CREATE:  return sysGfxSurfaceCreate(a0);
+        case SYS_GFX_SURFACE_CREATE:  return sysGfxSurfaceCreate(a0, a1);
         case SYS_GFX_SURFACE_COMMIT:  return sysGfxSurfaceCommit(a0, a1);
         case SYS_GFX_SURFACE_DESTROY: return sysGfxSurfaceDestroy(a0);
         case SYS_GFX_SEND:            return sysGfxSend(a0, a1);

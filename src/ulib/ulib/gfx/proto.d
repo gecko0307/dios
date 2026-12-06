@@ -63,7 +63,7 @@ enum ulong SYS_GFX_POLL            = SYS_GFX + 10;
 enum uint GFX_EV_NONE           = 0;
 
 // kernel -> server
-enum uint GFX_EV_SURFACE_NEW    = 1;    // surface; a = width, b = height, c = owner task id, d = id of the surface it replaces (0: none)
+enum uint GFX_EV_SURFACE_NEW    = 1;    // surface; a = width, b = height, c = owner task id, d = replaces (0: none), reserved = create flags
 enum uint GFX_EV_SURFACE_DAMAGE = 2;    // surface; a, b, c, d = x, y, w, h that changed (merged)
 enum uint GFX_EV_SURFACE_GONE   = 3;    // surface; the owner is gone. Drop it, then ugfxServerUnmap() it
 enum uint GFX_EV_VISIBLE        = 4;    // a = 1: you own the screen now (repaint ALL), 0: you lost it
@@ -93,6 +93,7 @@ enum uint GFX_EV_WM_TASK_RESET  = GFX_EV_USER + 5;  // server -> desktop; clear 
 enum uint GFX_EV_WM_TITLE       = GFX_EV_USER + 6;  // client -> server; one chunk of the title: a-d = 16 bytes of it, reserved = GFX_TITLE_* (see below)
 enum uint GFX_EV_WM_TASK_TITLE  = GFX_EV_USER + 7;  // server -> desktop; one chunk: a = window id, b-d = 12 bytes of the title, reserved = GFX_TITLE_*
 enum uint GFX_EV_WM_OPACITY     = GFX_EV_USER + 8;  // client -> server; a = whole-window opacity, 0 transparent .. 255 opaque
+enum uint GFX_EV_WM_VISIBILITY  = GFX_EV_USER + 9;  // client -> server; a = 1 shown, 0 hidden
 
 /*
  * Window titles. A title is up to GFX_WM_TITLE_MAX bytes (without the terminating NUL), longer than what one event can
@@ -124,6 +125,9 @@ enum uint GFX_WIN_TOP        = 16;      // always above all other windows (popup
 enum uint GFX_WIN_RESIZABLE  = 32;      // the user can drag its edges and corners; the client gets GFX_EV_RESIZE (ignored with GFX_WIN_BORDERLESS)
 enum uint GFX_WIN_NOFOCUS    = 64;      // clicking this window does not give it keyboard focus
 enum uint GFX_WIN_ALL        = 127;
+
+// Flags passed to ugfxSurfaceCreate().
+enum uint GFX_SURFACE_CREATE_HIDDEN = 1; // GFXD initially hides the new window
 
 // GfxEvent.c of GFX_EV_WM_TASK_STATE
 enum int GFX_TASK_MINIMIZED = 1;
@@ -243,9 +247,14 @@ int ugfxSend(uint surface, const(GfxEvent)* ev) @nogc nothrow
  * Creates a drawable area: fill in `width` and `height`; on success `id`, `stride` and
  * `pixels` are set and 0 is returned. The pixels start out black (0).
  */
+int ugfxSurfaceCreateWithFlags(GfxSurfaceDesc* desc, uint flags) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_GFX_SURFACE_CREATE, cast(ulong)desc, flags, 0);
+}
+
 int ugfxSurfaceCreate(GfxSurfaceDesc* desc) @nogc nothrow
 {
-    return cast(int)sys_call(SYS_GFX_SURFACE_CREATE, cast(ulong)desc, 0, 0);
+    return ugfxSurfaceCreateWithFlags(desc, 0);
 }
 
 /// Tells the server that `rect` part of the surface is changed (`null`: all of it).

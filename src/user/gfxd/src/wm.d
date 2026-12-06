@@ -80,6 +80,7 @@ module wm;
  * This module only decides; drawing is render.d. Changes to what is on screen are reported as
  * damage rectangles (wmTakeDamage), so that render.d redraws just those.
  *
+ * Hidden windows are kept mapped but do not render, receive input, or appear in the taskbar.
  * Minimized windows are kept mapped but removed from the visible stacking order. The desktop
  * taskbar receives window state through the graphics event protocol and asks us to activate one.
  * Keyboard shortcuts (Alt+Tab needs a modifier the kernel does not report yet) remain future work.
@@ -126,6 +127,7 @@ enum int WM_EDGE_B = 8;
 struct WmWindow
 {
     bool used;
+    bool hidden;
     bool minimized;
     bool maximized;     // filling the work area (see wmMaximize). restX.. is what to go back to
     int restX, restY;   // position of the drawable area and size before it was maximized
@@ -237,6 +239,7 @@ void wmInit(int screenW, int screenH)
 bool wmDecorated(const(WmWindow)* w) { return (w.flags & GFX_WIN_BORDERLESS) == 0; }
 bool wmIsBottom(const(WmWindow)* w) { return (w.flags & GFX_WIN_BOTTOM) != 0; }
 bool wmNoFocus(const(WmWindow)* w) { return (w.flags & GFX_WIN_NOFOCUS) != 0; }
+bool wmHidden(const(WmWindow)* w) { return w.hidden; }
 
 /// The stacking layer of a set of flags: 0 = BOTTOM, 1 = ordinary, 2 = TOP. wmOrder is sorted by layer.
 int wmLayerOfFlags(uint flags)
@@ -379,6 +382,8 @@ int wmCursorEdges()
 int wmHitPart(int idx, int px, int py)
 {
     const(WmWindow)* w = &wmWindows[idx];
+    if (wmHidden(w) || w.minimized)
+        return WM_PART_NONE;
     if (px >= w.x && py >= w.y && px < w.x + w.canvas.width && py < w.y + w.canvas.height)
         return WM_PART_CLIENT;
     if (wmEdgesAt(w, px, py) != 0)
@@ -447,6 +452,8 @@ void wmAddDamage(int x, int y, int w, int h)
 void wmDamageFrame(int idx)
 {
     const(WmWindow)* w = &wmWindows[idx];
+    if (wmHidden(w) || w.minimized)
+        return;
     wmAddDamage(wmFrameX(w), wmFrameY(w), wmFrameW(w), wmFrameH(w));
 }
 
@@ -554,13 +561,14 @@ private void wmSendMouseLeave(int idx)
 
 private bool wmHasTaskButton(const(WmWindow)* w)
 {
-    return w.used && wmLayer(w) == 1;
+    return w.used && !wmHidden(w) && wmLayer(w) == 1;
 }
 
 private int wmDesktopWindow()
 {
     for (int i = 0; i < WM_MAX_WINDOWS; i++)
-        if (wmWindows[i].used && (wmWindows[i].flags & GFX_WIN_DESKTOP) == GFX_WIN_DESKTOP)
+        if (wmWindows[i].used && !wmHidden(&wmWindows[i]) &&
+            (wmWindows[i].flags & GFX_WIN_DESKTOP) == GFX_WIN_DESKTOP)
             return i;
     return -1;
 }
@@ -723,7 +731,8 @@ private int wmNextFocusable(int exclude)
     for (int i = wmCount - 1; i >= 0; i--)
     {
         int idx = wmOrder[i];
-        if (idx != exclude && !wmNoFocus(&wmWindows[idx]))
+        if (idx != exclude && !wmHidden(&wmWindows[idx]) && !wmWindows[idx].minimized &&
+            !wmNoFocus(&wmWindows[idx]))
             return idx;
     }
     return -1;
@@ -734,7 +743,8 @@ private int wmNextAboveBottom(int exclude)
     for (int i = wmCount - 1; i >= 0; i--)
     {
         int idx = wmOrder[i];
-        if (idx != exclude && !wmIsBottom(&wmWindows[idx]) && !wmNoFocus(&wmWindows[idx]))
+        if (idx != exclude && !wmHidden(&wmWindows[idx]) && !wmWindows[idx].minimized &&
+            !wmIsBottom(&wmWindows[idx]) && !wmNoFocus(&wmWindows[idx]))
             return idx;
     }
     return -1;
@@ -814,7 +824,7 @@ void wmMinimize(int idx)
 /// Gives the keyboard to window `idx` (-1: nobody). The windows are told, the frames redrawn.
 void wmSetFocus(int idx)
 {
-    if (idx >= 0 && (wmWindows[idx].minimized || wmNoFocus(&wmWindows[idx])))
+    if (idx >= 0 && (wmHidden(&wmWindows[idx]) || wmWindows[idx].minimized || wmNoFocus(&wmWindows[idx])))
         idx = -1;
     if (idx == wmFocus)
         return;
@@ -860,7 +870,7 @@ private void wmRestack(int idx)
 /// Moves window `idx` in front of all others of its layer (see wmRestack).
 void wmRaise(int idx)
 {
-    if (wmWindows[idx].minimized)
+    if (wmHidden(&wmWindows[idx]) || wmWindows[idx].minimized)
         return;
     // Already in front? Then it is the last window that is not in a higher layer.
     int layer = wmLayer(&wmWindows[idx]);
@@ -946,6 +956,8 @@ private void wmSnapPosition(int idx, int* nx, int* ny)
         if (o == idx)
             continue;
         const(WmWindow)* ow = &wmWindows[o];
+        if (wmHidden(ow) || ow.minimized)
+            continue;
         int ol = wmFrameX(ow);
         int ot = wmFrameY(ow);
         int or_ = ol + wmFrameW(ow);
@@ -985,7 +997,7 @@ private void wmDragWindow(int idx, int nx, int ny)
 
 /// A program created a surface (GFX_EV_SURFACE_NEW): map it and give it a window.
 /// Returns the window index, or -1 (too many windows, or the kernel refused to map it).
-int wmAdd(uint surface, uint owner)
+int wmAdd(uint surface, uint owner, bool initiallyHidden)
 {
     int slot = -1;
     for (int i = 0; i < WM_MAX_WINDOWS; i++)
@@ -1007,6 +1019,7 @@ int wmAdd(uint surface, uint owner)
     WmWindow* w = &wmWindows[slot];
     *w = WmWindow.init;                     // no leftovers of a window that used this slot before
     w.used = true;
+    w.hidden = initiallyHidden;
     w.taskId = wmNextTaskId++;
     if (wmNextTaskId == 0)
         wmNextTaskId = 1;
@@ -1024,8 +1037,76 @@ int wmAdd(uint surface, uint owner)
 
     wmRestack(slot);
     wmDamageFrame(slot);
-    wmSetFocus(slot);                       // new windows get the keyboard
+    if (!w.hidden)
+        wmSetFocus(slot);                   // new visible windows get the keyboard
     return slot;
+}
+
+/// Shows or hides a window without changing its surface, hints, or contents.
+void wmSetVisibility(int idx, bool visible)
+{
+    WmWindow* w = &wmWindows[idx];
+    if (w.hidden == !visible)
+        return;
+
+    bool wasTask = wmHasTaskButton(w);
+    bool wasDesktop = (w.flags & GFX_WIN_DESKTOP) == GFX_WIN_DESKTOP;
+    wmDamageFrame(idx);                     // remove the old frame before it becomes hidden
+    w.hidden = !visible;
+
+    if (w.hidden)
+    {
+        bool sentLeave = false;
+        if (wmGrab == idx)
+        {
+            if (wmGrabClient)
+            {
+                wmSendMouseLeave(idx);
+                sentLeave = true;
+            }
+            wmGrab = -1;
+            wmGrabClient = false;
+        }
+        if (wmDrag == idx)
+            wmDrag = -1;
+        if (wmResize == idx)
+            wmResize = -1;
+        if (wmButtonArmed == idx)
+            wmButtonArmed = -1;
+        if (wmMouseOver == idx)
+        {
+            if (!sentLeave)
+                wmSendMouseLeave(idx);
+            wmMouseOver = -1;
+        }
+        if (wmFocus == idx)
+            wmSetFocus(wmNextFocusable(idx));
+    }
+    else
+    {
+        wmDamageFrame(idx);
+        if (!w.minimized && !wmNoFocus(w) && !wmIsBottom(w))
+        {
+            wmRaise(idx);
+            wmSetFocus(idx);
+        }
+    }
+
+    bool isTask = wmHasTaskButton(w);
+    if (wasTask && !isTask)
+        wmNotifyTaskbar(w.taskId, w.owner, 0, false);
+    else if (isTask)
+    {
+        wmNotifyTaskbar(idx);
+        wmNotifyTaskbarTitle(idx);
+    }
+    bool isDesktop = (w.flags & GFX_WIN_DESKTOP) == GFX_WIN_DESKTOP;
+    if (isDesktop || wasDesktop)
+    {
+        if (isDesktop)
+            wmNotifyTaskbarSnapshot();
+        wmDamageAllFrames();
+    }
 }
 
 /**
@@ -1070,7 +1151,7 @@ void wmSetHints(int idx, uint flags, int x, int y)
     // A shell window should not keep the keyboard it got as a new window if someone else can have it
     if (wmFocus == idx)
     {
-        if (wmNoFocus(w))
+        if (wmHidden(w) || wmNoFocus(w))
             wmSetFocus(wmNextFocusable(idx));
         else if (wmIsBottom(w))
         {
@@ -1149,7 +1230,7 @@ private void wmDestroy(int idx)
     if (wmFocus == idx)
     {
         wmFocus = -1;                       // the window is gone, no FOCUS event for it
-        wmSetFocus(wmCount > 0 ? wmOrder[wmCount - 1] : -1);
+        wmSetFocus(wmNextFocusable(-1));
     }
 
     // The kernel keeps the memory until we say we are done with it
@@ -1352,7 +1433,7 @@ private void wmWorkArea(int* x0, int* y0, int* x1, int* y1)
     for (int i = 0; i < WM_MAX_WINDOWS; i++)
     {
         const(WmWindow)* p = &wmWindows[i];
-        if (!p.used || p.minimized || (p.flags & PANEL) != PANEL)
+        if (!p.used || wmHidden(p) || p.minimized || (p.flags & PANEL) != PANEL)
             continue;
         if (p.x > 0 || p.x + p.canvas.width < wmScreenW)
             continue;                       // not across the whole screen

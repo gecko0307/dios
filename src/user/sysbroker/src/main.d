@@ -5,8 +5,10 @@ import ulib.core.file;
 import ulib.core.io;
 import ulib.text.str;
 import ulib.sys.dios.ipc;
+import ulib.sys.dios.notification;
 
-// Simple IPC broker that sends "Hello!" in response to all messages
+__gshared IpcEndpoint desktopEndpoint;
+__gshared uint desktopProcessId;
 
 void handleKernelMessage(const(char)[] message)
 {
@@ -17,21 +19,70 @@ void handleKernelMessage(const(char)[] message)
     auto notice = cast(const(IpcSysExit)*)message.ptr;
     if (notice.type == IPC_SYS_PROCESS_EXIT)
     {
-        // notice.processId has exited
+        if (notice.processId == desktopProcessId)
+        {
+            desktopEndpoint = 0;
+            desktopProcessId = 0;
+        }
     }
 }
 
-void handleRequest(IpcEndpoint inbox, IpcEndpoint from, const(char)[] request)
+void sendReply(IpcEndpoint inbox, IpcEndpoint destination, int status)
 {
-    if (request.length == 0)
+    if (destination == 0)
         return;
 
-    //printLn(request);
+    NotifyReply reply;
+    reply.type = NOTIFY_REPLY;
+    reply.status = status;
+    ipcSend(inbox, destination, &reply, NotifyReply.sizeof);
+}
 
+void handleRequest(IpcEndpoint inbox, const(IpcMessageInfo)* info, const(ubyte)* request)
+{
+    if (info.length < uint.sizeof)
+        return;
+
+    uint type = *cast(const(uint)*)request;
+    if (type == NOTIFY_REGISTER_DESKTOP)
+    {
+        if (info.length != NotifyRegistration.sizeof || info.sender == 0 ||
+            cast(uint)utaskfind("desktop") != info.senderProcessId ||
+            (cast(const(NotifyRegistration)*)request).reserved != 0)
+            return;
+
+        desktopEndpoint = info.sender;
+        desktopProcessId = info.senderProcessId;
+        return;
+    }
+
+    if (type == NOTIFY_MESSAGE)
+    {
+        NotifyHeader header;
+        int status = NOTIFY_ERR_INVALID;
+        if (notifyParse(request, info.length, &header))
+        {
+            if (desktopEndpoint == 0)
+                status = NOTIFY_ERR_NO_DESKTOP;
+            else
+            {
+                status = ipcSend(inbox, desktopEndpoint, request, info.length);
+                if (status == IPC_ERR_CLOSED)
+                {
+                    desktopEndpoint = 0;
+                    desktopProcessId = 0;
+                    status = NOTIFY_ERR_NO_DESKTOP;
+                }
+            }
+        }
+        sendReply(inbox, info.sender, status);
+        return;
+    }
+
+    if (info.sender == 0)
+        return;
     enum reply = "Hello!";
-    
-    // The client may have exited or its inbox may be full: nothing to do about it
-    ipcSend(inbox, from, reply.ptr, reply.length);
+    ipcSend(inbox, info.sender, reply.ptr, reply.length);
 }
 
 int main(string[] args)
@@ -62,12 +113,10 @@ int main(string[] args)
         if (r == 0)
             continue;
 
-        const(char)[] message = buffer[0 .. info.length];
-
         if (info.senderProcessId == 0)
-            handleKernelMessage(message);
-        else if (info.sender != 0)
-            handleRequest(inbox, info.sender, message);
+            handleKernelMessage(buffer[0 .. info.length]);
+        else
+            handleRequest(inbox, &info, cast(const(ubyte)*)buffer.ptr);
         // else: anonymous message from info.senderProcessId, it cannot be answered
     }
 }

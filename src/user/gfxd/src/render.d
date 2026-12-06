@@ -720,7 +720,7 @@ private void renderScenePart(int rx, int ry, int rw, int rh)
     {
         int idx = wmOrder[i];
         WmWindow* w = &wmWindows[idx];
-        if (w.opacity == 0)
+        if (w.hidden || w.minimized || w.opacity == 0)
             continue;
         if (w.opacity != 255)
         {

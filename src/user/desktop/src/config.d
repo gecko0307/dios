@@ -58,3 +58,9 @@ __gshared uint menuHeader = 0x001E2D48;
 __gshared uint menuBorder = 0x00353535;
 __gshared uint menuText = 0x00FFFFFF;
 __gshared uint menuHover = 0x00163961;
+
+__gshared uint toastDurationMs = 4000;
+__gshared uint toastMaxWidth = 360;
+__gshared uint toastHeight = 84;
+__gshared uint toastColor = 0x001B2530;
+__gshared ubyte toastOpacity = 240;

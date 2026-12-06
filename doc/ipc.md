@@ -26,7 +26,9 @@ Endpoints are not thread-safe: only one thread should receive from a given endpo
 
 The current implementation allows up to 64 endpoints per process and 1024 open endpoints system-wide. An endpoint can have up to 16 explicit process grants. `ipcWait` can watch up to 16 endpoints at once.
 
-DIOS also reserves endpoint ID `1` for an optional broker. The first process to call `ipcBrokerBegin` owns this status. Broker can be used to exchange centralized service information between other, non-privileged processes. The kernel sends the broker a process-exit notification when a process exits.
+DIOS also reserves endpoint ID `1` for an optional broker. The first process to call
+`ipcBrokerBegin` owns this endpoint. The broker can be used as a rendezvous point between
+non-privileged processes. The kernel sends it a process-exit notification when a process exits.
 
 ## How it compares with other IPC styles
 
@@ -41,3 +43,23 @@ DIOS also reserves endpoint ID `1` for an optional broker. The first process to 
 ## When to IPC
 
 DIOS IPC is not suited to exchange large data. Use it for small control messages and request/reply protocols between processes. For example, sending notifications or asking a service to do something.
+
+## Desktop notifications
+
+Applications can call `unotify(title, content)` from `ulib.sys.dios.notification`. The request goes to
+the well-known sysbroker endpoint, and the sysbroker relays it to the desktop manager's private
+notification endpoint. The desktop manager owns the presentation; the sysbroker only provides the
+stable entry point and routing. The desktop registers its endpoint with the broker and refreshes
+that registration periodically.
+
+The current desktop shows one top-right toast at a time for five seconds. Titles are limited to 64
+bytes and content to 184 bytes; together they occupy at most 248 bytes of the 256-byte message
+(the rest is the protocol header). `unotify` waits up to one second for the broker to confirm that
+the message was queued to the desktop and returns 0 on success or a negative IPC/notification
+error (including `NOTIFY_ERR_NO_DESKTOP` if no desktop is registered). Start `/bin/sysbroker.elf`
+before the desktop; the standard startup script does this automatically.
+
+```d
+if (unotify("Build complete", "The project compiled successfully.") < 0)
+    uputs("Could not display notification\n");
+```

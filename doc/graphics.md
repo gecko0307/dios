@@ -54,9 +54,11 @@ struct GfxSurfaceDesc
 
 A surface has a fixed size, so a window is resized by replacing its surface:
 
-1. The client creates a new surface of the new size and says which one it replaces (`GfxSurfaceDesc.replaces`). The server gets `GFX_EV_SURFACE_NEW` event with `d` = the old surface ID.
+1. The client creates a new surface of the new size and says which one it replaces (`GfxSurfaceDesc.replaces`). The server gets `GFX_EV_SURFACE_NEW` with `d` = the old surface ID.
 2. The client puts its picture into the new surface, commits it and destroys the old one.
 3. The server keeps showing the old surface until the new one is committed for the first time, then swaps them. The old surface is unmapped.
+
+`GFX_SURFACE_CREATE_HIDDEN` (1) is a surface creation flag. It makes GFXD keep a new window hidden until the client sends `GFX_EV_WM_VISIBILITY` with `a = 1`. Window-library windows are created with this flag and shown automatically on their first commit.
 
 ### Events
 
@@ -81,7 +83,7 @@ Event type constants:
 
 From the kernel to the server:
 
-- `GFX_EV_SURFACE_NEW` (1) - surface created; a = width; b = height; c = owner process ID; d = id of the surface it replaces (0: none)
+- `GFX_EV_SURFACE_NEW` (1) - surface created; a = width; b = height; c = owner process ID; d = id of the surface it replaces (0: none); `reserved` = creation flags
 - `GFX_EV_SURFACE_DAMAGE` (2) - surface damaged; a, b, c, d = x, y, w, h that changed (merged)
 - `GFX_EV_SURFACE_GONE` (3) - surface owner is gone. Drop it, then `ugfxServerUnmap` it
 - `GFX_EV_VISIBLE` (4) - a = 1: you own the screen now (repaint all), a = 0: you lost it
@@ -114,6 +116,7 @@ Window manager events, 0x1000..0x10FF range is reserved for these:
 - `GFX_EV_WM_TITLE` = `GFX_EV_USER + 6` - [client -> server] window title: a-d = 16 bytes of it, reserved = `GFX_TITLE_*`
 - `GFX_EV_WM_TASK_TITLE` = `GFX_EV_USER + 7` - [server -> desktop] send one chunk of the window title: a = window ID; b-d = 12 bytes of the title; reserved = `GFX_TITLE_*`
 - `GFX_EV_WM_OPACITY` = `GFX_EV_USER + 8` - [client -> server] whole-window opacity: a = 0 (transparent) through 255 (opaque)
+- `GFX_EV_WM_VISIBILITY` = `GFX_EV_USER + 9` - [client -> server] a = 1 to show the window, 0 to hide it
 
 ### Window Hints
 
@@ -201,6 +204,10 @@ Sends an event. From a client: to the server (type must be >= GFX_EV_USER; `surf
 
 Creates a drawable area: fill in `width` and `height`; on success `id`, `stride` and `pixels` are set and 0 is returned. The pixels start out black (0).
 
+`int ugfxSurfaceCreateWithFlags(GfxSurfaceDesc* desc, uint flags)`
+
+Creates a drawable area with creation flags. `GFX_SURFACE_CREATE_HIDDEN` keeps a new window out of rendering and input until the client shows it. `GFX_EV_SURFACE_NEW.reserved` carries the creation flags, including when GFXD starts after the surface exists.
+
 `int ugfxSurfaceCommit(uint surface, const(GfxRect)* rect)`
 
 Tells the server that `rect` part of the surface is changed (`null`: all of it).
@@ -233,7 +240,15 @@ Lets go of a mapped surface. Do this after GFX_EV_SURFACE_GONE, once nothing use
 
 `bool windowCreate(Window* win, uint width, uint height)`
 
-Opens a window of `width` x `height` pixels. Returns `false` if it could not be created (too big, too many windows, out of memory).
+Creates a hidden window of `width` x `height` pixels. It stays out of rendering, input, and the taskbar until shown. The first `windowCommit()` or `windowCommitRect()` shows it automatically, after the client has initialized its contents and properties. Returns `false` if the surface could not be created.
+
+`void windowShow(Window* win)`
+
+Shows the window with its current contents, hints, and position.
+
+`void windowHide(Window* win)`
+
+Hides the window without destroying its surface or contents.
 
 `void windowSetHints(Window* win, uint flags, int x, int y)`
 

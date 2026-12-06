@@ -57,7 +57,8 @@ void handleEvent(const(GfxEvent)* ev)
         case GFX_EV_SURFACE_NEW:
             // ev.d: the surface of the same program that this one replaces (it was resized), 0 for a new window
             if (ev.d == 0 || !wmReplace(cast(uint)ev.d, ev.surface))
-                wmAdd(ev.surface, cast(uint)ev.c);
+                wmAdd(ev.surface, cast(uint)ev.c,
+                    (ev.reserved & GFX_SURFACE_CREATE_HIDDEN) != 0);
             break;
 
         case GFX_EV_SURFACE_DAMAGE:
@@ -81,6 +82,20 @@ void handleEvent(const(GfxEvent)* ev)
             int idx = wmFindAny(ev.surface);
             if (idx >= 0)
                 wmSetHints(idx, cast(uint)ev.a, ev.b, ev.c);
+            break;
+        }
+
+        case GFX_EV_WM_VISIBILITY:
+            // From a client: ev.a = 1 shown, 0 hidden
+        {
+            int idx = wmFindAny(ev.surface);
+            if (idx >= 0)
+            {
+                if (ev.a == 0 || ev.a == 1)
+                    wmSetVisibility(idx, ev.a != 0);
+                else
+                    uprintf("gfxd: invalid window visibility\n");
+            }
             break;
         }
 
