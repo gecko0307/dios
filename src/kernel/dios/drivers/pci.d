@@ -38,6 +38,7 @@ import dios.memory.vmem;
 import dios.drivers.ahci;
 import dios.drivers.xhci;
 import dios.drivers.gpu.intel;
+import dios.drivers.gpu.vboxvga;
 import dios.io.stdio;
 
 enum PCI_CONFIG_ADDRESS = 0xCF8;
@@ -75,6 +76,7 @@ enum ushort PCI_VENDOR_ASUS = 0x1043;
 enum ushort PCI_VENDOR_DELL = 0x1028;
 enum ushort PCI_VENDOR_HP = 0x103C;
 enum ushort PCI_VENDOR_VMWARE = 0x15AD;
+enum ushort PCI_VENDOR_VIRTUALBOX = 0x80EE;
 
 __gshared bool xhciFound = false;
 
@@ -201,6 +203,59 @@ bool pciGetBar0(uint bus, uint device, uint func, ulong* outPhys, ulong* outSize
         return false; // firmware never assigned it
     *outPhys = phys;
     *outSize = size;
+    return true;
+}
+
+// Find size and physical address of an I/O BAR0.
+bool pciGetBar0_IO(uint bus, uint device, uint func, uint* outPort) @nogc nothrow
+{
+    uint bar0 = pciConfigRead32(bus, device, func, PCI_CONFIG_BAR0);
+    if (!(bar0 & 1) || bar0 == 0xFFFFFFFF)
+        return false;
+
+    uint port = bar0 & 0xFFFFFFFC;
+    if (port == 0)
+        return false;
+    *outPort = port;
+    return true;
+}
+
+// Find size and physical address of a 32-bit memory BAR1.
+bool pciGetBar1(uint bus, uint device, uint func, ulong* outPhys, ulong* outSize) @nogc nothrow
+{
+    uint orig0 = pciConfigRead32(bus, device, func, PCI_CONFIG_BAR0);
+    // BAR1 is the upper half of BAR0 when BAR0 is a 64-bit memory BAR.
+    if (!(orig0 & 1) && ((orig0 >> 1) & 3) == 2)
+        return false;
+
+    uint orig = pciConfigRead32(bus, device, func, PCI_CONFIG_BAR1);
+    if (orig == 0 || orig == 0xFFFFFFFF || (orig & 1))
+        return false;
+
+    // This helper supports only a 32-bit memory BAR.
+    if (((orig >> 1) & 3) != 0)
+        return false;
+
+    ushort cmd = pciReadCommand(bus, device, func);
+    pciWriteCommand(bus, device, func,
+        cast(ushort)(cmd & ~(PCI_CMD_IO | PCI_CMD_MEMORY | PCI_CMD_BUSMASTER)));
+
+    pciConfigWrite32(bus, device, func, PCI_CONFIG_BAR1, 0xFFFFFFFF);
+    uint mask = pciConfigRead32(bus, device, func, PCI_CONFIG_BAR1);
+
+    pciConfigWrite32(bus, device, func, PCI_CONFIG_BAR1, orig);
+    pciWriteCommand(bus, device, func, cmd);
+
+    if (mask == 0 || mask == 0xFFFFFFFF)
+        return false;
+
+    uint size32 = ~(mask & 0xFFFFFFF0) + 1u;
+    ulong phys = orig & 0xFFFFFFF0;
+    if (phys == 0 || size32 == 0)
+        return false;
+
+    *outPhys = phys;
+    *outSize = size32;
     return true;
 }
 
@@ -422,11 +477,45 @@ void pciInitIntelGpu(uint bus, uint device, uint func, ushort vendorID, ushort d
         return;
 }
 
+void pciInitVBoxGuestDevice(uint bus, uint device, uint func, ushort vendorID, ushort deviceID) @nogc nothrow
+{
+    kprintf("VirtualBox Guest Device @ %u:%u.%u  %x:%x\n", bus, device, func,
+        cast(uint)vendorID, cast(uint)deviceID);
+
+    uint port;
+    if (!pciGetBar0_IO(bus, device, func, &port))
+    {
+        kprintf("  no usable BAR0 I/O port\n");
+        return;
+    }
+
+    ulong phys, size;
+    if (!pciGetBar1(bus, device, func, &phys, &size))
+    {
+        kprintf("  no usable BAR1 MMIO\n");
+        return;
+    }
+
+    kprintf("  I/O port %x, vmmdevmem phys %llx size %llu\n",
+        port, phys, size);
+
+    pciWriteCommand(bus, device, func,
+        cast(ushort)(pciReadCommand(bus, device, func) | PCI_CMD_IO | PCI_CMD_MEMORY));
+
+    void* vmmdevmem = vmemMapMMIO(phys, size);
+    if (vmmdevmem is null)
+    {
+        kprintf("  could not map BAR1 MMIO\n");
+        return;
+    }
+}
+
 void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow
 {
     ushort vendorID = pciReadVendorID(bus, device, func);
     if (vendorID == 0xFFFF)
         return;
+
     ushort deviceID = pciReadDeviceID(bus, device, func);
     
     ubyte dClass = pciReadClass(bus, device, func);
@@ -438,8 +527,13 @@ void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow
         pciInitAhci(bus, device, func, vendorID, deviceID);
     else if (dClass == 0x01 && dSubclass == 0x08)
         pciInitNvme(bus, device, func, vendorID, deviceID);
-    else if (dClass == 0x03 && dSubclass == 0x00 && vendorID == PCI_VENDOR_INTEL)
-        pciInitIntelGpu(bus, device, func, vendorID, deviceID);
+    else if (dClass == 0x03 && dSubclass == 0x00)
+    {
+        if (vendorID == PCI_VENDOR_INTEL)
+            pciInitIntelGpu(bus, device, func, vendorID, deviceID);
+        else if (vendorID == PCI_VENDOR_VIRTUALBOX && deviceID == 0xCAFE)
+            pciInitVBoxGuestDevice(bus, device, func, vendorID, deviceID);
+    }
 }
 
 void pciScan() @nogc nothrow
