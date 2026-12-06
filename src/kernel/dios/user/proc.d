@@ -275,7 +275,8 @@ enum TaskState: ubyte
     Sleep = 2,    // until wakeNs
     WaitKey = 3,  // for a key; only woken while it is the foreground task
     WaitJoin = 4, // until the target thread exits
-    Zombie = 5    // finished, waiting for task 0 to clean up
+    Zombie = 5,   // finished, waiting for task 0 to clean up
+    WaitIpc = 6   // until an endpoint it waits on has a message (or until wakeNs, if that is set), see ipc_wait
 }
 
 struct Process
@@ -312,6 +313,8 @@ struct Task
     ulong argsAddr;
     ulong savedSp;              // kernel stack pointer while switched out
     ulong wakeNs;
+    const(ulong)* ipcWaitIds;   // WaitIpc: the endpoints it waits for (an array on its own kernel stack)
+    uint ipcWaitCount;
     long exitCode;
     uint joinerTid;
     uint joinTargetTid;
@@ -328,6 +331,8 @@ alias TaskOutHook = extern(C) void function() @nogc nothrow;
 alias SyscallExtHook = extern(C) long function(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow;
 /// A task has been reaped: its slot, its id. Its address space is already gone.
 alias TaskDeathHook = extern(C) void function(uint slot, uint id) @nogc nothrow;
+/// Can a task that waits in TaskState.WaitIpc run again? Set by the IPC module, which proc.d cannot import.
+alias TaskIpcReadyHook = extern(C) bool function(const(Task)* t) @nogc nothrow;
 
 // Legacy: kernel programs (binaries provided by Limine)
 __gshared Program[PROC_MAX_PROGRAMS] programs;
@@ -351,6 +356,7 @@ __gshared SyscallExtHook syscallExtHook2;
 __gshared SyscallExtHook syscallExtHook3;
 __gshared SyscallExtHook syscallExtHook4;
 __gshared TaskDeathHook taskDeathHook;
+__gshared TaskIpcReadyHook taskIpcReady;
 
 extern(C):
 
@@ -883,6 +889,9 @@ bool taskRunnable(const(Task)* t, ulong nowNs) @nogc nothrow
         case TaskState.WaitKey:
             return t.process !is null && fgTask !is null &&
                 t.process is fgTask.process && keyQueueHasKey();
+        case TaskState.WaitIpc:
+            return (t.wakeNs != ulong.max && nowNs >= t.wakeNs) ||
+                (taskIpcReady !is null && taskIpcReady(t));
         case TaskState.WaitJoin:
             for (uint i = 1; i < taskSlots; i++)
             {
@@ -1267,6 +1276,8 @@ void procPrintTasks() @nogc nothrow
                     state = "sleep".ptr;
                 else if (!p.exiting && t.state == TaskState.WaitKey)
                     state = "key".ptr;
+                else if (!p.exiting && t.state == TaskState.WaitIpc)
+                    state = "ipc".ptr;
             }
         }
         cprintf("%c %u  %s  %llu s  %u  %s", (fgTask is taskAt(i)) ? '*' : ' ',

@@ -226,7 +226,8 @@ enum: int
     TS_SLEEP     = 2,
     TS_WAIT_KEY  = 3,
     TS_WAIT_JOIN = 4,
-    TS_ZOMBIE    = 5
+    TS_ZOMBIE    = 5,
+    TS_WAIT_IPC  = 6
 }
 
 /// 64-bit DIOS timestamp

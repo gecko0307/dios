@@ -68,8 +68,13 @@ module dios.ipc.proto;
  *   6  ipc_broker_begin()                        -> IPC_BROKER_ENDPOINT
  *
  * Like the rest of the user-space protocol code, this runs in the kernel's single-threaded,
- * non-preemptive context, so there are no locks. The only place a task can be switched out is the sleep
+ * non-preemptive context, so there are no locks. The only place a task can be switched out is the wait
  * in sysIpcWait(), which looks everything up again afterwards.
+ *
+ * Waiting. A task in ipc_wait is blocked in TaskState.WaitIpc. It does not poll: the scheduler asks ipcTaskReady()
+ * (a hook set by ipcInit) whether one of its endpoints has a message or is gone, so a task that sends and then
+ * blocks hands the CPU straight to the receiver, without waiting for the next timer tick. Only the timeout of a wait
+ * is as coarse as the tick.
  */
 import dios.x86_64.clock;
 import dios.memory.mem;
@@ -179,6 +184,7 @@ void ipcInit() @nogc nothrow
     ipcNextId = IPC_BROKER_ENDPOINT + 1;
     ipcCount = 0;
     syscallExtHook2 = &ipcSyscall;
+    taskIpcReady = &ipcTaskReady;
     ipcPrevDeathHook = taskDeathHook;
     taskDeathHook = &ipcTaskDied;
 }
@@ -325,6 +331,19 @@ void ipcTaskDied(uint slot, uint id) @nogc nothrow
         ipcPrevDeathHook(slot, id);
 }
 
+// Scheduler hook: may a task that is blocked in ipc_wait run again? Yes if one of its endpoints has a message,
+// or is gone (it has to report that).
+bool ipcTaskReady(const(Task)* t) @nogc nothrow
+{
+    for (uint i = 0; i < t.ipcWaitCount; i++)
+    {
+        IpcInbox* e = inboxFind(t.ipcWaitIds[i]);
+        if (e is null || e.head != e.tail)
+            return true;
+    }
+    return false;
+}
+
 // System calls
 
 long sysIpcEndpointCreate(ulong flags) @nogc nothrow
@@ -463,7 +482,16 @@ long sysIpcWait(ulong idsPtr, ulong count, long timeoutMs) @nogc nothrow
             return IPC_ERR_TIMEOUT;
         if (timeoutMs > 0 && clockNowNs() >= deadline)
             return IPC_ERR_TIMEOUT;
-        sysSleep(1);                    // other tasks run; everything is looked up again afterwards
+
+        // Block until the scheduler finds a message for us (ipcTaskReady), or until the deadline.
+        // `ids` lives on this task's kernel stack, which stays where it is while the task is switched out.
+        cur.ipcWaitIds = ids.ptr;
+        cur.ipcWaitCount = cast(uint)count;
+        cur.wakeNs = (timeoutMs > 0) ? deadline : ulong.max;
+        cur.state = TaskState.WaitIpc;
+        taskSchedule();                 // other tasks run; everything is looked up again afterwards
+        cur.ipcWaitIds = null;
+        cur.ipcWaitCount = 0;
     }
 }
 
