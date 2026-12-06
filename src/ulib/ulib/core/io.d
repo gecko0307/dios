@@ -27,10 +27,12 @@ DEALINGS IN THE SOFTWARE.
 */
 
 /*
- * Formatted output.
+ * Formatted, streamed output.
  *
  * Uses curly-bracket syntax:
  * printLn("Name: {0}, age: {1}", "John Doe", 30);
+ *
+ * Default output goes to stdout. File output overloads are also provided.
  */
 module ulib.core.io;
 
