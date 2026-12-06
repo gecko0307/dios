@@ -414,7 +414,8 @@ void run() @nogc nothrow
     // Initialize the graphics server protocol
     gfxsrvInit();
     
-    // Initialize the IPC protocol
+    // Initialize interprocess communication
+    // (chains the task death hook of the graphics server)
     ipcInit();
     
     // Finally, start the kernel shell + run the init script.

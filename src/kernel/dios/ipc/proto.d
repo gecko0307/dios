@@ -24,11 +24,56 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
 
-/*
- * Draft IPC syscall ABI. The queue and endpoint implementation is not wired up yet.
- */
 module dios.ipc.proto;
 
+/**
+ * Interprocess communication: endpoints and messages.
+ *
+ * An endpoint is an inbox owned by a process. Programs send small copied messages to each
+ * other's endpoints; the kernel checks the permission, stamps the message with its sender and puts it
+ * into the destination inbox before the call returns. There are no names in the kernel: an endpoint id
+ * is a number that peers learn from each other (usually from the broker, see below).
+ *
+ * Rules
+ *   - Ids are never reused (like channel ids), so a stale id can never reach somebody else's inbox.
+ *   - A message is at most IPC_MAX_MESSAGE bytes. An inbox holds IPC_QUEUE_SIZE messages. A send never
+ *     waits: it either queues the whole message or fails with IPC_ERR_FULL.
+ *   - Who may send to an endpoint: its owner, anybody if it was created IPC_PUBLIC, the processes the
+ *     owner granted (ipcEndpointGrant), and the owners of the endpoints it received messages from (see
+ *     "Replies").
+ *   - Replies. Receiving a message from endpoint S lets the receiver's process send to S, so a
+ *     server can answer without being granted beforehand. The last IPC_MAX_REPLY such processes are
+ *     remembered per endpoint; the right ends when S is closed.
+ *   - Sender fields of a message are set by the kernel and cannot be faked. `sender` is the source
+ *     endpoint (0: the sender did not name one, so there is nothing to answer to), `senderProcessId`
+ *     is the sending process (0: the kernel).
+ *   - An endpoint belongs to the process, not to a thread. Any thread may receive from it, but only
+ *     one at a time should.
+ *
+ * Broker. The broker is the one well-known endpoint, IPC_BROKER_ENDPOINT (1): the first process that calls
+ * ipcBrokerBegin() owns it. It is public. Every process can reach it, and it hands out the ids of the other
+ * services. The kernel tells it when a process exits: a message with sender 0 and senderProcessId 0 whose
+ * payload is an IpcSysExit. (If the broker's queue is full at that moment, the notice is lost.)
+ *
+ * When a process exits, the endpoints it owned are closed and its grants are taken back. Senders then get
+ * IPC_ERR_CLOSED. A process that waits for a reply should use a timeout.
+ *
+ * System calls (SYS_EXT2 + n; all fail with -1 for task 0; layouts are shared with ulib/sys/dios/ipc.d):
+ *   0  ipc_endpoint_create(flags)                 -> endpoint id
+ *   1  ipc_endpoint_close(id)
+ *   2  ipc_endpoint_grant(id, processId)
+ *   3  ipc_send(IpcSendArgs*)
+ *   4  ipc_try_receive(id, IpcReceiveArgs*)       -> 1 message, 0 empty
+ *   5  ipc_wait(ids*, count, timeoutMs)          -> index of an endpoint that has a message
+ *   6  ipc_broker_begin()                        -> IPC_BROKER_ENDPOINT
+ *
+ * Like the rest of the user-space protocol code, this runs in the kernel's single-threaded,
+ * non-preemptive context, so there are no locks. The only place a task can be switched out is the sleep
+ * in sysIpcWait(), which looks everything up again afterwards.
+ */
+import dios.x86_64.clock;
+import dios.memory.mem;
+import dios.memory.paging;
 import dios.user.proc;
 
 enum ulong SYS_IPC_ENDPOINT_CREATE = 0;
@@ -36,12 +81,40 @@ enum ulong SYS_IPC_ENDPOINT_CLOSE  = 1;
 enum ulong SYS_IPC_ENDPOINT_GRANT  = 2;
 enum ulong SYS_IPC_SEND            = 3;
 enum ulong SYS_IPC_TRY_RECEIVE     = 4;
+enum ulong SYS_IPC_WAIT            = 5;
+enum ulong SYS_IPC_BROKER_BEGIN    = 6;
 
+enum uint IPC_PUBLIC = 1;               // endpoint flag: anybody may send to it
+
+enum uint IPC_BROKER_ENDPOINT = 1;      // the well-known endpoint of the broker
+enum uint IPC_SYS_PROCESS_EXIT = 1;     // IpcSysExit.type
+
+// Error codes (shared with ulib/sys/dios/ipc.d)
+enum int IPC_ERR_FULL = -20;
+enum int IPC_ERR_TOO_LARGE = -21;
+enum int IPC_ERR_PERMISSION = -22;
+enum int IPC_ERR_BUFFER_TOO_SMALL = -23;
+enum int IPC_ERR_CLOSED = -24;
+enum int IPC_ERR_INVALID = -25;
+enum int IPC_ERR_NO_MEMORY = -26;
+enum int IPC_ERR_TIMEOUT = -27;
+enum int IPC_ERR_EXISTS = -28;
+enum int IPC_ERR_LIMIT = -29;
+
+enum uint IPC_MAX_MESSAGE = 256;        // bytes
+enum uint IPC_QUEUE_SIZE = 32;          // messages per inbox, power of two
+enum uint IPC_MAX_GRANTS = 16;          // processes the owner can grant per endpoint
+enum uint IPC_MAX_REPLY = 8;            // processes remembered for replies, per endpoint
+enum uint IPC_MAX_WAIT = 16;            // endpoints in one ipc_wait
+enum uint IPC_MAX_PER_PROCESS = 64;     // endpoints a process may own
+enum uint IPC_MAX_INBOXES = 1024;       // endpoints in the system
+
+// Layouts shared with user programs (see ulib/sys/dios/ipc.d)
 struct IpcSendArgs
 {
-    ulong source;
+    ulong source;           // endpoint of the caller, or 0
     ulong destination;
-    ulong data;
+    ulong data;             // address of the payload
     ulong length;
 }
 static assert(IpcSendArgs.sizeof == 32);
@@ -50,32 +123,375 @@ struct IpcReceiveArgs
 {
     ulong buffer;
     ulong capacity;
-    ulong sender;
-    uint senderProcessId;
-    uint reserved;
-    ulong length;
+    ulong sender;           // out
+    uint senderProcessId;   // out
+    uint reserved;          // out: 0
+    ulong length;           // out: size of the message (also when it did not fit)
 }
 static assert(IpcReceiveArgs.sizeof == 40);
 
-extern(C):
-
-void ipcInit() @nogc nothrow
+/// Payload of the message the broker gets when a process exits.
+struct IpcSysExit
 {
-    syscallExtHook2 = &ipcSyscall;
+    uint type;              // IPC_SYS_PROCESS_EXIT
+    uint processId;
+}
+static assert(IpcSysExit.sizeof == 8);
+
+struct IpcSlot
+{
+    uint length;
+    uint senderProcess;
+    ulong sender;
+    ubyte[IPC_MAX_MESSAGE] data;
 }
 
+struct IpcInbox
+{
+    IpcInbox* next;                     // the open endpoints form a list; one lives while it is in it
+    uint id;                            // never reused, > 0
+    uint owner;                         // process id
+    uint flags;
+    uint head;                          // free-running indexes: head - tail messages are waiting
+    uint tail;
+    uint dropped;                       // messages refused because the inbox was full
+    uint grantCount;
+    uint[IPC_MAX_GRANTS] grants;
+    uint replyNext;                     // ring of processes that may answer
+    uint[IPC_MAX_REPLY] reply;
+    IpcSlot[IPC_QUEUE_SIZE] queue;
+}
+
+// An inbox is a block of pages from the PMM, taken when it is created and given back when it is closed.
+enum ulong IPC_INBOX_PAGES = (IpcInbox.sizeof + MEM_PAGE_SIZE - 1) / MEM_PAGE_SIZE;
+
+__gshared IpcInbox* ipcHead;            // newest first
+__gshared uint ipcNextId = IPC_BROKER_ENDPOINT + 1;
+__gshared uint ipcCount;
+__gshared TaskDeathHook ipcPrevDeathHook;
+
+extern(C):
+
+/// Register the system calls and the cleanup hook. Call after procInit() and gfxsrvInit() (the hooks are chained).
+void ipcInit() @nogc nothrow
+{
+    ipcHead = null;
+    ipcNextId = IPC_BROKER_ENDPOINT + 1;
+    ipcCount = 0;
+    syscallExtHook2 = &ipcSyscall;
+    ipcPrevDeathHook = taskDeathHook;
+    taskDeathHook = &ipcTaskDied;
+}
+
+// Inboxes
+
+IpcInbox* inboxFind(ulong id) @nogc nothrow
+{
+    if (id == 0 || id > uint.max)
+        return null;
+    for (IpcInbox* e = ipcHead; e !is null; e = e.next)
+        if (e.id == cast(uint)id)
+            return e;
+    return null;
+}
+
+// Take an inbox out of the list and give its memory back.
+void inboxRelease(IpcInbox* e) @nogc nothrow
+{
+    IpcInbox** link = &ipcHead;
+    while (*link !is null && *link !is e)
+        link = &(*link).next;
+    if (*link is e)
+    {
+        *link = e.next;
+        ipcCount--;
+        pmmFreePages(cast(ulong)e - pmm.hhdm, IPC_INBOX_PAGES);
+    }
+}
+
+uint inboxesOwnedBy(uint processId) @nogc nothrow
+{
+    uint n = 0;
+    for (IpcInbox* e = ipcHead; e !is null; e = e.next)
+        if (e.owner == processId)
+            n++;
+    return n;
+}
+
+// New inbox. `id` 0: the next free one. Returns null if there is no room or memory.
+IpcInbox* inboxCreate(uint owner, uint flags, uint id) @nogc nothrow
+{
+    if (ipcCount >= IPC_MAX_INBOXES)
+        return null;
+    ulong phys = pmmAllocContiguousZeroed(IPC_INBOX_PAGES, 1, 0);   // zeroed: empty queue, no grants
+    if (phys == 0)
+        return null;
+    IpcInbox* e = cast(IpcInbox*)pmmPhysToVirt(phys);
+    e.id = (id != 0) ? id : ipcNextId++;
+    e.owner = owner;
+    e.flags = flags;
+    e.next = ipcHead;
+    ipcHead = e;
+    ipcCount++;
+    return e;
+}
+
+// May process `processId` send to this inbox? (Process ids start at 1; empty table entries are 0.)
+bool inboxMaySend(const(IpcInbox)* e, uint processId) @nogc nothrow
+{
+    if (e.owner == processId || (e.flags & IPC_PUBLIC) != 0)
+        return true;
+    for (uint i = 0; i < e.grantCount; i++)
+        if (e.grants[i] == processId)
+            return true;
+    for (uint i = 0; i < IPC_MAX_REPLY; i++)
+        if (e.reply[i] == processId)
+            return true;
+    return false;
+}
+
+// `src` has sent something to a process: it may answer.
+void inboxAllowReply(IpcInbox* src, uint processId) @nogc nothrow
+{
+    if (inboxMaySend(src, processId))
+        return;
+    src.reply[src.replyNext % IPC_MAX_REPLY] = processId;
+    src.replyNext++;
+}
+
+// Take back everything `processId` was allowed to do with this inbox.
+void inboxRevoke(IpcInbox* e, uint processId) @nogc nothrow
+{
+    uint n = 0;
+    for (uint i = 0; i < e.grantCount; i++)
+        if (e.grants[i] != processId)
+            e.grants[n++] = e.grants[i];
+    for (uint i = n; i < e.grantCount; i++)
+        e.grants[i] = 0;
+    e.grantCount = n;
+    for (uint i = 0; i < IPC_MAX_REPLY; i++)
+        if (e.reply[i] == processId)
+            e.reply[i] = 0;
+}
+
+// Queue a message. Returns 0 or IPC_ERR_FULL.
+int inboxPush(IpcInbox* e, ulong sender, uint senderProcess, const(ubyte)* data, ulong length) @nogc nothrow
+{
+    if (e.head - e.tail >= IPC_QUEUE_SIZE)
+    {
+        e.dropped++;
+        return IPC_ERR_FULL;
+    }
+    IpcSlot* s = &e.queue[e.head & (IPC_QUEUE_SIZE - 1)];
+    s.length = cast(uint)length;
+    s.senderProcess = senderProcess;
+    s.sender = sender;
+    if (length != 0)
+        memcpy(s.data.ptr, data, cast(size_t)length);
+    e.head++;
+    return 0;
+}
+
+// A process has been reaped: close what it owned, take back what it was granted, tell the broker.
+void ipcTaskDied(uint slot, uint id) @nogc nothrow
+{
+    IpcInbox** link = &ipcHead;
+    while (*link !is null)
+    {
+        IpcInbox* e = *link;
+        if (e.owner == id)
+        {
+            *link = e.next;
+            ipcCount--;
+            pmmFreePages(cast(ulong)e - pmm.hhdm, IPC_INBOX_PAGES);
+        }
+        else
+        {
+            inboxRevoke(e, id);
+            link = &e.next;
+        }
+    }
+
+    IpcInbox* broker = inboxFind(IPC_BROKER_ENDPOINT);      // (not there if it was the broker that died)
+    if (broker !is null)
+    {
+        IpcSysExit notice;
+        notice.type = IPC_SYS_PROCESS_EXIT;
+        notice.processId = id;
+        inboxPush(broker, 0, 0, cast(const(ubyte)*)&notice, IpcSysExit.sizeof);
+    }
+
+    if (ipcPrevDeathHook !is null)
+        ipcPrevDeathHook(slot, id);
+}
+
+// System calls
+
+long sysIpcEndpointCreate(ulong flags) @nogc nothrow
+{
+    if ((flags & ~cast(ulong)IPC_PUBLIC) != 0)
+        return IPC_ERR_INVALID;
+    uint pid = cur.process.id;
+    if (inboxesOwnedBy(pid) >= IPC_MAX_PER_PROCESS)
+        return IPC_ERR_LIMIT;
+    IpcInbox* e = inboxCreate(pid, cast(uint)flags, 0);
+    return (e is null) ? IPC_ERR_NO_MEMORY : cast(long)e.id;
+}
+
+long sysIpcEndpointClose(ulong id) @nogc nothrow
+{
+    IpcInbox* e = inboxFind(id);
+    if (e is null)
+        return IPC_ERR_CLOSED;
+    if (e.owner != cur.process.id)
+        return IPC_ERR_PERMISSION;
+    inboxRelease(e);
+    return 0;
+}
+
+long sysIpcEndpointGrant(ulong id, ulong processId) @nogc nothrow
+{
+    IpcInbox* e = inboxFind(id);
+    if (e is null)
+        return IPC_ERR_CLOSED;
+    if (e.owner != cur.process.id)
+        return IPC_ERR_PERMISSION;
+    if (processId == 0 || processId > uint.max)
+        return IPC_ERR_INVALID;
+    for (uint i = 0; i < e.grantCount; i++)
+        if (e.grants[i] == cast(uint)processId)
+            return 0;
+    if (e.grantCount >= IPC_MAX_GRANTS)
+        return IPC_ERR_LIMIT;
+    e.grants[e.grantCount++] = cast(uint)processId;
+    return 0;
+}
+
+long sysIpcSend(ulong argsPtr) @nogc nothrow
+{
+    if (!procUserOk(argsPtr, IpcSendArgs.sizeof, false))
+        return IPC_ERR_INVALID;
+    IpcSendArgs a = *cast(const(IpcSendArgs)*)argsPtr;      // one copy: what we check is what we use
+    if (a.length > IPC_MAX_MESSAGE)
+        return IPC_ERR_TOO_LARGE;
+    if (a.length != 0 && !procUserOk(a.data, a.length, false))
+        return IPC_ERR_INVALID;
+
+    uint pid = cur.process.id;
+    IpcInbox* src = null;
+    if (a.source != 0)
+    {
+        src = inboxFind(a.source);
+        if (src is null)
+            return IPC_ERR_INVALID;
+        if (src.owner != pid)
+            return IPC_ERR_PERMISSION;
+    }
+    IpcInbox* dst = inboxFind(a.destination);
+    if (dst is null)
+        return IPC_ERR_CLOSED;
+    if (!inboxMaySend(dst, pid))
+        return IPC_ERR_PERMISSION;
+
+    int r = inboxPush(dst, (src is null) ? 0 : src.id, pid, cast(const(ubyte)*)a.data, a.length);
+    if (r != 0)
+        return r;
+    if (src !is null)
+        inboxAllowReply(src, dst.owner);        // the receiver may answer to `src`
+    return 0;
+}
+
+long sysIpcTryReceive(ulong id, ulong argsPtr) @nogc nothrow
+{
+    if (!procUserOk(argsPtr, IpcReceiveArgs.sizeof, true))
+        return IPC_ERR_INVALID;
+    IpcInbox* e = inboxFind(id);
+    if (e is null)
+        return IPC_ERR_CLOSED;
+    if (e.owner != cur.process.id)
+        return IPC_ERR_PERMISSION;
+    if (e.head == e.tail)
+        return 0;
+
+    IpcReceiveArgs* a = cast(IpcReceiveArgs*)argsPtr;
+    IpcSlot* s = &e.queue[e.tail & (IPC_QUEUE_SIZE - 1)];
+    ulong length = s.length;
+    a.sender = s.sender;
+    a.senderProcessId = s.senderProcess;
+    a.reserved = 0;
+    a.length = length;
+    if (length > a.capacity)
+        return IPC_ERR_BUFFER_TOO_SMALL;        // stays queued
+    if (length != 0)
+    {
+        if (!procUserOk(a.buffer, length, true))
+            return IPC_ERR_INVALID;
+        memcpy(cast(void*)a.buffer, s.data.ptr, cast(size_t)length);
+    }
+    e.tail++;
+    return 1;
+}
+
+long sysIpcWait(ulong idsPtr, ulong count, long timeoutMs) @nogc nothrow
+{
+    if (count == 0 || count > IPC_MAX_WAIT)
+        return IPC_ERR_INVALID;
+    if (!procUserOk(idsPtr, count * ulong.sizeof, false))
+        return IPC_ERR_INVALID;
+    ulong[IPC_MAX_WAIT] ids;
+    for (ulong i = 0; i < count; i++)
+        ids[cast(size_t)i] = (cast(const(ulong)*)idsPtr)[cast(size_t)i];
+
+    uint pid = cur.process.id;
+    ulong deadline = 0;
+    if (timeoutMs > 0)
+        deadline = clockNowNs() + cast(ulong)timeoutMs * 1_000_000UL;
+
+    for (;;)
+    {
+        for (ulong i = 0; i < count; i++)
+        {
+            IpcInbox* e = inboxFind(ids[cast(size_t)i]);
+            if (e is null)
+                return IPC_ERR_CLOSED;
+            if (e.owner != pid)
+                return IPC_ERR_PERMISSION;
+            if (e.head != e.tail)
+                return cast(long)i;
+        }
+        if (timeoutMs == 0)
+            return IPC_ERR_TIMEOUT;
+        if (timeoutMs > 0 && clockNowNs() >= deadline)
+            return IPC_ERR_TIMEOUT;
+        sysSleep(1);                    // other tasks run; everything is looked up again afterwards
+    }
+}
+
+long sysIpcBrokerBegin() @nogc nothrow
+{
+    uint pid = cur.process.id;
+    if (inboxFind(IPC_BROKER_ENDPOINT) !is null)
+        return IPC_ERR_EXISTS;
+    if (inboxesOwnedBy(pid) >= IPC_MAX_PER_PROCESS)
+        return IPC_ERR_LIMIT;
+    IpcInbox* e = inboxCreate(pid, IPC_PUBLIC, IPC_BROKER_ENDPOINT);
+    return (e is null) ? IPC_ERR_NO_MEMORY : cast(long)e.id;
+}
+
+// Called from syscallDispatch() (proc.d) for numbers SYS_EXT2 .. SYS_EXT2 + 999.
 long ipcSyscall(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
 {
     if (cur.process is null)
         return -1;
     switch (nr)
     {
-        case SYS_IPC_ENDPOINT_CREATE:
-        case SYS_IPC_ENDPOINT_CLOSE:
-        case SYS_IPC_ENDPOINT_GRANT:
-        case SYS_IPC_SEND:
-        case SYS_IPC_TRY_RECEIVE:
-            return -1;
-        default: return -1;
+        case SYS_IPC_ENDPOINT_CREATE: return sysIpcEndpointCreate(a0);
+        case SYS_IPC_ENDPOINT_CLOSE:  return sysIpcEndpointClose(a0);
+        case SYS_IPC_ENDPOINT_GRANT:  return sysIpcEndpointGrant(a0, a1);
+        case SYS_IPC_SEND:            return sysIpcSend(a0);
+        case SYS_IPC_TRY_RECEIVE:     return sysIpcTryReceive(a0, a1);
+        case SYS_IPC_WAIT:            return sysIpcWait(a0, a1, cast(long)a2);
+        case SYS_IPC_BROKER_BEGIN:    return sysIpcBrokerBegin();
+        default:                      return -1;
     }
 }
