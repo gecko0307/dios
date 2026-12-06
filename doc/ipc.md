@@ -38,6 +38,6 @@ DIOS also reserves endpoint ID `1` for an optional broker. The first process to 
 | **Signals / event notifications** | A process receives a small notification that something happened, often with little or no payload. | DIOS messages can carry a small payload and multiple messages can wait in an inbox. |
 | **Message queues / port-based IPC** | Messages are sent to a queue or named/identified port, often with kernel-mediated access checks. | This is the closest conceptual match. DIOS uses fixed-size, bounded inboxes and simple numeric IDs and permissions; it does not provide a general port-capability system, large-message transfer, or a complex message descriptor format. |
 
-## When to use DIOS IPC
+## When to IPC
 
-Use it for small control messages and request/reply protocols between processes. For example, asking a service to perform an operation or reporting an event. Keep the protocol payload format and service discovery convention at the application level. For larger data, the 256-byte message limit makes this API unsuitable for carrying the data itself; send a small notification or descriptor only if the processes have another supported way to share the data (for example, files or shared memory).
+DIOS IPC is not suited to exchange large data. Use it for small control messages and request/reply protocols between processes. For example, sending notifications or asking a service to do something.
