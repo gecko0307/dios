@@ -276,9 +276,9 @@ struct String
     alias toString this;
     
     ///
-    void print() @nogc nothrow
+    void print(OutputFileStream stream) @nogc nothrow
     {
-        printStr(toString);
+        printStr(stream, toString);
     }
 
     ///

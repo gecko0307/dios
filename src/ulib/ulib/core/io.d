@@ -87,20 +87,20 @@ void printStrLn(OutputFileStream stream, const(char)[] msg) @nogc nothrow
 }
 
 ///
-private void printArg(T)(T arg, bool quote) @nogc nothrow
+private void printArg(T)(OutputFileStream stream, T arg, bool quote) @nogc nothrow
 {
     static if (isString!T)
     {
         if (quote)
-            printStr("\"");
-        printStr(arg);
+            printStr(stream, "\"");
+        printStr(stream, arg);
         if (quote)
-            printStr("\"");
+            printStr(stream, "\"");
     }
     else static if (isWString!T)
     {
         if (quote)
-            printStr("\"");
+            printStr(stream, "\"");
         ubyte[1024] stackBuffer = void;
         const(char)* utf8Resultz = toUTF8z(arg, stackBuffer[]);
         if (utf8Resultz !is null)
@@ -108,16 +108,16 @@ private void printArg(T)(T arg, bool quote) @nogc nothrow
             size_t len = 0;
             while (utf8Resultz[len] != '\0')
                 len++;
-            printStr(utf8Resultz[0..len]);
+            printStr(stream, utf8Resultz[0..len]);
         }
         else
-            printStr("?");
+            printStr(stream, "?");
         if (quote)
-            printStr("\"");
+            printStr(stream, "\"");
     }
     else static if (is(T == bool))
     {
-        printStr(arg ? "true" : "false");
+        printStr(stream, arg ? "true" : "false");
     }
     else static if (isInteger!T)
     {
@@ -125,13 +125,13 @@ private void printArg(T)(T arg, bool quote) @nogc nothrow
         
         if (a == 0)
         {
-            printStr("0");
+            printStr(stream, "0");
             return;
         }
         
         if (a < 0)
         {
-            printStr("-");
+            printStr(stream, "-");
             a = cast(T)-a;
         }
         
@@ -145,7 +145,7 @@ private void printArg(T)(T arg, bool quote) @nogc nothrow
             a /= 10;
         }
         
-        printStr(cast(string)buf[pos..$]);
+        printStr(stream, cast(string)buf[pos..$]);
     }
     else static if (isFloatingPoint!T)
     {
@@ -153,31 +153,31 @@ private void printArg(T)(T arg, bool quote) @nogc nothrow
         
         if (a != a)
         {
-            printStr("nan");
+            printStr(stream, "nan");
             return;
         }
         if (a == T.infinity)
         {
-            printStr("inf");
+            printStr(stream, "inf");
             return;
         }
         if (a == -T.infinity)
         {
-            printStr("-inf");
+            printStr(stream, "-inf");
             return;
         }
         if (a < 0)
         {
-            printStr("-");
+            printStr(stream, "-");
             a = -a;
         }
 
         long integerPart = cast(long)a;
-        printArg(integerPart, false);
-        printStr(".");
+        printArg(stream, integerPart, false);
+        printStr(stream, ".");
 
         double fractionalPart = a - integerPart;
-        int precision = _stdoutFloatPrecision;
+        int precision = 6;
         
         char[20] buf;
         size_t pos = 0;
@@ -199,18 +199,18 @@ private void printArg(T)(T arg, bool quote) @nogc nothrow
             pos--;
         }
 
-        printStr(cast(string)buf[0..pos]);
+        printStr(stream, cast(string)buf[0..pos]);
     }
     else static if (isArray!T)
     {
-        printStr("[");
+        printStr(stream, "[");
         foreach(size_t i, ref element; arg)
         {
             if (i > 0)
-                printStr(", ");
-            printArg(element, true);
+                printStr(stream, ", ");
+            printArg(stream, element, true);
         }
-        printStr("]");
+        printStr(stream, "]");
     }
     else static if (__traits(hasMember, T, "print"))
     {
@@ -218,11 +218,11 @@ private void printArg(T)(T arg, bool quote) @nogc nothrow
         {
             if (arg is null)
             {
-                printStr("null");
+                printStr(stream, "null");
                 return;
             }
         }
-        arg.print();
+        arg.print(stream);
     }
     else static if (isConvertibleToString!T)
     {
@@ -230,29 +230,29 @@ private void printArg(T)(T arg, bool quote) @nogc nothrow
         {
             if (arg is null)
             {
-                printStr("null");
+                printStr(stream, "null");
                 return;
             }
         }
-        printStr(arg.toString());
+        printStr(stream, arg.toString());
     }
     else static if (is(T == struct))
     {
-        printStr(__traits(identifier, T));
-        printStr("(");
+        printStr(stream, __traits(identifier, T));
+        printStr(stream, "(");
         static foreach (i; 0..arg.tupleof.length)
         {
             static if (i > 0)
-                printStr(", ");
-            printArg(arg.tupleof[i], true);
+                printStr(stream, ", ");
+            printArg(stream, arg.tupleof[i], true);
         }
-        printStr(")");
+        printStr(stream, ")");
     }
     else static if (isObject!T)
     {
         if (arg is null)
         {
-            printStr("null");
+            printStr(stream, "null");
             return;
         }
         
@@ -277,22 +277,22 @@ private void printArg(T)(T arg, bool quote) @nogc nothrow
                     lastDot = i + 1;
             }
             
-            printStr(fullName[lastDot..$]);
+            printStr(stream, fullName[lastDot..$]);
         }
         else
         {
-            printStr("{?}");
+            printStr(stream, "{?}");
         }
     }
     else static if (isPointer!T)
     {
         if (arg is null)
         {
-            printStr("null");
+            printStr(stream, "null");
             return;
         }
 
-        printStr("0x");
+        printStr(stream, "0x");
 
         size_t addr = cast(size_t)arg;
         
@@ -307,20 +307,20 @@ private void printArg(T)(T arg, bool quote) @nogc nothrow
             addr >>= 4;
         }
 
-        printStr(cast(string)buf);
+        printStr(stream, cast(string)buf);
     }
     else
     {
-        printStr("{?}");
+        printStr(stream, "{?}");
     }
 }
 
 ///
-private void printArgSpec(T)(T arg, const(char)[] spec) @nogc nothrow
+private void printArgSpec(T)(OutputFileStream stream, T arg, const(char)[] spec) @nogc nothrow
 {
     if (spec.length == 0)
     {
-        printArg(arg, false);
+        printArg(stream, arg, false);
         return;
     }
 
@@ -332,11 +332,11 @@ private void printArgSpec(T)(T arg, const(char)[] spec) @nogc nothrow
 
         switch (spec[0])
         {
-            case 'x': printHex(bits, false); return;
-            case 'X': printHex(bits, true);  return;
-            case 'b': printBinary(bits);     return;
+            case 'x': printHex(stream, bits, false); return;
+            case 'X': printHex(stream, bits, true);  return;
+            case 'b': printBinary(stream, bits);     return;
             //TODO:
-            //case 'o': printOctal(bits);      return;
+            //case 'o': printOctal(stream, bits);      return;
             default: break;
         }
     }
@@ -354,17 +354,17 @@ private void printArgSpec(T)(T arg, const(char)[] spec) @nogc nothrow
                     precision = precision * 10 + (c - '0');
                 }
             }
-            printFloatFixed(cast(double)arg, precision);
+            printFloatFixed(stream, cast(double)arg, precision);
             return;
         }
     }
 
-    printArg(arg, false); // unknown spec, or non-numeric type: default formatting
+    printArg(stream, arg, false); // unknown spec, or non-numeric type: default formatting
 }
 
-private void printHex(ulong value, bool uppercase) @nogc nothrow
+private void printHex(OutputFileStream stream, ulong value, bool uppercase) @nogc nothrow
 {
-    if (value == 0) { printStr("0"); return; }
+    if (value == 0) { printStr(stream, "0"); return; }
 
     static immutable char[16] lower = "0123456789abcdef";
     static immutable char[16] upper = "0123456789ABCDEF";
@@ -377,14 +377,14 @@ private void printHex(ulong value, bool uppercase) @nogc nothrow
         buf[pos] = (*digits)[value & 0xF];
         value >>= 4;
     }
-    printStr(cast(string)buf[pos..$]);
+    printStr(stream, cast(string)buf[pos..$]);
 }
 
-private void printBinary(ulong value) @nogc nothrow
+private void printBinary(OutputFileStream stream, ulong value) @nogc nothrow
 {
     if (value == 0)
     {
-        printStr("0");
+        printStr(stream, "0");
         return;
     }
     char[64] buf;
@@ -395,23 +395,23 @@ private void printBinary(ulong value) @nogc nothrow
         buf[pos] = cast(char)('0' + (value & 1));
         value >>= 1;
     }
-    printStr(cast(string)buf[pos..$]);
+    printStr(stream, cast(string)buf[pos..$]);
 }
 
-private void printFloatFixed(double arg, int precision) @nogc nothrow
+private void printFloatFixed(OutputFileStream stream, double arg, int precision) @nogc nothrow
 {
-    if (arg != arg) { printStr("nan"); return; }
-    if (arg == double.infinity)  { printStr("inf");  return; }
-    if (arg == -double.infinity) { printStr("-inf"); return; }
-    if (arg < 0.0) { printStr("-"); arg = -arg; }
+    if (arg != arg) { printStr(stream, "nan"); return; }
+    if (arg == double.infinity)  { printStr(stream, "inf");  return; }
+    if (arg == -double.infinity) { printStr(stream, "-inf"); return; }
+    if (arg < 0.0) { printStr(stream, "-"); arg = -arg; }
 
     long integerPart = cast(long)arg;
-    print(integerPart);
+    print(stream, integerPart);
 
     if (precision <= 0.0)
         return;
 
-    printStr(".");
+    printStr(stream, ".");
 
     double fractionalPart = arg - integerPart;
     char[24] buf;
@@ -423,28 +423,44 @@ private void printFloatFixed(double arg, int precision) @nogc nothrow
         buf[pos++] = cast(char)('0' + digit);
         fractionalPart -= digit;
     }
-    printStr(cast(string)buf[0..pos]); // no trailing-zero stripping here
+    printStr(stream, cast(string)buf[0..pos]); // no trailing-zero stripping here
 }
 
 ///
 pragma(inline, true)
-void print(A...)(A args) @nogc nothrow
+void print(A...)(OutputFileStream stream, A args) @nogc nothrow
 {
     static foreach(arg; args)
-        printArg(arg, false);
+        printArg(stream, arg, false);
 }
 
 ///
 pragma(inline, true)
-void printLn(A...)(A args) @nogc nothrow
+void print(Args...)(Args args) @nogc nothrow
+    if (Args.length > 0 && !is(Args[0] == OutputFileStream))
 {
-    static foreach(arg; args)
-        printArg(arg, false);
-    printStr("\n");
+    .print(stdout, args);
 }
 
 ///
-void printFmt(Args...)(const(char)[] fmt, Args args) @nogc nothrow
+pragma(inline, true)
+void printLn(A...)(OutputFileStream stream, A args) @nogc nothrow
+{
+    static foreach(arg; args)
+        printArg(stream, arg, false);
+    printStr(stream, "\n");
+}
+
+///
+pragma(inline, true)
+void printLn(Args...)(Args args) @nogc nothrow
+    if (Args.length > 0 && !is(Args[0] == OutputFileStream))
+{
+    .printLn(stdout, args);
+}
+
+///
+void printFmt(Args...)(OutputFileStream stream, const(char)[] fmt, Args args) @nogc nothrow
 {
     size_t lastIdx = 0;
 
@@ -481,7 +497,7 @@ void printFmt(Args...)(const(char)[] fmt, Args args) @nogc nothrow
             if (j < fmt.length && fmt[j] == '}' && hasIndex)
             {
                 if (i > lastIdx)
-                    printStr(fmt[lastIdx..i]);
+                    printStr(stream, fmt[lastIdx..i]);
 
                 bool found = false;
 
@@ -489,14 +505,14 @@ void printFmt(Args...)(const(char)[] fmt, Args args) @nogc nothrow
                 {
                     if (!found && argIdx == idx)
                     {
-                        printArgSpec(args[idx], spec);
+                        printArgSpec(stream, args[idx], spec);
                         found = true;
                     }
                 }
 
                 if (!found)
                 {
-                    printStr("{?}");
+                    printStr(stream, "{?}");
                 }
                 
                 i = j; 
@@ -506,13 +522,29 @@ void printFmt(Args...)(const(char)[] fmt, Args args) @nogc nothrow
     }
     
     if (lastIdx < fmt.length)
-        printStr(fmt[lastIdx..$]);
+        printStr(stream, fmt[lastIdx..$]);
+}
+
+///
+pragma(inline, true)
+void printFmt(Args...)(const(char)[] fmt, Args args) @nogc nothrow
+{
+    .printFmt(stdout, fmt, args);
+}
+
+///
+pragma(inline, true)
+void printFmtLn(Args...)(OutputFileStream stream, const(char)[] fmt, Args args) @nogc nothrow
+{
+    printFmt(stream, fmt, args);
+    printStr(stream, "\n");
 }
 
 ///
 pragma(inline, true)
 void printFmtLn(Args...)(const(char)[] fmt, Args args) @nogc nothrow
 {
-    printFmt(fmt, args);
-    printStr("\n");
+    .printFmtLn(stdout, fmt, args);
 }
+
+// TODO: readRaw, LineReader
