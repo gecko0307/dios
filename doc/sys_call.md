@@ -2,6 +2,8 @@
 
 The system call is a DIOS kernel function call that can be made from applications. System calls are made with a single entry, `sys_call`, for all the functions.
 
+Despite being a young, pre-alpha-stage operating system, DIOS already has a stable kernel ABI.
+
 ## Specification
 
 `long sys_call(ulong nr, ulong a0, ulong a1, ulong a2)`
@@ -21,12 +23,12 @@ Kernel functions are organized to groups. There are 10 standard groups with 100 
 - `SYS_GROUP8` - functions 800-899
 - `SYS_GROUP9` - functions 900-999
 
-In addition to the first 999 reserved functions, 4 extended sets are supported. Their meaning is configuration-defined because the kernel can bind different syscall handler hooks to each set. Currently Extended Set 1 is hardwired to the graphics protocol ABI, but this may change in future.
+In addition to the first 999 reserved functions, 4 extended sets are supported. Their meaning is configuration-defined because the kernel can bind different syscall handler hooks to each set.
 
 Each extended set reserves 1000 functions:
 
-- `SYS_EXT1` - functions 1000-1999
-- `SYS_EXT2` - functions 2000-2999
+- `SYS_EXT1` - functions 1000-1999. Hardwired to the graphics protocol ABI
+- `SYS_EXT2` - functions 2000-2999. Hardwired to the IPC protocol ABI
 - `SYS_EXT3` - functions 3000-3999
 - `SYS_EXT4` - functions 4000-4999
 
