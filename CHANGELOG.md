@@ -7,7 +7,11 @@ DIOS 0.17.0 - TBD
   - `ulib.sys.dios.ipc`
   - New system functions `uprocName`, `uprocPath`
   - Formatted file output in `ulib.core.io`
-  - `String.toFile`.
+  - `String.toFile`
+- **System Broker**:
+  - New built-in service. System Broker (`/bin/sysbroker.elf`, autostarted by the kernel) currently routes notification messages from applications to the desktop manager. In future it will manage processes, keep a database of installed programs and perform other important tasks
+- **Desktop**:
+  - Desktop notifications support. Notifications work via the System Broker, by sending a payload staring with `NOTIFY_MESSAGE` constant followed by title length, content length, title string and content string. `ulib.sys.dios.notification` module provides a helper function `unotify`
 
 DIOS 0.16.0 - 5 Dec, 2026
 -------------------------
