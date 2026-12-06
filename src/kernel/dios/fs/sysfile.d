@@ -23,7 +23,6 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.fs.sysfile;
 
 /**
  * File system calls for user programs: a small table of open files and directories.
@@ -32,6 +31,8 @@ module dios.fs.sysfile;
  * Everything here works on kernel pointers; proc.d validates the user pointers
  * and copies the path strings before calling in.
  */
+module dios.fs.sysfile;
+
 import dios.fs.exfat;
 import dios.fs.fat32w;
 import dios.fs.fs;

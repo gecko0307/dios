@@ -23,7 +23,6 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.fs.exfat;
 
 /**
  * exFAT, read-only.
@@ -38,6 +37,8 @@ module dios.fs.exfat;
  * else) and matched case-insensitively for ASCII letters; the up-case table is
  * not used. Checksums of entry sets are not verified.
  */
+module dios.fs.exfat;
+
 import dios.memory.mem;
 import dios.drivers.blockdev;
 import dios.io.stdio;
@@ -125,10 +126,6 @@ ulong exClusterSize(ExfatVolume* v) @nogc nothrow
 {
     return 1UL << (v.sectorShift + v.clusterShift);
 }
-
-// ---------------------------------------------------------------------------
-// raw access
-// ---------------------------------------------------------------------------
 
 bool exReadSectors(ExfatVolume* v, ulong fsSector, uint count, void* dst) @nogc nothrow
 {
@@ -287,10 +284,6 @@ ulong exChainBytes(ExfatVolume* v, uint first) @nogc nothrow
     return n * exClusterSize(v);
 }
 
-// ---------------------------------------------------------------------------
-// mounting
-// ---------------------------------------------------------------------------
-
 void exRootEntry(ExfatVolume* v, ExfatEntry* e) @nogc nothrow
 {
     *e = ExfatEntry.init;
@@ -417,10 +410,6 @@ bool exfatMount(ExfatVolume* v, BlockDev* dev, ulong startLba, ulong sectors) @n
     exReadLabel(v);
     return true;
 }
-
-// ---------------------------------------------------------------------------
-// directories
-// ---------------------------------------------------------------------------
 
 /// Call `fn` for every file and directory in `dir`, in on-disk order. `fn`
 /// returns false to stop. Returns false only on an I/O or structure error.
@@ -571,10 +560,6 @@ bool exfatLookup(ExfatVolume* v, const(char)* path, ExfatEntry* result) @nogc no
             return false;
     }
 }
-
-// ---------------------------------------------------------------------------
-// files
-// ---------------------------------------------------------------------------
 
 struct ExfatFile
 {

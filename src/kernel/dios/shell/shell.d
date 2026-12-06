@@ -1152,7 +1152,7 @@ bool shellVarSet(const(char)* name, size_t n, const(char)* value) @nogc nothrow
     return true;
 }
 
-// ---- expansion
+// Expansion
 
 // Append n characters to dst at o, keeping room for the final NUL. False if they do not fit.
 bool scriptPut(char[] dst, ref size_t o, const(char)* s, size_t n) @nogc nothrow
@@ -2234,7 +2234,7 @@ void shellRunFile(const(char)* path, const(char)* args, bool background) @nogc n
     {
         char[PROC_NAME_MAX] name;
         procMakeName(path, name.ptr);
-        uint id = procLaunchImage(name.ptr, image, e.size, args, !background);
+        uint id = procLaunchImage(name.ptr, path, image, e.size, args, !background);
         if (id == 0)
         {
             cmdStatus = 1;

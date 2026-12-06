@@ -23,12 +23,11 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.gfx.gfx;
 
 /**
  * Software presentation with damage tracking.
- *   scene - an ordinary RAM buffer holding the complete picture WITHOUT the
- *           mouse cursor. GUI is drawn into it.
+ *   scene - an ordinary RAM buffer holding the complete picture without
+ *           the mouse cursor. GUI is drawn into it.
  *   front - the real framebuffer (slow write-combined video memory).
  *
  * Drawing code calls gfxDirty(rect) for every area it changed. gfxPresent()
@@ -36,6 +35,8 @@ module dios.gfx.gfx;
  * cursor on top (composed in a small temporary buffer, so each cursor row is
  * one write to video memory).
  */
+module dios.gfx.gfx;
+
 import dios.memory.mem;
 import dios.drivers.framebuffer;
 import dios.drivers.mouse;

@@ -28,9 +28,8 @@ module dios.gfx.proto;
 /**
  * Kernel support for a user-space graphics server.
  *
- * The kernel does NOT draw windows. It provides the pieces a graphics server (a normal
- * program, "gfxd") and its clients (normal programs) need, and it guarantees that the
- * machine can always get back to the shell:
+ * The kernel does not draw windows. It provides the pieces a graphics server and its
+ * clients need.
  *
  *   Screen ownership. The screen belongs either to the console (the kernel shell) or to
  *   the server. Ctrl+F1 shows the shell, Ctrl+F2 shows the server, Ctrl+F3 kills it; they

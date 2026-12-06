@@ -56,6 +56,10 @@ Userland:
 - Experimental [GScript 3](https://github.com/gecko0307/gscript3) scripting language port
 - A number of basic built-in applications.
 
+## Major Architectural Quirks
+
+- `args[0]` of the process entry point is **not** the executable name! `args` contain only command line arguments. To get the process name, use `uprocName`. To get the full executable path of the process, use `uprocPath`.
+
 ## User Interface
 
 After successful initialization, the kernel immediately starts the graphics server and runs its own shell at the background. You can always switch to the shell with `Ctrl+F1` and back to graphics with `Ctrl+F2`. Available shell commands are listed [here](doc/commands.md).

@@ -23,7 +23,6 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.user.tty;
 
 /**
  * Output channels ("ttys") for the standard output of user programs.
@@ -44,8 +43,9 @@ module dios.user.tty;
  * then get -1 from every write, and their output is dropped. Ids are never reused, so a
  * stale id can never reach somebody else's channel.
  *
- * All of this runs in the kernel's single-threaded, non-preemptive context: no locks.
+ * All of this runs in the kernel's single-threaded, non-preemptive context - no locks.
  */
+module dios.user.tty;
 
 import dios.memory.paging;
 import dios.user.proc;

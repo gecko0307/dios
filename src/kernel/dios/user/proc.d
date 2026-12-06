@@ -104,8 +104,9 @@ public
 }
 
 // Limits
-enum uint PROC_MAX_PROGRAMS = 63; //16;
+enum uint PROC_MAX_PROGRAMS = 16;
 enum uint PROC_NAME_MAX = 64;
+enum uint PROC_PATH_MAX = FS_PATH_MAX;
 enum ulong USER_IMAGE_MIN = 0x400000;
 enum ulong USER_IMAGE_MAX = 0x40000000;
 enum ulong USER_STACK_TOP = 0x80000000;
@@ -151,10 +152,6 @@ enum ulong SYS_TICKS_NS      = SYS_GROUP0 + 24;
 enum ulong SYS_GETSCANCODE   = SYS_GROUP0 + 25;
 
 enum uint SPAWN_INHERIT = 0xFFFFFFFF; // SYS_SPAWN: use the caller's own stdout
-
-// Recognized by SYS_STR
-enum uint SYS_STR_VERSION = 0;
-enum uint SYS_STR_ABOUT   = 1;
 
 // System calls group 1 (100..199): filesystem control
 enum ulong SYS_GROUP1   = 100;
@@ -250,6 +247,7 @@ static assert(Elf64Phdr.sizeof == 56);
 struct Program
 {
     char[PROC_NAME_MAX] name;
+    char[PROC_PATH_MAX] path;
     const(ubyte)* image;
     ulong size;
 }
@@ -294,7 +292,8 @@ struct Process
     uint stdoutId;
     bool exiting;
     void* gfxQueue;
-    char[FS_PATH_MAX] cwd;
+    char[PROC_PATH_MAX] cwd;
+    char[PROC_PATH_MAX] path;
     char[PROC_NAME_MAX] name;
     OpenFile[SYSFILE_MAX_OPEN] files;
 }
@@ -333,6 +332,7 @@ alias TaskDeathHook = extern(C) void function(uint slot, uint id) @nogc nothrow;
 // Legacy: kernel programs (binaries provided by Limine)
 __gshared Program[PROC_MAX_PROGRAMS] programs;
 __gshared uint programCount;
+
 enum ulong TASK_CHUNK_PAGES = (TASK_CHUNK_SIZE * Task.sizeof + 4095) / 4096;
 
 __gshared Task*[TASK_CHUNKS_MAX] taskChunks;
@@ -420,12 +420,39 @@ void procMakeName(const(char)* path, char* dst) @nogc nothrow
     dst[n] = 0;
 }
 
+size_t procNameLength(const(Process)* p) @nogc nothrow
+{
+    size_t n = 0;
+    while (p.name[n] != 0 && n + 1 < PROC_NAME_MAX)
+        n++;
+    return n;
+}
+
+size_t procPathLength(const(Process)* p) @nogc nothrow
+{
+    size_t n = 0;
+    while (p.path[n] != 0 && n + 1 < PROC_PATH_MAX)
+        n++;
+    return n;
+}
+
 void procCopyName(char* dst, const(char)* src) @nogc nothrow
 {
     uint i = 0;
     while (src[i] != 0 && i + 1 < PROC_NAME_MAX)
     {
         dst[i] = src[i];
+        i++;
+    }
+    dst[i] = 0;
+}
+
+void procMakePath(const(char)* path, char* dst) @nogc nothrow
+{
+    uint i = 0;
+    while (path[i] != 0 && i + 1 < PROC_PATH_MAX)
+    {
+        dst[i] = path[i];
         i++;
     }
     dst[i] = 0;
@@ -506,9 +533,10 @@ void procInit() @nogc nothrow
     {
         LimineFile* f = moduleRequest.response.modules[i];
         if (f.path is null || ramfsIsImagePath(f.path) || limineIsBiosBlobPath(f.path))
-            continue;                   // the root file system image is not a program
+            continue; // the root file system image is not a program
         Program* p = &programs[programCount++];
         procMakeName(f.path, p.name.ptr);
+        procMakePath(f.path, p.path.ptr);
         p.image = cast(const(ubyte)*)f.address;
         p.size = f.size;
     }
@@ -1318,6 +1346,7 @@ uint procSpawn(Program* prog, const(char)* args, bool foreground, uint stdoutId)
     t.process = p;
     t.id = 0;
     procCopyName(p.name.ptr, prog.name.ptr);
+    procMakePath(prog.path.ptr, p.path.ptr);
     if (!procBuildSpace(p, t, prog, args))
     {
         procFreeSpace(p.pml4Phys);
@@ -1338,7 +1367,7 @@ uint procSpawn(Program* prog, const(char)* args, bool foreground, uint stdoutId)
     procCwdCopy(p.cwd.ptr, fsCwd.ptr);
     if (foreground)
     {
-        keyQueueClear();                    // keys typed before the program started are not its input
+        keyQueueClear(); // keys typed before the program started are not its input
         fgTask = t;
     }
     t.state = TaskState.Ready;
@@ -1354,17 +1383,18 @@ uint procLaunch(uint index, const(char)* args, bool foreground) @nogc nothrow
 }
 
 /// Start an ELF image that is already in memory (for example read from a disk).
-uint procLaunchImage(const(char)* name, const(ubyte)* image, ulong size, const(char)* args, bool foreground) @nogc nothrow
+uint procLaunchImage(const(char)* name, const(char)* path, const(ubyte)* image, ulong size, const(char)* args, bool foreground) @nogc nothrow
 {
-    return procLaunchImageOut(name, image, size, args, foreground, TTY_CONSOLE);
+    return procLaunchImageOut(name, path, image, size, args, foreground, TTY_CONSOLE);
 }
 
 /// Same, with a chosen stdout target (TTY_CONSOLE or a channel id).
-uint procLaunchImageOut(const(char)* name, const(ubyte)* image, ulong size, const(char)* args,
+uint procLaunchImageOut(const(char)* name, const(char)* path, const(ubyte)* image, ulong size, const(char)* args,
     bool foreground, uint stdoutId) @nogc nothrow
 {
     Program p;
     procCopyName(p.name.ptr, name);
+    procMakePath(path, p.path.ptr);
     p.image = image;
     p.size = size;
     return procSpawn(&p, args, foreground, stdoutId);

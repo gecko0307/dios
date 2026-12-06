@@ -41,7 +41,7 @@ void hcf() @nogc nothrow
 
 void kPanic(string message = "") @nogc nothrow
 {
-    gfxEmergency();     // a graphics server may own the screen: the message must be seen
+    gfxEmergency(); // a graphics server may own the screen, the message must be seen
     kprintf(message);
     for (;;) asm @nogc nothrow
     {

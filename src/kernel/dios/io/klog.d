@@ -23,7 +23,6 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.io.klog;
 
 /**
  * Kernel log: a ring buffer that keeps the most recent text printed with
@@ -31,12 +30,14 @@ module dios.io.klog;
  * have scrolled off the screen (shell command `dmesg`). Output of the shell and
  * of user programs is not recorded.
  */
+module dios.io.klog;
+
 import dios.x86_64.cpu;
 
-enum size_t KLOG_SIZE = 32768;          // power of two
+enum size_t KLOG_SIZE = 32768; // power of two
 
 __gshared ubyte[KLOG_SIZE] klogBuf;
-__gshared ulong klogTotal;              // bytes ever written; the newest KLOG_SIZE are kept
+__gshared ulong klogTotal; // bytes ever written; the newest KLOG_SIZE are kept
 
 extern(C):
 

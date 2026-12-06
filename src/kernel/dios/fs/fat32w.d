@@ -23,7 +23,6 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.fs.fat32w;
 
 /**
  * FAT32 write support: create, write, truncate, delete and rename files, make and remove
@@ -46,6 +45,8 @@ module dios.fs.fat32w;
  * cannot be extended by seeking past its end, and only one open handle should write to a
  * file at a time.
  */
+module dios.fs.fat32w;
+
 import dios.memory.mem;
 import dios.drivers.blockdev;
 import dios.fs.fs;
@@ -98,13 +99,9 @@ struct FwScan
     uint lfnCount;
 }
 
-__gshared ubyte[4096] fwZero;       // stays all zero
+__gshared ubyte[4096] fwZero; // stays all zero
 
 extern(C):
-
-// ---------------------------------------------------------------------------
-// raw writes
-// ---------------------------------------------------------------------------
 
 bool fwWriteSectors(ExfatVolume* v, ulong fsSector, uint count, const(void)* src) @nogc nothrow
 {
@@ -161,10 +158,6 @@ bool fwWriteBytes(ExfatVolume* v, ulong off, const(void)* src, ulong len) @nogc 
     }
     return true;
 }
-
-// ---------------------------------------------------------------------------
-// the FAT
-// ---------------------------------------------------------------------------
 
 bool fwFatLoad(ExfatVolume* v, uint cluster, ulong* sectorOut, uint* inSectorOut) @nogc nothrow
 {
@@ -287,10 +280,6 @@ bool fwZeroCluster(ExfatVolume* v, uint cl) @nogc nothrow
     v.tmpSector = ~0UL;
     return true;
 }
-
-// ---------------------------------------------------------------------------
-// directories as byte streams
-// ---------------------------------------------------------------------------
 
 bool fwDirIo(ExfatVolume* v, uint dirFirst, ulong pos, void* buf, ulong len, bool write) @nogc nothrow
 {
@@ -761,10 +750,6 @@ uint fwBuildSet(const(char)* name, uint len, const(ubyte)* s11, ubyte nt, bool n
     return lfnCount + 1;
 }
 
-// ---------------------------------------------------------------------------
-// directory slots
-// ---------------------------------------------------------------------------
-
 /// Make the directory chain at least `bytes` long (new clusters are zeroed).
 int fwGrowDir(ExfatVolume* v, uint dirFirst, ulong bytes) @nogc nothrow
 {
@@ -887,10 +872,6 @@ bool fwDeleteSet(ExfatVolume* v, const(FwLoc)* loc) @nogc nothrow
         set[i * 32] = 0xE5;
     return fwDirIo(v, loc.dirFirst, loc.firstPos, set.ptr, bytes, true);
 }
-
-// ---------------------------------------------------------------------------
-// operations
-// ---------------------------------------------------------------------------
 
 /// Create an empty file or directory `name` in directory `dirFirst`.
 int fat32Create(ExfatVolume* v, uint dirFirst, const(char)* name, bool isDir, FwLoc* loc) @nogc nothrow
@@ -1223,10 +1204,6 @@ int fat32Rename(ExfatVolume* v, uint oldDir, const(char)* oldName, uint newDir, 
     }
     return FW_OK;
 }
-
-// ---------------------------------------------------------------------------
-// mount state
-// ---------------------------------------------------------------------------
 
 // Bit 27 of FAT[1] is 1 after a clean unmount.
 enum uint FW_CLEAN_BIT = 0x08000000;

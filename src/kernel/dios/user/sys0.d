@@ -45,6 +45,12 @@ import dios.user.proc;
 import dios.user.tty;
 import dios._version;
 
+// Recognized by SYS_STR
+enum uint SYS_STR_VERSION  = 0;
+enum uint SYS_STR_ABOUT    = 1;
+enum uint SYS_STR_PROCNAME = 2;
+enum uint SYS_STR_PROCPATH = 3;
+
 /*
  * Buffers of spawn(). Static, like sysPathA: a system call runs with interrupts off and the
  * file system layer never switches tasks, so nobody else can use them in the meantime.
@@ -367,10 +373,40 @@ long sysSpawn(ulong path, ulong args, ulong stdoutArg) @nogc nothrow
     {
         char[PROC_NAME_MAX] name;
         procMakeName(spawnPath.ptr, name.ptr);
-        id = procLaunchImageOut(name.ptr, image, size, spawnArgs.ptr, false, target);
+        id = procLaunchImageOut(name.ptr, spawnPath.ptr, image, size, spawnArgs.ptr, false, target);
     }
     pmmFreePages(phys, pages);
     return (id != 0) ? cast(long)id : -1;
+}
+
+private size_t sysGetProcNamePtr(char** outStr) @nogc nothrow
+{
+    bool copy = (outStr !is null);
+    
+    *outStr = null;
+    if (cur.process is null)
+        return 0;
+    
+    Process* p = cur.process;
+    size_t len = procNameLength(p);
+    if (copy && len > 0)
+        *outStr = p.name.ptr;
+    return len;
+}
+
+private size_t sysGetProcPathPtr(char** outStr) @nogc nothrow
+{
+    bool copy = (outStr !is null);
+    
+    *outStr = null;
+    if (cur.process is null)
+        return 0;
+    
+    Process* p = cur.process;
+    size_t len = procPathLength(p);
+    if (copy && len > 0)
+        *outStr = p.path.ptr;
+    return len;
 }
 
 /**
@@ -378,9 +414,16 @@ long sysSpawn(ulong path, ulong args, ulong stdoutArg) @nogc nothrow
  * If `buffer` is null or size == 0, returns the length in bytes of a system string.
  * If `buffer` is not null, writes a system string into it and returns
  * the number of bytes actually written.
+ *
  * `strid` is the system string identifier:
  *  - SYS_STR_VERSION - kernel version
  *  - SYS_STR_ABOUT - detailed kernel information.
+ *  - SYS_STR_PROCNAME - the name of the current process
+ *  - SYS_STR_PROCPATH - the full executable path of the process.
+ *
+ * All system strings are ASCII/UTF-8 and may contain newline characters.
+ * Null terminator is not written. If you need it, preserve an additional byte for it
+ * when allocating the buffer.
  */
 long sysString(void* buffer, size_t size, uint strnum) @nogc nothrow
 {
@@ -396,6 +439,12 @@ long sysString(void* buffer, size_t size, uint strnum) @nogc nothrow
         case SYS_STR_ABOUT:
             src = cast(char*)diosVersionInfo.ptr;
             srcLen = diosVersionInfo.length - 1; // Without the trailing newline
+            break;
+        case SYS_STR_PROCNAME:
+            srcLen = sysGetProcNamePtr(&src);
+            break;
+        case SYS_STR_PROCPATH:
+            srcLen = sysGetProcPathPtr(&src);
             break;
         default:
             break;

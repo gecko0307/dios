@@ -23,32 +23,12 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.fs.fs;
 
 /**
- * The file system tree: a read-only root in RAM (ramfs.d, loaded from rootfs.tar by the
- * bootloader) with exFAT / FAT32 volumes mounted below /mnt.
- *
- *     /bin/gfxd.elf            from the root file system image
- *     /mnt/usb0p1/hello.elf   first partition of the first USB disk
- *     /mnt/MYSTICK/docs/a.txt a volume mounted with `mount N MYSTICK`
- *
- * Several volumes can be mounted at once. /mnt is a real directory of the root; listing it
- * also shows the mount points. Every mount has its own generation counter, so unplugging
- * or unmounting one volume invalidates only the open files that live on it. The root
- * itself can never go away.
- *
- * The root can be moved to a volume with `rmount` (fsSetRoot): "/" is then the root directory of
- * that volume and the initial RAM file system is only reachable again through `rmount ramfs`.
- * /mnt stays the kernel's own directory whatever the root is: it lists the mount points, and a
- * "mnt" directory on the root volume is hidden behind it. The root volume is an ordinary mount,
- * so it also shows up as /mnt/NAME, but paths are always normalised to the short form ("/a", never
- * "/mnt/NAME/a"), so one file never has two names.
- *
- * Volumes are mounted read-only. A FAT32 volume can be mounted (or remounted) for writing;
- * the root file system and exFAT volumes are always read-only. The write calls below
- * (fsOpenWrite, fsCreate, fsUnlink, ...) return FW_OK or one of the FW_ERR_* codes.
+ * Unix-like filesystem.
  */
+module dios.fs.fs;
+
 import dios.drivers.blockdev;
 import dios.fs.exfat;
 import dios.fs.fat32;

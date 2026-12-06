@@ -51,6 +51,7 @@ struct ConsoleState
 __gshared ConsoleState console;
 
 enum uint CONSOLE_MAX_ROWS = 512;
+
 // rowWrapped[r] != 0: row r ended because the text ran into the right edge and
 // continues on row r+1 (as opposed to an explicit newline). Lets backspace and
 // cursor-left cross a soft wrap.

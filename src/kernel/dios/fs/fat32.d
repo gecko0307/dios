@@ -23,7 +23,6 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.fs.fat32;
 
 /**
  * FAT32 reading (writing is in fat32w.d). It plugs into the exFAT code (exfat.d): a FAT32 volume fills
@@ -34,6 +33,8 @@ module dios.fs.fat32;
  * FAT12/FAT16 are not supported (their root directory is a fixed area, not a
  * cluster chain).
  */
+module dios.fs.fat32;
+
 import dios.drivers.blockdev;
 import dios.fs.exfat;
 import dios.io.stdio;

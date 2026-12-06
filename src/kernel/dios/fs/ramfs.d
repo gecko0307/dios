@@ -23,7 +23,6 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module dios.fs.ramfs;
 
 /**
  * The root file system: a tree that lives in RAM (analogous to Linux initramfs).
@@ -46,6 +45,8 @@ module dios.fs.ramfs;
  * Paths given to the functions below are absolute and normalised ("/bin/gfxd.elf"),
  * as produced by fsResolve(). Names are case sensitive.
  */
+module dios.fs.ramfs;
+
 import dios.bootloader.limine;
 import dios.memory.mem;
 import dios.memory.paging;

@@ -33,6 +33,13 @@ import ulib.sys.dios.io;
  * DIOS kernel API
  */
 
+// System limits
+enum uint FS_PATH_MAX = 256;
+enum uint FS_NAME_MAX = 32;
+enum uint PROC_NAME_MAX = 64;
+enum uint PROC_PATH_MAX = FS_PATH_MAX;
+enum ulong PROC_ARGS_MAX = 256;
+
 // System calls group 0 (0..99): process and memory management, system info
 enum ulong SYS_GROUP0   = 0;
 enum ulong SYS_EXIT     = SYS_GROUP0 + 0;
@@ -116,14 +123,23 @@ enum ulong SYS_EXT2 = 2000; // Reserved
 enum ulong SYS_EXT3 = 3000; // Reserved
 enum ulong SYS_EXT4 = 4000; // Reserved
 
-/// Recognized by SYS_STR
+/// Recognized by SYS_STR.
 enum: uint
 {
-    SYS_STR_VERSION = 0,
-    SYS_STR_ABOUT   = 1
+    /// Kernel version.
+    SYS_STR_VERSION  = 0,
+    
+    /// Detailed kernel information.
+    SYS_STR_ABOUT    = 1,
+    
+    /// The name of the current process.
+    SYS_STR_PROCNAME = 2,
+    
+    /// The executable path of the current process.
+    SYS_STR_PROCPATH = 3
 }
 
-/// Standard output targets for uspawn()
+/// Standard output targets for uspawn().
 enum: uint
 {
     STDOUT_CONSOLE = 0,           // the kernel console (what the kernel shell shows)
@@ -239,7 +255,13 @@ struct UDirent
     char[256] name;
 }
 
+/// Thread entry
+alias UThreadFunction = extern(C) void function(void*);
+
 extern(C):
+
+///
+void uthreadReturnStub();
 
 /// Calls a kernel function. Implemented in assembly (sys.s)
 long sys_call(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow;
@@ -310,6 +332,30 @@ void uyield() @nogc nothrow
     sys_call(SYS_YIELD, 0, 0, 0);
 }
 
+/**
+ * Retrieves the current process name.
+ * If `buffer` is null or size == 0, returns the name length in bytes.
+ * If `buffer` is not null, writes the name into it and returns
+ * the number of bytes actually written.
+ * Returns the number of characters written, or -1 on error.
+ */
+long uprocName(char* buffer, size_t size) @nogc nothrow
+{
+    return sys_call(SYS_STR, cast(ulong)buffer, size, SYS_STR_PROCNAME);
+}
+
+/**
+ * Retrieves the current process' executable path.
+ * If `buffer` is null or size == 0, returns the path length in bytes.
+ * If `buffer` is not null, writes the path into it and returns
+ * the number of bytes actually written.
+ * Returns the number of characters written, or -1 on error.
+ */
+long uprocPath(char* buffer, size_t size) @nogc nothrow
+{
+    return sys_call(SYS_STR, cast(ulong)buffer, size, SYS_STR_PROCPATH);
+}
+
 /// Task id of this program (as shown by `ps`).
 int ugetpid() @nogc nothrow
 {
@@ -321,9 +367,6 @@ uint ugettid() @nogc nothrow
 {
     return cast(uint)sys_call(SYS_GETTID, 0, 0, 0);
 }
-
-alias UThreadFunction = extern(C) void function(void*); // @nogc nothrow;
-extern(C) void uthreadReturnStub();
 
 /**
  * Starts a joinable thread in the calling process. It shares the process address
@@ -540,13 +583,11 @@ int utaskfind(const(char)* name) @nogc nothrow
  * If `buffer` is not null, retrieves a system string into it and returns
  * the number of bytes actually written.
  * Returns the number of characters written, or -1 on error.
- * `strid` is the system info string identifier:
- *  - SYS_STR_VERSION - kernel version
- *  - SYS_STR_ABOUT - detailed kernel information.
+ * `strid` is the system info string identifier.
  */
-long usysstr(char* buf, size_t size, uint strid) @nogc nothrow
+long usysstr(char* buffer, size_t size, uint strid) @nogc nothrow
 {
-    return cast(int)sys_call(SYS_STR, cast(ulong)buf, size, strid);
+    return sys_call(SYS_STR, cast(ulong)buffer, size, strid);
 }
 
 /**
@@ -554,9 +595,9 @@ long usysstr(char* buf, size_t size, uint strid) @nogc nothrow
  * O_APPEND). Returns the number of bytes written (fewer if the volume is full), or -1 on error.
  * The data is on the disk when the call returns.
  */
-long ufwrite(int fd, const(void)* buf, size_t n) @nogc nothrow
+long ufwrite(int fd, const(void)* buffer, size_t n) @nogc nothrow
 {
-    return sys_call(SYS_FWRITE, cast(ulong)fd, cast(ulong)buf, n);
+    return sys_call(SYS_FWRITE, cast(ulong)fd, cast(ulong)buffer, n);
 }
 
 /// Deletes a file. Returns 0 or a negative UERR_* code.
