@@ -81,10 +81,10 @@ Event type constants:
 
 From the kernel to the server:
 
-- `GFX_EV_SURFACE_NEW (1) - surface created; a = width; b = height; c = owner process ID; d = id of the surface it replaces (0: none)
+- `GFX_EV_SURFACE_NEW` (1) - surface created; a = width; b = height; c = owner process ID; d = id of the surface it replaces (0: none)
 - `GFX_EV_SURFACE_DAMAGE` (2) - surface damaged; a, b, c, d = x, y, w, h that changed (merged)
-- `GFX_EV_SURFACE_GONE (3) - surface owner is gone. Drop it, then `ugfxServerUnmap` it
-- `GFX_EV_VISIBLE (4) - a = 1: you own the screen now (repaint all), a = 0: you lost it
+- `GFX_EV_SURFACE_GONE` (3) - surface owner is gone. Drop it, then `ugfxServerUnmap` it
+- `GFX_EV_VISIBLE` (4) - a = 1: you own the screen now (repaint all), a = 0: you lost it
 - `GFX_EV_KEY` (16) - a = set-1 scancode; b = ASCII (0: none); c = `GFX_MOD_*`. Presses only
 - `GFX_EV_MOUSE` (17) - a = x; b = y; c = mouse buttons (1 = left, 2 = right, 4 = middle); d = mouse wheel delta
 
