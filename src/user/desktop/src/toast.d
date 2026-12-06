@@ -36,6 +36,7 @@ struct DesktopToast
     ulong duration;
     ulong expiresAt;
     ubyte opacity;
+    bool leftMouseDown;
 }
 
 private const(char)[] fitText(TextFont* font, const(char)[] text, int width)
@@ -92,6 +93,7 @@ bool toastShow(DesktopToast* toast, TextFont* font, const(GfxInfo)* info,
     if (!drawn)
         return false;
 
+    toast.leftMouseDown = false;
     windowSetOpacity(&toast.window, 0);
     toast.opacity = 0;
     windowCommit(&toast.window);
@@ -103,8 +105,27 @@ bool toastShow(DesktopToast* toast, TextFont* font, const(GfxInfo)* info,
 
 void toastHandleEvent(DesktopToast* toast, GfxEvent* event) @nogc nothrow
 {
-    if (toast.window.id != 0 && event.surface == toast.window.id)
-        windowHandleEvent(&toast.window, event);
+    if (toast.window.id == 0 || event.surface != toast.window.id)
+        return;
+
+    if (event.type == GFX_EV_MOUSE)
+    {
+        bool leftDown = (event.c & GFX_BTN_LEFT) != 0;
+        if (leftDown)
+            toast.leftMouseDown = true;
+        else if (toast.leftMouseDown)
+        {
+            toast.leftMouseDown = false;
+            if (event.a >= 0 && event.b >= 0 &&
+                event.a < toast.window.canvas.width && event.b < toast.window.canvas.height)
+            {
+                toastClose(toast);
+                return;
+            }
+        }
+    }
+
+    windowHandleEvent(&toast.window, event);
 }
 
 void toastUpdate(DesktopToast* toast, ulong now) @nogc nothrow
@@ -155,4 +176,5 @@ void toastClose(DesktopToast* toast) @nogc nothrow
     toast.duration = 0;
     toast.expiresAt = 0;
     toast.opacity = 0;
+    toast.leftMouseDown = false;
 }
