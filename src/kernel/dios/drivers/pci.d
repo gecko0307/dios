@@ -38,7 +38,7 @@ import dios.memory.vmem;
 import dios.drivers.ahci;
 import dios.drivers.xhci;
 import dios.drivers.gpu.intel;
-import dios.drivers.gpu.vboxvga;
+import dios.drivers.virtualbox;
 import dios.io.stdio;
 
 enum PCI_CONFIG_ADDRESS = 0xCF8;
@@ -508,6 +508,8 @@ void pciInitVMMDev(uint bus, uint device, uint func, ushort vendorID, ushort dev
         kprintf("  could not map BAR1 MMIO\n");
         return;
     }
+    
+    vmmdevInit(port, vmmdevmem);
 }
 
 void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow
