@@ -98,6 +98,7 @@ int main(string[] args)
         
         usleep(durationMs);
         uprintf("Time is up!\n");
+        unotify("Timer", "Time is up!");
     }
     else
         printUsage();

@@ -182,10 +182,6 @@ struct GfxRect
 }
 ```
 
-### Protocol System Calls
-
-TODO
-
 ### Protocol Functions
 
 `int ugfxInfo(GfxInfo* info)`
