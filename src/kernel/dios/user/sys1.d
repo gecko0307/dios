@@ -32,6 +32,9 @@ module dios.user.sys1;
 import dios.fs.fs;
 import dios.fs.sysfile;
 import dios.user.proc;
+import dios.user.sys0;
+
+enum int FILE_STDOUT = -2;
 
 extern(C):
 
@@ -47,6 +50,8 @@ long sysOpen(ulong path, ulong flags) @nogc nothrow
 /// `SYS_READ`.
 long sysRead(ulong fd, ulong buf, ulong len) @nogc nothrow
 {
+    if (fd < 0)
+        return -1;
     if (len > 1024 * 1024)
         len = 1024 * 1024;
     if (!procUserOk(buf, len, true))
@@ -57,6 +62,10 @@ long sysRead(ulong fd, ulong buf, ulong len) @nogc nothrow
 // `SYS_FWRITE`.
 long sysFWrite(ulong fd, ulong buf, ulong len) @nogc nothrow
 {
+    if (fd == FILE_STDOUT)
+        return sysWrite(buf, len);
+    if (fd < 0)
+        return -1;
     if (len > 1024 * 1024)
         len = 1024 * 1024;
     if (!procUserOk(buf, len, false))
@@ -80,6 +89,8 @@ long sysStat(ulong path, ulong out_) @nogc nothrow
 // `SYS_FSTAT`.
 long sysFStat(ulong fd, ulong out_) @nogc nothrow
 {
+    if (fd < 0)
+        return -1;
     UserStat st;
     if (!procUserOk(out_, UserStat.sizeof, true))
         return -1;

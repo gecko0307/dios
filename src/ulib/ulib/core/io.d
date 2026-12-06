@@ -35,8 +35,22 @@ DEALINGS IN THE SOFTWARE.
 module ulib.core.io;
 
 import ulib.core.traits;
+import ulib.core.file;
 import ulib.text.encodings: toUTF8z;
 import ulib.sys.dios;
+
+/**
+ * A generic output target.
+ * Obtained via `stdout` or `File.open(filemame, FileAccessMode.Write)`.
+ */
+alias OutputFileStream = File;
+
+/// The process's standard output stream.
+pragma(inline, true)
+OutputFileStream stdout() @nogc nothrow
+{
+    return File(FILE_STDOUT);
+}
 
 ///
 void printStr(const(char)[] msg) @nogc nothrow
@@ -48,11 +62,28 @@ void printStr(const(char)[] msg) @nogc nothrow
 }
 
 ///
+void printStr(OutputFileStream stream, const(char)[] msg) @nogc nothrow
+{
+    if (msg.length == 0 || !stream.isValid())
+        return;
+
+    stream.write(msg);
+}
+
+///
 pragma(inline, true)
 void printStrLn(const(char)[] msg) @nogc nothrow
 {
     printStr(msg);
     printStr("\n");
+}
+
+///
+pragma(inline, true)
+void printStrLn(OutputFileStream stream, const(char)[] msg) @nogc nothrow
+{
+    printStr(stream, msg);
+    printStr(stream, "\n");
 }
 
 ///

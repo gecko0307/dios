@@ -155,7 +155,7 @@ struct String
     {
         String s;
         
-        if (file.handle == InvalidHandle)
+        if (file.handle < 0)
             return s;
         
         auto sizeResult = file.size();

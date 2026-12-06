@@ -98,6 +98,14 @@ void uflush_b() @nogc nothrow
     outBuf.flush();
 }
 
+/// [Buffered] Writes a string of the given length to the standard output.
+void uputsl_b(const(char)* s, size_t len) @nogc nothrow
+{
+    lockOutput();
+    scope(exit) unlockOutput();
+    outBuf.puts(s, len);
+}
+
 /// [Buffered] Writes a zero-terminated string to the standard output.
 void uputs_b(const(char)* s) @nogc nothrow
 {

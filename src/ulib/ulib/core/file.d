@@ -34,13 +34,15 @@ module ulib.core.file;
 import ulib.sys.dios.syscall;
 import ulib.time.datetime;
 import ulib.libc.errno;
-
-alias PlatformHandle = int;
-enum InvalidHandle = -1;
-
 import ulib.text.encodings;
 
-enum ENOSYS = 38;
+/*
+// TODO
+enum FileError: int
+{
+    
+}
+*/
 
 struct Result(T)
 {
@@ -95,13 +97,14 @@ alias FileIOResult = Result!size_t;
 alias FileSizeResult = Result!long;
 alias FileStatResult = Result!FileStat;
 
+/// File abstraction.
 struct File
 {
-    PlatformHandle handle = InvalidHandle;
+    int handle = FILE_INVALID;
     
     bool isValid() const @nogc nothrow
     {
-        return handle != InvalidHandle;
+        return handle == FILE_STDOUT || handle != FILE_INVALID;
     }
     
     static FileOpenResult open(string path, FileAccessMode accessMode = FileAccessMode.Read) @nogc nothrow
@@ -141,7 +144,7 @@ struct File
     
     FileIOResult read(void[] buffer) scope @nogc nothrow
     {
-        if (this.handle == InvalidHandle)
+        if (this.handle < 0)
             return FileIOResult.Failure(-1);
         
         size_t len = buffer.length;
@@ -168,7 +171,7 @@ struct File
     
     FileIOResult write(const(void)[] buffer) scope @nogc nothrow
     {
-        if (this.handle == InvalidHandle)
+        if (this.handle < 0 && this.handle != FILE_STDOUT)
             return FileIOResult.Failure(-1);
         
         if (buffer.length == 0)
@@ -184,18 +187,17 @@ struct File
     
     void flush() scope @nogc nothrow
     {
-        if (this.handle == InvalidHandle)
+        if (this.handle < 0)
             return;
         sys_call(SYS_SYNC, 0, 0, 0);
     }
     
     void close() scope @nogc nothrow
     {
-        if (this.handle != InvalidHandle)
-        {
-            sys_call(SYS_CLOSE, cast(ulong)this.handle, 0, 0);
-            this.handle = InvalidHandle;
-        }
+        if (this.handle < 0)
+            return;
+        sys_call(SYS_CLOSE, cast(ulong)this.handle, 0, 0);
+        this.handle = FILE_INVALID;
     }
     
     static FileStatResult stat(string path) @nogc nothrow
@@ -231,12 +233,12 @@ struct File
     
     FileSizeResult size() scope @nogc nothrow
     {
-        if (this.handle == InvalidHandle)
-            return FileSizeResult.Failure(cast(int)-1);
+        if (this.handle < 0)
+            return FileSizeResult.Failure(-1);
 
         UStat statBuf;
         if (ufstat(this.handle, &statBuf) < 0)
-            return FileSizeResult.Failure(cast(int)-1);
+            return FileSizeResult.Failure(-1);
 
         return FileSizeResult.Success(cast(long)statBuf.size);
     }

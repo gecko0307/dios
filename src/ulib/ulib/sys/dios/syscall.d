@@ -158,6 +158,9 @@ enum: int
     O_APPEND = 0x400   // every write goes to the end
 }
 
+enum int FILE_INVALID = -1;
+enum int FILE_STDOUT = -2;
+
 /// Error codes returned (negated) by the file system calls that change things
 enum: int
 {
@@ -206,24 +209,24 @@ enum: int
 /// Key codes returned by getkey (besides plain ASCII; Enter is 10).
 enum: int
 {
-    KEY_UP = 0x101,
-    KEY_DOWN = 0x102,
-    KEY_LEFT = 0x103,
-    KEY_RIGHT = 0x104,
-    KEY_HOME = 0x105,
-    KEY_END = 0x106,
+    KEY_UP     = 0x101,
+    KEY_DOWN   = 0x102,
+    KEY_LEFT   = 0x103,
+    KEY_RIGHT  = 0x104,
+    KEY_HOME   = 0x105,
+    KEY_END    = 0x106,
     KEY_DELETE = 0x107
 }
 
 /// Thread status
 enum: int
 {
-    TS_INVALID = -1,
-    TS_READY = 1,
-    TS_SLEEP = 2,
-    TS_WAIT_KEY = 3,
+    TS_INVALID  = -1,
+    TS_READY     = 1,
+    TS_SLEEP     = 2,
+    TS_WAIT_KEY  = 3,
     TS_WAIT_JOIN = 4,
-    TS_ZOMBIE = 5
+    TS_ZOMBIE    = 5
 }
 
 /// 64-bit DIOS timestamp
@@ -452,19 +455,29 @@ int uopen(const(char)* path, int flag) @nogc nothrow
     return cast(int)sys_call(SYS_OPEN, cast(ulong)path, cast(ulong)flag, 0);
 }
 
-/// Reads bytes from the file at the current offset. Returns the number of bytes read (0 = end of file), or -1 on error. Redaing is limited to 2 MiB per one call.
-long uread(int fd, void* buf, size_t n) @nogc nothrow
+/// Closes the file.
+int uclose(int fd) @nogc nothrow
 {
-    return sys_call(SYS_READ, cast(ulong)fd, cast(ulong)buf, n);
+    return cast(int)sys_call(SYS_CLOSE, cast(ulong)fd, 0, 0);
 }
 
-///
-long ureadfull(int fd, void* buf, size_t len) @nogc nothrow
+/**
+ * Reads bytes from the file at the current offset. 
+ * Returns the number of bytes read (0 = end of file), or -1 on error.
+ * Redaing is limited to 2 MiB per one call.
+ */
+long uread(int fd, void* buffer, size_t len) @nogc nothrow
+{
+    return sys_call(SYS_READ, cast(ulong)fd, cast(ulong)buffer, len);
+}
+
+/// Same as uread(), but not limited to 2 MiB.
+long ureadfull(int fd, void* buffer, size_t len) @nogc nothrow
 {
     size_t total = 0;
     while (total < len)
     {
-        long n = uread(fd, cast(void*)(cast(ubyte*)buf + total), len - total);
+        long n = uread(fd, cast(void*)(cast(ubyte*)buffer + total), len - total);
         if (n < 0)
             return total > 0 ? cast(long)total : -1;
         if (n == 0)
@@ -474,10 +487,29 @@ long ureadfull(int fd, void* buf, size_t len) @nogc nothrow
     return cast(long)total;
 }
 
-/// Closes the file.
-int uclose(int fd) @nogc nothrow
+/**
+ * Writes bytes to a file opened with O_WRONLY or O_RDWR, at the current offset
+ * (the end with O_APPEND), or to the standard output if `fd` is FILE_STDOUT magic constant.
+ * Returns the number of bytes written (fewer if the volume is full), or -1 on error.
+ * The data is on the disk when the call returns.
+ * For files, writing is limited to 2 MiB per one call.
+ */
+long ufwrite(int fd, const(void)* buffer, size_t len) @nogc nothrow
 {
-    return cast(int)sys_call(SYS_CLOSE, cast(ulong)fd, 0, 0);
+    return sys_call(SYS_FWRITE, cast(ulong)fd, cast(ulong)buffer, len);
+}
+
+/// Same as uwrite(), but not limited to 2 MiB.
+long uwritefull(int fd, const(void)* buffer, size_t len) @nogc nothrow
+{
+    if (fd == FILE_STDOUT)
+        return sys_call(SYS_FWRITE, cast(ulong)fd, cast(ulong)buffer, len);
+    
+    size_t total = 0;
+    
+    // TODO
+    
+    return cast(long)total;
 }
 
 /// Jumps to a byte offset in the file. Returns a new position, or -1 on error.
@@ -588,16 +620,6 @@ int utaskfind(const(char)* name) @nogc nothrow
 long usysstr(char* buffer, size_t size, uint strid) @nogc nothrow
 {
     return sys_call(SYS_STR, cast(ulong)buffer, size, strid);
-}
-
-/**
- * Writes bytes to a file opened with O_WRONLY or O_RDWR, at the current offset (the end with
- * O_APPEND). Returns the number of bytes written (fewer if the volume is full), or -1 on error.
- * The data is on the disk when the call returns.
- */
-long ufwrite(int fd, const(void)* buffer, size_t n) @nogc nothrow
-{
-    return sys_call(SYS_FWRITE, cast(ulong)fd, cast(ulong)buffer, n);
 }
 
 /// Deletes a file. Returns 0 or a negative UERR_* code.
