@@ -477,9 +477,9 @@ void pciInitIntelGpu(uint bus, uint device, uint func, ushort vendorID, ushort d
         return;
 }
 
-void pciInitVBoxGuestDevice(uint bus, uint device, uint func, ushort vendorID, ushort deviceID) @nogc nothrow
+void pciInitVMMDev(uint bus, uint device, uint func, ushort vendorID, ushort deviceID) @nogc nothrow
 {
-    kprintf("VirtualBox Guest Device @ %u:%u.%u  %x:%x\n", bus, device, func,
+    kprintf("VMMDev @ %u:%u.%u  %x:%x\n", bus, device, func,
         cast(uint)vendorID, cast(uint)deviceID);
 
     uint port;
@@ -521,6 +521,12 @@ void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow
     ubyte dClass = pciReadClass(bus, device, func);
     ubyte dSubclass = pciReadSubclass(bus, device, func);
 
+    if (vendorID == PCI_VENDOR_VIRTUALBOX && deviceID == 0xCAFE)
+    {
+        pciInitVMMDev(bus, device, func, vendorID, deviceID);
+        return;
+    }
+
     if (dClass == 0x0C && dSubclass == 0x03)
         pciInitUsb(bus, device, func, vendorID, deviceID);
     else if (dClass == 0x01 && dSubclass == 0x06)
@@ -531,8 +537,6 @@ void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow
     {
         if (vendorID == PCI_VENDOR_INTEL)
             pciInitIntelGpu(bus, device, func, vendorID, deviceID);
-        else if (vendorID == PCI_VENDOR_VIRTUALBOX && deviceID == 0xCAFE)
-            pciInitVBoxGuestDevice(bus, device, func, vendorID, deviceID);
     }
 }
 
