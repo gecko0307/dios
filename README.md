@@ -58,6 +58,7 @@ Userland:
 
 ## Major Architectural Quirks
 
+- DIOS does not support dynamic linking and probably **never will**.
 - `args[0]` of the process entry point is **not** the executable name! `args` contain only command line arguments. To get the process name, use `uprocName`. To get the full executable path of the process, use `uprocPath`.
 
 ## User Interface
@@ -118,8 +119,6 @@ void main(string[] args)
     uprintf("Hello, World!\n");
 }
 ```
-
-ulib is currently statically linked; DIOS doesn't support dynamic linking yet.
 
 ## Building
 
