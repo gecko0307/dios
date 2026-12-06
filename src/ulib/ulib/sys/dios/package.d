@@ -33,6 +33,7 @@ public
     import ulib.sys.dios.channel;
     import ulib.sys.dios.cpu;
     import ulib.sys.dios.io;
+    import ulib.sys.dios.ipc;
     import ulib.sys.dios.mem;
     import ulib.sys.dios.scancodes;
     import ulib.sys.dios.syscall;

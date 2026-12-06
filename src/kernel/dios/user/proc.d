@@ -202,8 +202,8 @@ enum ulong SYS_GROUP8   = 800;
 enum ulong SYS_GROUP9   = 900;
 
 // Extended system calls, handled by corresponding syscallExtHook*
-enum ulong SYS_EXT1     = 1000; // [1000..1999 - SYS_EXT1] - graphics server
-enum ulong SYS_EXT2     = 2000; // [2000..2999 - SYS_EXT2] - reserved
+enum ulong SYS_EXT1     = 1000; // [1000..1999 - SYS_EXT1] - graphics IPC protocol
+enum ulong SYS_EXT2     = 2000; // [2000..2999 - SYS_EXT2] - general-purpose IPC protocol
 enum ulong SYS_EXT3     = 3000; // [3000..3999 - SYS_EXT3] - reserved
 enum ulong SYS_EXT4     = 4000; // [4000..4999 - SYS_EXT4] - reserved
 

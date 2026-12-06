@@ -578,7 +578,7 @@ bool gfxsrvStop() @nogc nothrow
 }
 
 // Called from taskReap() for every task that ended, after its address space is gone.
-extern(C) void gfxsrvTaskDied(uint slot, uint id) @nogc nothrow
+void gfxsrvTaskDied(uint slot, uint id) @nogc nothrow
 {
     if (gsrv.taskId != 0 && gsrv.taskId == id)
         serverRelease(false);
@@ -986,11 +986,10 @@ long sysGfxPoll(ulong evPtr, long timeoutMs) @nogc nothrow
     }
 }
 
-// Called from syscallDispatch() (proc.d) for numbers 16..31 through syscallExtHook.
 extern(C) long gfxsrvSyscall(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
 {
     if (cur.process is null)
-        return -1;                      // the kernel shell has no use for these
+        return -1;
     switch (nr)
     {
         case SYS_GFX_INFO:            return sysGfxInfo(a0);

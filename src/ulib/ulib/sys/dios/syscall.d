@@ -119,7 +119,7 @@ enum ulong SYS_GROUP9 = 900;
 
 // Extended system calls
 enum ulong SYS_EXT1 = 1000; // Graphics server
-enum ulong SYS_EXT2 = 2000; // Reserved
+enum ulong SYS_EXT2 = 2000; // General-purpose IPC
 enum ulong SYS_EXT3 = 3000; // Reserved
 enum ulong SYS_EXT4 = 4000; // Reserved
 

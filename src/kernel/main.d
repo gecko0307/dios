@@ -52,6 +52,7 @@ import dios.gfx.logo;
 import dios.gfx.cursor;
 import dios.gfx.font;
 import dios.gfx.console;
+import dios.ipc.proto;
 import dios.time.datetime;
 import dios.user.proc;
 import dios.rng.csprng;
@@ -412,6 +413,9 @@ void run() @nogc nothrow
     
     // Initialize the graphics server protocol
     gfxsrvInit();
+    
+    // Initialize the IPC protocol
+    ipcInit();
     
     // Finally, start the kernel shell + run the init script.
     // The kernel arguments from the bootloader go the init script ($1, $2, ...)
