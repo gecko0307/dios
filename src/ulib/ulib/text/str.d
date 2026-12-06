@@ -201,6 +201,22 @@ struct String
         return String.fromFile(path.toString);
     }
     
+    /// Writes the string to an open File.
+    alias toFile = print;
+    
+    /// Writes the string to a file by path.
+    bool toFile(string path)
+    {
+        auto openResult = File.open(path, FileAccessMode.Write);
+        if (!openResult.success)
+            return false;
+        File file = openResult.value;
+        toFile(file);
+        file.flush();
+        file.close();
+        return true;
+    }
+    
     ///
     pragma(inline, true)
     void free()

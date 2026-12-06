@@ -3,7 +3,9 @@ DIOS 0.17.0 - TBD
 - **Kernel**:
   - New system strings: `SYS_STR_PROCNAME`, `SYS_STR_PROCPATH`
 - **ulib**:
-  - New system functions `uprocName`, `uprocPath`.
+  - New system functions `uprocName`, `uprocPath`
+  - Formatted file output in `ulib.core.io`
+  - `String.toFile`.
 
 DIOS 0.16.0 - 5 Dec, 2026
 -------------------------
