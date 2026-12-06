@@ -307,8 +307,8 @@ int main(string[] args)
                 if (!toastShow(&toast, &menuFont, &gfxInfo, title, content))
                     uputs("desktop: could not display notification\n");
             }
-            toastExpire(&toast, now);
         }
+        toastUpdate(&toast, uticks());
         if (uticks() >= nextClockCheck)
         {
             nextClockCheck = uticks() + 1000;

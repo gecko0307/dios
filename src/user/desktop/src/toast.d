@@ -32,7 +32,10 @@ import config;
 struct DesktopToast
 {
     Window window;
+    ulong shownAt;
+    ulong duration;
     ulong expiresAt;
+    ubyte opacity;
 }
 
 private const(char)[] fitText(TextFont* font, const(char)[] text, int width)
@@ -72,13 +75,10 @@ bool toastShow(DesktopToast* toast, TextFont* font, const(GfxInfo)* info,
         windowSetHints(&toast.window,
             GFX_WIN_BORDERLESS | GFX_WIN_FIXED | GFX_WIN_TOP |
             GFX_WIN_POSITION | GFX_WIN_NOFOCUS, x, y);
-        if (toastOpacity < 255)
-            windowSetOpacity(&toast.window, toastOpacity);
     }
 
     Canvas* canvas = &toast.window.canvas;
     canvas.fillRect(0, 0, canvas.width, canvas.height, toastColor);
-    //canvas.rect(0, 0, canvas.width, canvas.height, 0x005B8BD0);
 
     textSetHeight(16, 16);
     int textWidth = canvas.width - 24;
@@ -92,8 +92,12 @@ bool toastShow(DesktopToast* toast, TextFont* font, const(GfxInfo)* info,
     if (!drawn)
         return false;
 
+    windowSetOpacity(&toast.window, 0);
+    toast.opacity = 0;
     windowCommit(&toast.window);
-    toast.expiresAt = uticks() + toastDurationMs;
+    toast.shownAt = uticks();
+    toast.duration = toastDurationMs;
+    toast.expiresAt = toast.shownAt + toast.duration;
     return true;
 }
 
@@ -103,12 +107,43 @@ void toastHandleEvent(DesktopToast* toast, GfxEvent* event) @nogc nothrow
         windowHandleEvent(&toast.window, event);
 }
 
-void toastExpire(DesktopToast* toast, ulong now) @nogc nothrow
+void toastUpdate(DesktopToast* toast, ulong now) @nogc nothrow
 {
-    if (toast.window.id != 0 && now >= toast.expiresAt)
+    if (toast.window.id == 0)
+        return;
+    if (now >= toast.expiresAt)
     {
-        windowClose(&toast.window);
-        toast.expiresAt = 0;
+        toastClose(toast);
+        return;
+    }
+
+    ulong duration = toast.duration;
+    ulong fadeIn = toastFadeInDurationMs;
+    ulong fadeOut = toastFadeOutDurationMs;
+    if (fadeIn + fadeOut > duration)
+    {
+        fadeIn = duration / 2;
+        fadeOut = duration - fadeIn;
+    }
+
+    ubyte opacity;
+    if (fadeIn != 0 && now < toast.shownAt + fadeIn)
+    {
+        ulong elapsed = now - toast.shownAt;
+        opacity = cast(ubyte)(cast(ulong)toastOpacity * elapsed / fadeIn);
+    }
+    else if (fadeOut != 0 && now >= toast.expiresAt - fadeOut)
+    {
+        ulong remaining = toast.expiresAt - now;
+        opacity = cast(ubyte)(cast(ulong)toastOpacity * remaining / fadeOut);
+    }
+    else
+        opacity = toastOpacity;
+
+    if (opacity != toast.opacity)
+    {
+        toast.opacity = opacity;
+        windowSetOpacity(&toast.window, opacity);
     }
 }
 
@@ -116,5 +151,8 @@ void toastClose(DesktopToast* toast) @nogc nothrow
 {
     if (toast.window.id != 0)
         windowClose(&toast.window);
+    toast.shownAt = 0;
+    toast.duration = 0;
     toast.expiresAt = 0;
+    toast.opacity = 0;
 }

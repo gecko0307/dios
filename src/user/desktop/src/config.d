@@ -64,3 +64,6 @@ __gshared uint toastMaxWidth = 360;
 __gshared uint toastHeight = 84;
 __gshared uint toastColor = 0x001B2530;
 __gshared ubyte toastOpacity = 240;
+
+__gshared ulong toastFadeInDurationMs = 150;
+__gshared ulong toastFadeOutDurationMs = 240;
