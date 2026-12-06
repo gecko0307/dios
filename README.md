@@ -50,12 +50,14 @@ Userland:
 
 - Work-in-progress application runtime library (ulib)
 - Work-in-progress libc
+- System Broker, a service for managing centralized public information in the system and connecting applications with each other
 - Graphics server (GFXD), windowed applications, transparent windows
 - Work-in-progress desktop manager with a taskbar
+- Desktop toast notifications
 - TTF font rasterization (with subpixel rendering) based on D port of [stb_truetype](https://github.com/nothings/stb/blob/master/stb_truetype.h)
 - UTF-8 support
 - Experimental [GScript 3](https://github.com/gecko0307/gscript3) scripting language port
-- A number of basic built-in applications.
+- A number of basic built-in desktop apps.
 
 ## Major Architectural Quirks
 

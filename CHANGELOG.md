@@ -1,17 +1,23 @@
-DIOS 0.17.0 - TBD
------------------
+DIOS 0.17.0 - 7 Dec, 2026
+-------------------------
 - **Kernel**:
   - New system strings: `SYS_STR_PROCNAME`, `SYS_STR_PROCPATH`
   - Inter-process communication protocol
 - **ulib**:
-  - `ulib.sys.dios.ipc`
+  - New module `ulib.sys.dios.ipc` - high-level IPC API
+  - New module `ulib.sys.dios.notification`
   - New system functions `uprocName`, `uprocPath`
+  - New function `ugfxSurfaceCreateWithFlags`. `GFX_SURFACE_CREATE_HIDDEN` flag now creates a hidden surface
+  - `windowCreate` now creates a hidden window; the first `windowCommit` or `windowCommitRect` shows it automatically
+  - New functions `windowShow`, `windowHide`
   - Formatted file output in `ulib.core.io`
   - `String.toFile`
+- **GFXD**:
+  - Fixed the bug with windows showing up before the initial settings come into effect. Now all windows are created hidden and only shown when committed first time (or by calling `windowShow`)
 - **System Broker**:
   - New built-in service. System Broker (`/bin/sysbroker.elf`, autostarted by the kernel) currently routes notification messages from applications to the desktop manager. In future it will manage processes, keep a database of installed programs and perform other important tasks
 - **Desktop**:
-  - Desktop notifications support. Notifications work via the System Broker, by sending a payload staring with `NOTIFY_MESSAGE` constant followed by title length, content length, title string and content string. `ulib.sys.dios.notification` module provides a helper function `unotify`
+  - Desktop toast notifications support. Notifications work via the System Broker, by sending a payload staring with `NOTIFY_MESSAGE` constant followed by title length, content length, title string and content string. `ulib.sys.dios.notification` module provides a helper function `unotify`. It can be even called from non-windowed applications, which is demonstrated in the `timer` program: it now sends a notification when time is up.
 
 DIOS 0.16.0 - 5 Dec, 2026
 -------------------------
