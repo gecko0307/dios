@@ -1,6 +1,6 @@
 # Inter-process Communication
 
-IPC (inter-process communication) is how separate processes on a computer exchange data. DIOS provides a minimal, kernel-mediated message-passing API. Processes send discrete, bounded messages to numbered endpoints; the kernel queues each message in the destination endpoint's inbox.
+IPC is how separate processes on a computer exchange data. DIOS provides a minimal, kernel-mediated message-passing API. Processes send discrete, bounded messages to numbered endpoints; the kernel queues each message in the destination endpoint's inbox.
 
 ## The basic model
 
