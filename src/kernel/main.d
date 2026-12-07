@@ -292,16 +292,10 @@ void run() @nogc nothrow
     size_t hhdmOffset = bootInfo.ramInfo.hhdmOffset;
     
     // Early framebuffer
-    //Framebuffer* frontBuffer = &bootInfo.videoBuffer;
-    //bufSetFront(frontBuffer);
     if (!displayInit(&bootInfo.videoBuffer))
         hcf();
     // Blue background and the boot logo
     paintDesktop();
-    
-    // Blue background and the boot logo
-    //fillScreen(&sceneBuffer, 0x000000AA);
-    //drawBitmap(&sceneBuffer, 16, 16, DIOS_LOGO, DIOS_LOGO_WIDTH, DIOS_LOGO_HEIGHT);
 
     // Kernel console
     consoleInit(&display.scene, 16, 64);
