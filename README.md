@@ -45,6 +45,7 @@ Kernel:
 - Virtual filesystem; multiple mount points; any detected volume can be mounted as the filesystem root
 - RAM filesystem image loaded from a TAR archive (`rootfs.tar`) provided by the bootloader
 - SATA disk partitioning and FAT32 formatting
+- Built-in VBoxVGA driver with dynamic screen resizing - no need to install VirtualBox Guest Additions
 
 Userland:
 
