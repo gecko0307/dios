@@ -243,13 +243,6 @@ void gfxPresent() @nogc nothrow
     if (!gfx.fullDirty && gfx.numDirty == 0 && !moved)
         return;
 
-    /*
-    if (gfx.fullDirty)
-    {
-        size_t total = cast(size_t)gfx.scene.height * gfx.scene.pitch;
-        fastMemcpyNT(gfx.front.ptr, gfx.scene.ptr, total);
-    }
-    */
     if (gfx.fullDirty)
     {
         if (gfx.scene.pitch == gfx.front.pitch)

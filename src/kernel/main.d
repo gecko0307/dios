@@ -423,7 +423,7 @@ void run() @nogc nothrow
     enum ulong BLINK_MS = 100;
     ulong nextBlink = nowMs() + BLINK_MS;
     
-    displaySetMode(1280, 720);
+    //displaySetMode(1280, 720);
 
     // Kernel loop
     while(1)
