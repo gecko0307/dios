@@ -240,7 +240,7 @@ void shellShowPci() @nogc nothrow
                 ushort dev = pciReadDeviceID(bus, device, func);
                 ubyte cls = pciReadClass(bus, device, func);
                 ubyte sub = pciReadSubclass(bus, device, func);
-                cprintf("%u:%u.%u  %k:%k  class %X/%X\n",
+                cprintf("%u:%u.%u  %k:%k  class 0x%X/0x%X\n",
                     bus, device, func, vendor, dev, cls, sub);
                 found++;
             }

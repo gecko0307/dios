@@ -608,7 +608,7 @@ void xhciProcessReport(XhciUsbDevice* d, ubyte* rpt, uint got) @nogc nothrow
         d.rptsDumped++;
         kprintf("  report (%u bytes):", got);
         for (uint i = 0; i < got && i < 12; i++)
-            kprintf(" %X", cast(uint)volatileLoad(rpt + i));
+            kprintf(" 0x%X", cast(uint)volatileLoad(rpt + i));
         kprintf("\n");
     }
 

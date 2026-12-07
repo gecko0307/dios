@@ -606,7 +606,7 @@ void consoleFormat(
                 2
             );
         }
-        // 8-bit hexadecimal
+        // 8-bit hexadecimal without "0x"
         else if (fmt[i] == 'X')
         {
             ubyte value = va_arg!ubyte(ap);
@@ -619,8 +619,8 @@ void consoleFormat(
                 2,
                 width,
                 pad,
-                "0x".ptr,
-                2
+                null,
+                0
             );
         }
         // Unknown specifier: print it literally

@@ -37,6 +37,7 @@ import dios.x86_64.clock;
 import dios.memory.vmem;
 import dios.drivers.ahci;
 import dios.drivers.xhci;
+import dios.drivers.rtl8168;
 import dios.drivers.gpu.intel;
 import dios.drivers.virtualbox;
 import dios.io.stdio;
@@ -59,6 +60,8 @@ enum ubyte PCI_CONFIG_HEADER_TYPE = 0x0E;
 
 enum ubyte PCI_CONFIG_BAR0 = 0x10;
 enum ubyte PCI_CONFIG_BAR1 = 0x14;
+enum ubyte PCI_CONFIG_BAR2 = 0x18;
+enum ubyte PCI_CONFIG_BAR3 = 0x1C;
 enum ubyte PCI_CONFIG_BAR5 = 0x24;
 
 enum ushort PCI_CMD_IO = 0x1;
@@ -256,6 +259,43 @@ bool pciGetBar1(uint bus, uint device, uint func, ulong* outPhys, ulong* outSize
 
     *outPhys = phys;
     *outSize = size32;
+    return true;
+}
+
+// Find size and physical address of a memory BAR2 (handles 32 and 64-bit BARs).
+bool pciGetBar2(uint bus, uint device, uint func, ulong* outPhys, ulong* outSize) @nogc nothrow
+{
+    uint orig2 = pciConfigRead32(bus, device, func, PCI_CONFIG_BAR2);
+    if (orig2 == 0 || orig2 == 0xFFFFFFFF || (orig2 & 1))
+        return false; // I/O BAR or unimplemented
+
+    bool is64 = ((orig2 >> 1) & 3) == 2;
+    uint orig3 = is64 ? pciConfigRead32(bus, device, func, PCI_CONFIG_BAR3) : 0;
+
+    ushort cmd = pciReadCommand(bus, device, func);
+    pciWriteCommand(bus, device, func,
+        cast(ushort)(cmd & ~(PCI_CMD_IO | PCI_CMD_MEMORY | PCI_CMD_BUSMASTER)));
+
+    pciConfigWrite32(bus, device, func, PCI_CONFIG_BAR2, 0xFFFFFFFF);
+    if (is64)
+        pciConfigWrite32(bus, device, func, PCI_CONFIG_BAR3, 0xFFFFFFFF);
+
+    uint s2 = pciConfigRead32(bus, device, func, PCI_CONFIG_BAR2);
+    uint s3 = is64 ? pciConfigRead32(bus, device, func, PCI_CONFIG_BAR3) : 0xFFFFFFFF;
+
+    pciConfigWrite32(bus, device, func, PCI_CONFIG_BAR2, orig2);
+    if (is64)
+        pciConfigWrite32(bus, device, func, PCI_CONFIG_BAR3, orig3);
+    pciWriteCommand(bus, device, func, cmd);
+
+    ulong mask = (cast(ulong)s3 << 32) | (s2 & 0xFFFFFFF0);
+    ulong size = ~mask + 1;
+    ulong phys = (cast(ulong)orig3 << 32) | (orig2 & 0xFFFFFFF0);
+    if (phys == 0 || size == 0)
+        return false;
+
+    *outPhys = phys;
+    *outSize = size;
     return true;
 }
 
@@ -505,7 +545,7 @@ void pciInitVMMDev(uint bus, uint device, uint func, ushort vendorID, ushort dev
     void* vmmdevmem = vmemMapMMIO(phys, size);
     if (vmmdevmem is null)
     {
-        kprintf("  could not map BAR1 MMIO\n");
+        kprintf("  could not map MMIO\n");
         return;
     }
     
@@ -531,11 +571,43 @@ void pciInitVBoxVGA(uint bus, uint device, uint func, ushort vendorID, ushort de
     void* lfb = vmemMapMMIO(phys, size, PTE_PRESENT | PTE_RW | PTE_WC);
     if (lfb is null)
     {
-        kprintf("  could not map BAR1 MMIO\n");
+        kprintf("  could not map MMIO\n");
         return;
     }
     
     vboxvgaInit(lfb, size);
+}
+
+void pciInitEthernet(uint bus, uint device, uint func, ushort vendorID, ushort deviceID) @nogc nothrow
+{
+    kprintf("Ethernet controller @ %u:%u.%u  %x:%x\n", bus, device, func,
+        cast(uint)vendorID, cast(uint)deviceID);
+    
+    if (vendorID == PCI_VENDOR_REALTEK &&
+        (deviceID == 0x8161 || deviceID == 0x8168 || deviceID == 0x8169))
+    {
+        pciWakeDevice(bus, device, func);
+        
+        ulong phys, size;
+        if (!pciGetBar2(bus, device, func, &phys, &size))
+        {
+            kprintf("  no usable BAR2 MMIO\n");
+            return;
+        }
+        kprintf("  MMIO phys %llx size %llu\n", phys, size);
+
+        pciWriteCommand(bus, device, func,
+            cast(ushort)(pciReadCommand(bus, device, func) | PCI_CMD_MEMORY | PCI_CMD_BUSMASTER | PCI_CMD_INTX_OFF));
+
+        void* regs = vmemMapMMIO(phys, size);
+        if (regs is null)
+        {
+            kprintf("  could not map MMIO\n");
+            return;
+        }
+
+        rtl8168Init(regs);
+    }
 }
 
 void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow
@@ -561,6 +633,8 @@ void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow
         pciInitAhci(bus, device, func, vendorID, deviceID);
     else if (dClass == 0x01 && dSubclass == 0x08)
         pciInitNvme(bus, device, func, vendorID, deviceID);
+    else if (dClass == 0x02 && dSubclass == 0x00)
+        pciInitEthernet(bus, device, func, vendorID, deviceID);
     else if (dClass == 0x03 && dSubclass == 0x00)
     {
         if (vendorID == PCI_VENDOR_INTEL)
