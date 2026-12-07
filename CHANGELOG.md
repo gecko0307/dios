@@ -1,6 +1,7 @@
 DIOS 0.18.0 - TBD
 -----------------
 - **Kernel**:
+  - Write combining support
   - Redesigned display manager. Support for changing display resolutions on the fly
   - VBoxVGA driver with dynamic display resizing
 - **GFXD**:
