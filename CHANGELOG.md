@@ -1,3 +1,13 @@
+DIOS 0.18.0 - TBD
+-----------------
+- **Kernel**:
+  - Redesigned display manager. Support for changing display resolutions on the fly
+  - VBoxVGA driver with dynamic display resizing
+- **GFXD**:
+  - Display resizing support
+- **Desktop**:
+  - Display resizing support.
+
 DIOS 0.17.0 - 7 Dec, 2026
 -------------------------
 - **Kernel**:
