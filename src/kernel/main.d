@@ -277,7 +277,7 @@ void paintDesktop() @nogc nothrow
 void onModeChanged() @nogc nothrow
 {
     paintDesktop();
-    consoleInit(&display.scene, 16, 64);  // clears the text for now
+    consoleInit(&display.scene, 16, 64); // clears the text for now
     mouseSetBounds(display.front.width, display.front.height);
     //gfxsrvScreenChanged(); // TODO: post an event to the graphics server
     kprintf("Video mode: %ux%u\n", display.front.width, display.front.height);
@@ -422,8 +422,6 @@ void run() @nogc nothrow
 
     enum ulong BLINK_MS = 100;
     ulong nextBlink = nowMs() + BLINK_MS;
-    
-    //displaySetMode(1280, 720);
 
     // Kernel loop
     while(1)

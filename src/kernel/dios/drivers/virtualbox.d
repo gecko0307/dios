@@ -26,7 +26,6 @@ DEALINGS IN THE SOFTWARE.
 module dios.drivers.virtualbox;
 
 import core.volatile;
-import dios.io.stdio;
 import dios.x86_64.port;
 import dios.x86_64.clock: nowMs;
 import dios.memory.paging;
@@ -34,6 +33,7 @@ import dios.memory.vmem;
 import dios.drivers.framebuffer;
 import dios.gfx.buffer;
 import dios.gfx.display;
+import dios.io.stdio;
 
 enum VBOX_VMMDEV_VERSION = 0x00010003;
 enum VBOX_REQUEST_HEADER_VERSION = 0x10001;
@@ -151,6 +151,8 @@ void vmmdevInit(uint port, void* vmmdevmem) nothrow @nogc
         kprintf("vmmdevReportGraphics error: %d\n", rc);
         return;
     }
+    
+    displayAddPoller(&vmmdevDisplayPoll);
 }
 
 void vmmdevPrepare(uint size, uint type) nothrow @nogc
@@ -198,8 +200,9 @@ bool vmmdevGetDisplayChange(uint* w, uint* h) nothrow @nogc
     r.bpp = 0;
     r.eventAck = VMMDEV_EVENT_DISPLAY_CHANGE_REQUEST;
     r.display = 0;
-
-    if (vmmdevSend() < 0)
+    
+    int rc = vmmdevSend();
+    if (rc < 0)
         return false;
 
     *w = r.xres;

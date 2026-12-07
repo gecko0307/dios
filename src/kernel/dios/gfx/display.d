@@ -44,8 +44,9 @@ module dios.gfx.display;
 
 import dios.x86_64.cpu;
 import dios.drivers.framebuffer;
-import dios.gfx.buffer;   // CpuBuffer, bufAlloc (+ bufFree below)
+import dios.gfx.buffer;
 import dios.gfx.gfx;
+import dios.io.stdio;
 
 enum uint DISPLAY_MAX_LISTENERS = 8;
 enum uint DISPLAY_MIN_W = 640;
