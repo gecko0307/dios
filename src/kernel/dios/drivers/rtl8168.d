@@ -30,7 +30,7 @@ import dios.memory.paging;
 import dios.memory.mem;
 import dios.io.stdio;
 
-// Register offsets (MMIO BAR2 or I/O BAR0)
+// Register offsets
 enum: uint
 {
     REG_IDR0      = 0x00, // MAC address (6 bytes)
@@ -106,31 +106,44 @@ __gshared Rtl8168Dev nic;
 extern(C):
 
 pragma(inline, true)
-private ubyte mmioRead8(uint reg) @nogc nothrow {
+private ubyte mmioRead8(uint reg) @nogc nothrow
+{
     return volatileLoad(cast(ubyte*)(nic.regs + reg));
 }
+
 pragma(inline, true)
-private ushort mmioRead16(uint reg) @nogc nothrow {
+private ushort mmioRead16(uint reg) @nogc nothrow
+{
     return volatileLoad(cast(ushort*)(nic.regs + reg));
 }
+
 pragma(inline, true)
-private uint mmioRead32(uint reg) @nogc nothrow {
+private uint mmioRead32(uint reg) @nogc nothrow
+{
     return volatileLoad(cast(uint*)(nic.regs + reg));
 }
+
 pragma(inline, true)
-private void mmioWrite8(uint reg, ubyte v) @nogc nothrow {
+private void mmioWrite8(uint reg, ubyte v) @nogc nothrow
+{
     volatileStore(cast(ubyte*)(nic.regs + reg), v);
 }
+
 pragma(inline, true)
-private void mmioWrite16(uint reg, ushort v) @nogc nothrow {
+private void mmioWrite16(uint reg, ushort v) @nogc nothrow
+{
     volatileStore(cast(ushort*)(nic.regs + reg), v);
 }
+
 pragma(inline, true)
-private void mmioWrite32(uint reg, uint v) @nogc nothrow {
+private void mmioWrite32(uint reg, uint v) @nogc nothrow
+{
     volatileStore(cast(uint*)(nic.regs + reg), v);
 }
+
 pragma(inline, true)
-private void mmioWrite64(uint reg, ulong v) @nogc nothrow {
+private void mmioWrite64(uint reg, ulong v) @nogc nothrow
+{
     mmioWrite32(reg, cast(uint)(v & 0xFFFF_FFFF));
     mmioWrite32(reg + 4, cast(uint)(v >> 32));
 }
