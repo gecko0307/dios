@@ -76,6 +76,13 @@ void gfxInit(Framebuffer* front, Framebuffer* scene) @nogc nothrow
     gfx.ready = true;
 }
 
+void gfxReconfigure() @nogc nothrow
+{
+    gfx.fullDirty = true;
+    gfx.numDirty = 0;
+    gfx.mouseDrawn = false;
+}
+
 /// Hand the screen over to a graphics server (gfxsrv.d). While suspended, gfxPresent()
 /// leaves video memory alone, but the console keeps drawing into the scene buffer, so
 /// nothing is lost: gfxResume() brings the whole console back.
@@ -236,10 +243,22 @@ void gfxPresent() @nogc nothrow
     if (!gfx.fullDirty && gfx.numDirty == 0 && !moved)
         return;
 
+    /*
     if (gfx.fullDirty)
     {
         size_t total = cast(size_t)gfx.scene.height * gfx.scene.pitch;
         fastMemcpyNT(gfx.front.ptr, gfx.scene.ptr, total);
+    }
+    */
+    if (gfx.fullDirty)
+    {
+        if (gfx.scene.pitch == gfx.front.pitch)
+            fastMemcpyNT(gfx.front.ptr, gfx.scene.ptr, cast(size_t)gfx.scene.height * gfx.scene.pitch);
+        else
+            for (uint y = 0; y < gfx.scene.height; y++)
+                fastMemcpyNT(cast(ubyte*)gfx.front.ptr + cast(size_t)y * gfx.front.pitch,
+                             cast(ubyte*)gfx.scene.ptr + cast(size_t)y * gfx.scene.pitch,
+                             cast(size_t)gfx.scene.width * 4);
     }
     else
     {

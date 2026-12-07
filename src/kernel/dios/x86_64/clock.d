@@ -40,6 +40,7 @@ import core.volatile;
 import dios.x86_64.acpi;
 import dios.x86_64.cpu;
 import dios.x86_64.idt;
+import dios.x86_64.irq;
 import dios.x86_64.lapic;
 import dios.x86_64.pit;
 import dios.memory.vmem;
@@ -116,6 +117,14 @@ ulong hpetReadTicks() @nogc nothrow
     ulong t = hpetHigh | lo;
     cpuIrqRestore(flags);
     return t;
+}
+
+/// Milliseconds since boot: the tick counter if the timer interrupt runs, else the clock.
+ulong nowMs() @nogc nothrow
+{
+    if (interruptStatus.tick)
+        return clockTickMs();
+    return clockNowNs() / 1_000_000;
 }
 
 /// Monotonic time since boot in nanoseconds.

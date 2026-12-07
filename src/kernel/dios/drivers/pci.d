@@ -512,6 +512,32 @@ void pciInitVMMDev(uint bus, uint device, uint func, ushort vendorID, ushort dev
     vmmdevInit(port, vmmdevmem);
 }
 
+void pciInitVBoxVGA(uint bus, uint device, uint func, ushort vendorID, ushort deviceID) @nogc nothrow
+{
+    kprintf("VirtualBox VGA controller @ %u:%u.%u  %x:%x\n", bus, device, func,
+        cast(uint)vendorID, cast(uint)deviceID);
+
+    ulong phys, size;
+    if (!pciGetBar0(bus, device, func, &phys, &size))
+    {
+        kprintf("  no usable BAR0\n");
+        return;
+    }
+    kprintf("  MMIO phys %llx size %llu\n", phys, size);
+    
+    pciWriteCommand(bus, device, func,
+        cast(ushort)(pciReadCommand(bus, device, func) | PCI_CMD_IO | PCI_CMD_MEMORY));
+    
+    void* lfb = vmemMapMMIO(phys, size);
+    if (lfb is null)
+    {
+        kprintf("  could not map BAR1 MMIO\n");
+        return;
+    }
+    
+    vboxvgaInit(lfb, size);
+}
+
 void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow
 {
     ushort vendorID = pciReadVendorID(bus, device, func);
@@ -539,6 +565,8 @@ void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow
     {
         if (vendorID == PCI_VENDOR_INTEL)
             pciInitIntelGpu(bus, device, func, vendorID, deviceID);
+        else if (vendorID == PCI_VENDOR_VIRTUALBOX)
+            pciInitVBoxVGA(bus, device, func, vendorID, deviceID);
     }
 }
 

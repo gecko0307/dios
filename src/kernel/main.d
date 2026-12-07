@@ -46,6 +46,8 @@ import dios.drivers.xhci;
 import dios.drivers.usbstor;
 import dios.fs.fs;
 import dios.fs.exfat;
+import dios.gfx.buffer;
+import dios.gfx.display;
 import dios.gfx.gfx;
 import dios.gfx.proto;
 import dios.gfx.logo;
@@ -78,8 +80,6 @@ __gshared
     string BOOTLOADER_LIMINE = "Limine\0";
     BootInfo bootInfo;
     __gshared MemRange[MAX_MEM_RANGES] memRanges;
-    
-    Framebuffer sceneBuffer;
 }
 
 extern(C):
@@ -245,23 +245,6 @@ extern(C) void cpuFlushCache() @nogc nothrow
     }
 }
 
-/// Allocate zeroed, contiguous pages and return a usable (HHDM) pointer.
-void* allocBuffer(size_t bytes) @nogc nothrow
-{
-    ulong phys = pmmAllocContiguousZeroed(alignUp(bytes, MEM_PAGE_SIZE) / MEM_PAGE_SIZE, 1, 0);
-    if (phys == 0)
-        return null;
-    return pmmPhysToVirt(phys);
-}
-
-/// Milliseconds since boot: the tick counter if the timer interrupt runs, else the clock.
-ulong nowMs() @nogc nothrow
-{
-    if (interruptStatus.tick)
-        return clockTickMs();
-    return clockNowNs() / 1_000_000;
-}
-
 /// Is `word` one of the space separated words of the kernel arguments?
 bool bootArgHas(const(char)* args, const(char)* word) @nogc nothrow
 {
@@ -285,6 +268,21 @@ bool bootArgHas(const(char)* args, const(char)* word) @nogc nothrow
     return false;
 }
 
+void paintDesktop() @nogc nothrow
+{
+    fillScreen(&display.scene, 0x000000AA);
+    drawBitmap(&display.scene, 16, 16, DIOS_LOGO, DIOS_LOGO_WIDTH, DIOS_LOGO_HEIGHT);
+}
+
+void onModeChanged() @nogc nothrow
+{
+    paintDesktop();
+    consoleInit(&display.scene, 16, 64);  // clears the text for now
+    mouseSetBounds(display.front.width, display.front.height);
+    //gfxsrvScreenChanged(); // TODO: post an event to the graphics server
+    kprintf("Video mode: %ux%u\n", display.front.width, display.front.height);
+}
+
 /**
  * Main kernel routine.
  * Starts graphics, initializes the memory manager and boot peripherals, runs the shell
@@ -292,31 +290,29 @@ bool bootArgHas(const(char)* args, const(char)* word) @nogc nothrow
 void run() @nogc nothrow
 {
     size_t hhdmOffset = bootInfo.ramInfo.hhdmOffset;
-    Framebuffer* frontBuffer = &bootInfo.videoBuffer;
-    size_t framebufferSize = frontBuffer.height * frontBuffer.pitch;
-
-    // Scene buffer is the whole picture (minus the mouse cursor) in ordinary RAM
-    void* sceneAddr = allocBuffer(framebufferSize);
-    if (sceneAddr is null)
+    
+    // Early framebuffer
+    //Framebuffer* frontBuffer = &bootInfo.videoBuffer;
+    //bufSetFront(frontBuffer);
+    if (!displayInit(&bootInfo.videoBuffer))
         hcf();
-    sceneBuffer.ptr = cast(uint*)sceneAddr;
-    sceneBuffer.width = frontBuffer.width;
-    sceneBuffer.height = frontBuffer.height;
-    sceneBuffer.pitch = frontBuffer.pitch;
-    sceneBuffer.bytesPerPixel = frontBuffer.bytesPerPixel;
-
     // Blue background and the boot logo
-    fillScreen(&sceneBuffer, 0x000000AA);
-    drawBitmap(&sceneBuffer, 16, 16, DIOS_LOGO, DIOS_LOGO_WIDTH, DIOS_LOGO_HEIGHT);
+    paintDesktop();
+    
+    // Blue background and the boot logo
+    //fillScreen(&sceneBuffer, 0x000000AA);
+    //drawBitmap(&sceneBuffer, 16, 16, DIOS_LOGO, DIOS_LOGO_WIDTH, DIOS_LOGO_HEIGHT);
 
     // Kernel console
-    consoleInit(&sceneBuffer, 16, 64);
+    consoleInit(&display.scene, 16, 64);
 
     // Mouse
-    mouseInit(cast(uint)frontBuffer.width - 1, cast(uint)frontBuffer.height - 1);
+    mouseInit(display.front.width - 1, display.front.height - 1);
     
     // Kernel renderer
-    gfxInit(frontBuffer, &sceneBuffer); // from here on kprintf shows up immediately
+    gfxInit(&display.front, &display.scene); // from here on kprintf shows up immediately
+    
+    displayAddListener(&onModeChanged);
 
     // From now on a CPU exception prints a register dump instead of resetting the machine
     interruptsEarlyInit();
@@ -355,7 +351,7 @@ void run() @nogc nothrow
     kprintf("Usable memory: %llu MiB\n", cast(ulong)bootInfo.ramInfo.availMemSize / (1024 * 1024));
     kprintf("Free pages: %llu of %llu (page size %x B)\n", pmmFreeCount(), pmmTotalCount(), MEM_PAGE_SIZE);
     kprintf("Framebuffer: %ux%u %ubpp @ %llx\n",
-        frontBuffer.width, frontBuffer.height, frontBuffer.bytesPerPixel * 8, cast(ulong)frontBuffer.ptr);
+        display.front.width, display.front.height, display.front.bytesPerPixel * 8, cast(ulong)display.front.ptr);
     kprintf("PS/2: %s\n", !havePs2 ? "absent".ptr : (ps2State.irqMode ? "present, interrupt driven".ptr : "present, polled".ptr));
     interruptsPrintStatus();
     
@@ -426,6 +422,8 @@ void run() @nogc nothrow
 
     enum ulong BLINK_MS = 100;
     ulong nextBlink = nowMs() + BLINK_MS;
+    
+    displaySetMode(1280, 720);
 
     // Kernel loop
     while(1)
@@ -474,6 +472,9 @@ void run() @nogc nothrow
             consoleCursorToggle();
             nextBlink = now + BLINK_MS;
         }
+        
+        // Runs whatever pollers drivers registered
+        displayPoll();
 
         // Only touches video memory if something changed (a character,
         // the shell cursor, or the mouse cursor)

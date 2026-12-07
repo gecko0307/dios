@@ -78,3 +78,11 @@ void mouseMove(int dx, int dy, ubyte buttons) @nogc nothrow
     mouse.y = cast(int)ny;
     mouse.buttons = buttons;
 }
+
+void mouseSetBounds(uint w, uint h) @nogc nothrow
+{
+    mouse.xBound = w - 1;
+    mouse.yBound = h - 1;
+    if (mouse.x > cast(int)mouse.xBound) mouse.x = cast(int)mouse.xBound;
+    if (mouse.y > cast(int)mouse.yBound) mouse.y = cast(int)mouse.yBound;
+}

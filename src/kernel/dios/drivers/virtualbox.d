@@ -28,8 +28,12 @@ module dios.drivers.virtualbox;
 import core.volatile;
 import dios.io.stdio;
 import dios.x86_64.port;
+import dios.x86_64.clock: nowMs;
 import dios.memory.paging;
 import dios.memory.vmem;
+import dios.drivers.framebuffer;
+import dios.gfx.buffer;
+import dios.gfx.display;
 
 enum VBOX_VMMDEV_VERSION = 0x00010003;
 enum VBOX_REQUEST_HEADER_VERSION = 0x10001;
@@ -86,6 +90,32 @@ __gshared VBoxVMMDev vmmdev;
 __gshared ulong reqPhys;
 __gshared void* reqVirt;
 
+enum ushort VBE_DISPI_IOPORT_INDEX = 0x01CE;
+enum ushort VBE_DISPI_IOPORT_DATA  = 0x01CF;
+
+enum ushort VBE_DISPI_INDEX_ID          = 0x0;
+enum ushort VBE_DISPI_INDEX_XRES        = 0x1;
+enum ushort VBE_DISPI_INDEX_YRES        = 0x2;
+enum ushort VBE_DISPI_INDEX_BPP         = 0x3;
+enum ushort VBE_DISPI_INDEX_ENABLE      = 0x4;
+enum ushort VBE_DISPI_INDEX_BANK        = 0x5;
+enum ushort VBE_DISPI_INDEX_VIRT_WIDTH  = 0x6;
+enum ushort VBE_DISPI_INDEX_VIRT_HEIGHT = 0x7;
+enum ushort VBE_DISPI_INDEX_X_OFFSET    = 0x8;
+enum ushort VBE_DISPI_INDEX_Y_OFFSET    = 0x9;
+
+enum ushort VBE_DISPI_DISABLED    = 0x00;
+enum ushort VBE_DISPI_ENABLED     = 0x01;
+enum ushort VBE_DISPI_LFB_ENABLED = 0x40;
+
+enum ushort VBE_DISPI_ID_MIN = 0xB0C0;
+enum ushort VBE_DISPI_ID_MAX = 0xB0C5;
+
+__gshared void* bgaLfb;     // mapped BAR0
+__gshared ulong bgaVram;    // BAR0 size = video memory the device can scan out
+
+extern(C):
+
 // Called once in vmmdevInit, after the port is set
 bool vmmdevInitBuffer() nothrow @nogc
 {
@@ -129,7 +159,7 @@ void vmmdevPrepare(uint size, uint type) nothrow @nogc
     h.size        = size;
     h.ver         = VBOX_REQUEST_HEADER_VERSION;
     h.requestType = type;
-    h.rc          = 0x7FFF_FFFF;
+    h.rc          = 0x7FFFFFFF;
     h.reserved1   = 0;
     h.reserved2   = 0;
 }
@@ -177,8 +207,91 @@ bool vmmdevGetDisplayChange(uint* w, uint* h) nothrow @nogc
     return *w != 0 && *h != 0;
 }
 
-pragma(inline, true)
-int volatileLoadInt(int* p) nothrow @nogc
+/**
+ * Request source, owned by the VMMDev driver (a separate PCI device from the VGA
+ * controller). Register it at the end of vmmdevInit() when everything succeeded:
+ *     displayAddPoller(&vmmdevDisplayPoll);
+ * On real hardware vmmdevInit never runs, so nothing is registered and the main loop
+ * stays generic. If the VGA side is not BGA (e.g. VMSVGA), displayModeOk() simply
+ * rejects the request.
+ * Polling 4x per second is plenty; the IRQ route is possible but not needed to start.
+ */
+void vmmdevDisplayPoll() nothrow @nogc
 {
-    return cast(int)volatileLoad(cast(uint*) p);
+    if (!displayCanSetMode())
+        return;
+    __gshared ulong next;
+    ulong now = nowMs();
+    if (now < next)
+        return;
+    next = now + 250;
+
+    uint w, h;
+    if (vmmdevGetDisplayChange(&w, &h))
+        displayRequestMode(w, h);   // ignored when it equals the current mode
+}
+
+// BGA
+
+void bgaWriteReg(ushort index, ushort value) nothrow @nogc
+{
+    kPortWrite16(VBE_DISPI_IOPORT_INDEX, index);
+    kPortWrite16(VBE_DISPI_IOPORT_DATA, value);
+}
+
+ushort bgaReadReg(ushort index) nothrow @nogc
+{
+    kPortWrite16(VBE_DISPI_IOPORT_INDEX, index);
+    return kPortRead16(VBE_DISPI_IOPORT_DATA);
+}
+
+/**
+ * DisplayModeFn for the BGA registers. Programs the mode, then READS IT BACK:
+ * the device may refuse or round, and VIRT_WIDTH is the real pitch in pixels.
+ */
+bool bgaSetMode(uint w, uint h, Framebuffer* result) nothrow @nogc
+{
+    bgaWriteReg(VBE_DISPI_INDEX_ENABLE, VBE_DISPI_DISABLED);
+    bgaWriteReg(VBE_DISPI_INDEX_XRES, cast(ushort)w);
+    bgaWriteReg(VBE_DISPI_INDEX_YRES, cast(ushort)h);
+    bgaWriteReg(VBE_DISPI_INDEX_BPP, 32);
+    bgaWriteReg(VBE_DISPI_INDEX_ENABLE, VBE_DISPI_ENABLED | VBE_DISPI_LFB_ENABLED);
+
+    uint rw = bgaReadReg(VBE_DISPI_INDEX_XRES);
+    uint rh = bgaReadReg(VBE_DISPI_INDEX_YRES);
+    uint rbpp = bgaReadReg(VBE_DISPI_INDEX_BPP);
+    uint vw = bgaReadReg(VBE_DISPI_INDEX_VIRT_WIDTH);
+    if (rw != w || rh != h || rbpp != 32)
+        return false;
+    if (vw < rw)
+        vw = rw;
+
+    result.ptr = cast(uint*)bgaLfb;
+    result.width = rw;
+    result.height = rh;
+    result.pitch = vw * 4;
+    result.bytesPerPixel = 4;
+    return true;
+}
+
+void vboxvgaInit(void* fbVirt, ulong vramSize) nothrow @nogc
+{
+    ushort id = bgaReadReg(VBE_DISPI_INDEX_ID);
+    if (id < VBE_DISPI_ID_MIN || id > VBE_DISPI_ID_MAX)
+    {
+        kprintf("BGA not supported or unknown version: 0x%x\n", cast(uint)id);
+        return;
+    }
+    bgaLfb = fbVirt;
+    bgaVram = vramSize;
+
+    // No forced 1280x800 any more: the boot mode stays, and the first poll below
+    // switches to whatever size the VM window has.
+    DisplayOps ops;
+    ops.name = "VirtualBox VGA (BGA)";
+    ops.setMode = &bgaSetMode;
+    ops.vramSize = vramSize;
+    ops.maxWidth = 8192;
+    ops.maxHeight = 8192;
+    displayAttach(&ops);
 }
