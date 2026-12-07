@@ -141,6 +141,24 @@ void handleEvent(const(GfxEvent)* ev)
             sceneDirty = true;          // when we get the screen back it must be repainted fully
             break;
 
+        case GFX_EV_SCREEN:
+            GfxInfo info;
+            if (ugfxInfo(&info) != 0) // this call is also the kernel's acknowledgement
+                break;
+            if (cast(int)info.width == renderScreen.width && cast(int)info.height == renderScreen.height)
+                break;
+            if (!renderResize(info.width, info.height))
+            {
+                // Both old buffers are intact but no longer match the screen, and a present with
+                // pitch 0 would read them with the wrong stride. Handing the screen back is the safe thing.
+                uprintf("gfxd: out of memory for the new back buffer, quitting\n");
+                running = false;
+                break;
+            }
+            wmScreenResize(cast(int)info.width, cast(int)info.height);
+            sceneDirty = true;
+            break;
+
         case GFX_EV_KEY:
             if ((ev.c & GFX_MOD_CTRL) != 0 && ev.b == 17)   // Ctrl+Q (ASCII control code 17)
                 running = false;

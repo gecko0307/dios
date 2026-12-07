@@ -279,7 +279,7 @@ void onModeChanged() @nogc nothrow
     paintDesktop();
     consoleInit(&display.scene, 16, 64); // clears the text for now
     mouseSetBounds(display.front.width, display.front.height);
-    //gfxsrvScreenChanged(); // TODO: post an event to the graphics server
+    gfxsrvScreenChanged(); // post an event to the graphics server
     kprintf("Video mode: %ux%u\n", display.front.width, display.front.height);
 }
 

@@ -78,6 +78,59 @@ void launchMenuAction(MenuAction action)
 
 __gshared GfxInfo gfxInfo;
 
+__gshared int barY;
+
+/*
+ * Recompute everything that depends on the screen size, in one place.
+ */
+void applyScreen(
+    Window* desktop,
+    Window* taskbarWindow,
+    Taskbar* taskbar,
+    TextFont* font,
+    AppMenu* menu,
+    DesktopToast* toast)
+{
+    GfxInfo fresh;
+    if (ugfxInfo(&fresh) != 0)
+        return;
+    if (fresh.width == gfxInfo.width && fresh.height == gfxInfo.height)
+        return;                             // a duplicate of an event we already handled
+    gfxInfo = fresh;                        // toastShow() and menuOpen() read this
+
+    // Both were placed relative to the old taskbar / corner. Closing them is simpler than moving
+    // them, and a toast lives four seconds anyway.
+    menuClose(menu);
+    toastClose(toast);
+
+    // Wallpaper
+    if (windowResize(desktop, gfxInfo.width, gfxInfo.height))
+    {
+        wallpaperDraw(&desktop.canvas);
+        windowCommit(desktop);
+    }
+    else
+        uprintf("desktop: could not resize the desktop window\n");
+
+    // Taskbar: same height, new width, glued to the new bottom edge
+    uint barHeight = taskbarHeight < gfxInfo.height ? taskbarHeight : gfxInfo.height;
+    barY = cast(int)(gfxInfo.height - barHeight);
+    if (windowResize(taskbarWindow, gfxInfo.width, barHeight))
+    {
+        windowSetHints(taskbarWindow,
+            GFX_WIN_BORDERLESS | GFX_WIN_FIXED | GFX_WIN_TOP | GFX_WIN_POSITION | GFX_WIN_NOFOCUS,
+            0, barY);
+        // Check whether the opacity belongs to the window or to the surface in ulib: if the new
+        // surface comes up opaque, repeat windowSetOpacity() here.
+        if (taskbarOpacity < 255)
+            windowSetOpacity(taskbarWindow, taskbarOpacity);
+        if (taskbarDraw(taskbar, &taskbarWindow.canvas, font))
+            windowCommit(taskbarWindow);
+    }
+    else
+        uprintf("desktop: could not resize the taskbar window\n");
+}
+
 int main(string[] args)
 {
     if (utaskfind("desktop") != ugetpid())
@@ -138,7 +191,7 @@ int main(string[] args)
     windowCommit(&desktop);
 
     uint barHeight = taskbarHeight < gfxInfo.height ? taskbarHeight : gfxInfo.height;
-    int barY = cast(int)(gfxInfo.height - barHeight);
+    barY = cast(int)(gfxInfo.height - barHeight);
     Window taskbarWindow;
     if (!windowCreate(&taskbarWindow, gfxInfo.width, barHeight))
     {
@@ -174,6 +227,7 @@ int main(string[] args)
     bool clicked = false;
     bool hoverChanged = false;
     bool taskbarChanged = false;
+    bool screenChanged = false;
     uint clickedSurface = 0;
     ulong nextClockCheck = uticks() + 1000;
     IpcEndpoint notificationEndpoint = 0;
@@ -200,7 +254,9 @@ int main(string[] args)
         int got = ugfxPoll(&event, 16);
         while(got == 1)
         {
-            if (event.surface == desktop.id)
+            if (event.type == GFX_EV_WM_SCREEN)
+                screenChanged = true; // whichever window it was sent to
+            else if (event.surface == desktop.id)
                 windowHandleEvent(&desktop, &event);
             else if (event.surface == taskbarWindow.id)
                 windowHandleEvent(&taskbarWindow, &event);
@@ -259,6 +315,9 @@ int main(string[] args)
             
             got = ugfxPoll(&event, 0);
         }
+        
+        if (screenChanged)
+            applyScreen(&desktop, &taskbarWindow, &taskbar, &menuFont, &menu, &toast);
 
         if (notificationEndpoint != 0)
         {

@@ -27,7 +27,15 @@ module config;
 
 // TODO: make a config file
 
+/// How the picture is fitted to the screen.
+enum WallpaperMode
+{
+    Stretch,    // the whole picture, scaled to the screen independently in x and y (distorts when the aspect differs)
+    Cover,      // one scale for both axes, centered, the overflow is cropped (never distorts, never leaves gaps)
+}
+
 __gshared uint desktopColor = 0x00203A5A;
+__gshared WallpaperMode wallpaperMode = WallpaperMode.Cover;
 
 enum uint iconSize = 48;
 

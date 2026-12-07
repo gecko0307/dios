@@ -233,6 +233,116 @@ void wmInit(int screenW, int screenH)
     wmHasDamage = false;
 }
 
+pragma(inline, true)
+T clamp(T)(T v, T mi, T ma) @nogc nothrow pure
+{
+    if (v < mi) return mi;
+    if (v > ma) return ma;
+    return v;
+}
+
+// Called when the display size changes
+bool wmScreenResize(int screenW, int screenH)
+{
+    if (screenW == wmScreenW && screenH == wmScreenH)
+        return false;
+    int oldW = wmScreenW;
+    int oldH = wmScreenH;
+    int dW = screenW - oldW;
+    int dH = screenH - oldH;
+    wmScreenW = screenW;
+    wmScreenH = screenH;
+
+    wmDrag = -1;
+    wmResize = -1;
+    wmButtonArmed = -1;
+    wmMouseX = clamp(wmMouseX, 0, wmScreenW - 1);
+    wmMouseY = clamp(wmMouseY, 0, wmScreenH - 1);
+
+    enum uint LAYERED = GFX_WIN_TOP | GFX_WIN_BOTTOM | GFX_WIN_FIXED;
+    for (int i = 0; i < WM_MAX_WINDOWS; i++)
+    {
+        WmWindow* w = &wmWindows[i];
+        if (!w.used)
+            continue;
+
+        if (w.maximized)
+        {
+            // handled below, once the panels are known
+        }
+        else if ((w.flags & LAYERED) != 0)
+        {
+            // Stay glued to the edge that was touched, but only if the opposite edge was not touched too:
+            // a full-width taskbar (x == 0) or a full-screen wallpaper (y == 0) must not move.
+            if (w.y > 0 && w.y + w.canvas.height >= oldH)
+                w.y += dH;
+            if (w.x > 0 && w.x + w.canvas.width >= oldW)
+                w.x += dW;
+        }
+        else
+        {
+            if (wmDecorated(w))
+            {
+                int nx = w.x;
+                int ny = w.y;
+                wmClampPosition(w, &nx, &ny);
+                w.x = nx;
+                w.y = ny;
+            }
+            wmShrinkToScreen(i);
+        }
+
+        GfxEvent e;
+        e.type = GFX_EV_WM_SCREEN;
+        e.a = screenW;
+        e.b = screenH;
+        ugfxSend(wmTarget(w), &e);      // queue full / program gone: nothing to do about it
+    }
+
+    wmRefitMaximized();
+    wmAddDamage(0, 0, wmScreenW, wmScreenH);
+    return true;
+}
+
+/// A window that is bigger than the screen can show asks its client for a smaller size.
+private void wmShrinkToScreen(int idx)
+{
+    WmWindow* w = &wmWindows[idx];
+    int nw = w.canvas.width;
+    int nh = w.canvas.height;
+    wmClampSize(w, &nw, &nh);
+    if (nw > w.canvas.width) nw = w.canvas.width;       // only ever smaller here
+    if (nh > w.canvas.height) nh = w.canvas.height;
+    if (nw == w.canvas.width && nh == w.canvas.height)
+        return;
+    w.refusedW = 0;
+    w.refusedH = 0;
+    wmWantSize(idx, nw, nh, 0, 0, 0);
+}
+
+/// Maximized windows fill the work area again (same request as wmMaximize, for windows that already are).
+/// Call it after a screen change AND whenever a panel has swapped its surface (end of wmSwapSurface, when
+/// the window has GFX_WIN_TOP | GFX_WIN_BORDERLESS | GFX_WIN_NOFOCUS): until the panel has its new size,
+/// wmWorkArea() does not see it as "across the whole screen" and the maximized window would cover it.
+void wmRefitMaximized()
+{
+    for (int i = 0; i < WM_MAX_WINDOWS; i++)
+    {
+        WmWindow* w = &wmWindows[i];
+        if (!w.used || !w.maximized)
+            continue;
+        int x0, y0, x1, y1;
+        wmWorkArea(&x0, &y0, &x1, &y1);
+        int nw = x1 - x0;
+        int nh = (y1 - y0) - WM_TITLE_H;
+        wmClampSize(w, &nw, &nh, true);
+        w.refusedW = 0;
+        w.refusedH = 0;
+        // Even when the size is unchanged this moves the window (wmSendResizeRequest handles that case)
+        wmWantSize(i, nw, nh, 0, 0, 0, true, x0, y0 + WM_TITLE_H, true);
+    }
+}
+
 // geometry
 
 /// Does the window have a frame (border, title bar, close button)? Borderless ones do not.
@@ -265,7 +375,7 @@ bool wmResizable(const(WmWindow)* w)
 // reaches the edges of the work area.
 int wmOutlineW(const(WmWindow)* w) { return w.maximized ? 0 : WM_OUTLINE; }
 int wmBorderW(const(WmWindow)* w) { return w.maximized ? 0 : WM_BORDER; }
-int wmSideW(const(WmWindow)* w) { return wmOutlineW(w) + wmBorderW(w); }       // outline and border together
+int wmSideW(const(WmWindow)* w) { return wmOutlineW(w) + wmBorderW(w); } // outline and border together
 
 int wmFrameX(const(WmWindow)* w) { return wmDecorated(w) ? w.x - wmSideW(w) : w.x; }
 int wmFrameY(const(WmWindow)* w) { return wmDecorated(w) ? w.y - WM_TITLE_H - wmSideW(w) : w.y; }

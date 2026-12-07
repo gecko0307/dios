@@ -192,6 +192,19 @@ private bool renderAlloc(Canvas* c, uint width, uint height)
     return true;
 }
 
+private bool renderRealloc(Canvas* c, uint width, uint height)
+{
+    void* mem = urealloc(c.pixels, cast(size_t)width * cast(size_t)height * 4);
+    if (mem is null)
+        return false;
+    c.pixels = cast(uint*)mem;
+    c.width = cast(int)width;
+    c.height = cast(int)height;
+    c.stride = cast(int)width;
+    c.clear(COLOR_DESKTOP);
+    return true;
+}
+
 /// Allocates both buffers. False if there is no memory for them.
 bool renderInit(uint width, uint height)
 {
@@ -210,7 +223,28 @@ bool renderInit(uint width, uint height)
     haveCursor = loadCursor();
     loadButtons();
     loadFont();
-    return renderAlloc(&renderScene, width, height) && renderAlloc(&renderScreen, width, height);
+    return renderAlloc(&renderScene, width, height) &&
+           renderAlloc(&renderScreen, width, height);
+}
+
+///
+bool renderResize(uint width, uint height)
+{
+    Canvas newScene, newScreen;
+    if (!renderAlloc(&newScene, width, height))
+        return false;
+    if (!renderAlloc(&newScreen, width, height))
+    {
+        ufree(newScene.pixels);
+        return false;
+    }
+    ufree(renderScene.pixels);
+    ufree(renderScreen.pixels);
+    renderScene = newScene;
+    renderScreen = newScreen;
+    renderCursorDrawn = false;
+    renderHasDamage = false;            // old bounding box may lie outside the new size; a full frame follows
+    return true;
 }
 
 /// Releases rendering resources.

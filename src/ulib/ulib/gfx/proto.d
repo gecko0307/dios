@@ -67,6 +67,7 @@ enum uint GFX_EV_SURFACE_NEW    = 1;    // surface; a = width, b = height, c = o
 enum uint GFX_EV_SURFACE_DAMAGE = 2;    // surface; a, b, c, d = x, y, w, h that changed (merged)
 enum uint GFX_EV_SURFACE_GONE   = 3;    // surface; the owner is gone. Drop it, then ugfxServerUnmap() it
 enum uint GFX_EV_VISIBLE        = 4;    // a = 1: you own the screen now (repaint ALL), 0: you lost it
+enum uint GFX_EV_SCREEN         = 5;    // a = new screen width, b = new height
 enum uint GFX_EV_KEY            = 16;   // a = set-1 scancode, b = ASCII (0: none), c = GFX_MOD_*. Presses only
 enum uint GFX_EV_MOUSE          = 17;   // a = x, b = y, c = buttons (1 left, 2 right, 4 middle), d = wheel delta
 
@@ -94,6 +95,7 @@ enum uint GFX_EV_WM_TITLE       = GFX_EV_USER + 6;  // client -> server; one chu
 enum uint GFX_EV_WM_TASK_TITLE  = GFX_EV_USER + 7;  // server -> desktop; one chunk: a = window id, b-d = 12 bytes of the title, reserved = GFX_TITLE_*
 enum uint GFX_EV_WM_OPACITY     = GFX_EV_USER + 8;  // client -> server; a = whole-window opacity, 0 transparent .. 255 opaque
 enum uint GFX_EV_WM_VISIBILITY  = GFX_EV_USER + 9;  // client -> server; a = 1 shown, 0 hidden
+enum uint GFX_EV_WM_SCREEN      = GFX_EV_USER + 10; // server -> client; a, b = new screen size
 
 /*
  * Window titles. A title is up to GFX_WM_TITLE_MAX bytes (without the terminating NUL), longer than what one event can

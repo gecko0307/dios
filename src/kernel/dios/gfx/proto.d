@@ -103,6 +103,8 @@ enum uint GFX_EV_SURFACE_NEW    = 1;    // surface; a = width, b = height, c = o
 enum uint GFX_EV_SURFACE_DAMAGE = 2;    // surface; a, b, c, d = x, y, w, h that changed (merged)
 enum uint GFX_EV_SURFACE_GONE   = 3;    // surface; the owner is gone. Drop it, then gfx_server_unmap it
 enum uint GFX_EV_VISIBLE        = 4;    // a = 1: you own the screen now (repaint ALL), 0: you lost it
+enum uint GFX_EV_SCREEN         = 5;    // a = new screen width, b = new height. Re-read gfx_info, resize your
+                                        // back buffer, lay out again and repaint ALL (like GFX_EV_VISIBLE a=1)
 enum uint GFX_EV_KEY            = 16;   // a = set-1 scancode, b = ASCII (0: none), c = GFX_MOD_* . Presses only
 enum uint GFX_EV_MOUSE          = 17;   // a = x, b = y, c = buttons (1 left, 2 right, 4 middle), d = wheel delta
 // kernel -> client
@@ -215,6 +217,9 @@ __gshared GfxEventQueue gsrvQueue;              // events for the server
 __gshared int gMouseX, gMouseY, gMouseWheel;
 __gshared ubyte gMouseButtons;
 __gshared bool gMouseResync;
+
+__gshared bool gScreenChanged;  // GFX_EV_SCREEN still has to be queued (sticky: the queue may be full)
+__gshared bool gScreenStale;    // the server has not acknowledged the new size yet
 
 extern(C):
 
@@ -566,6 +571,8 @@ void serverRelease(bool alive) @nogc nothrow
         keyQueueClear();
     }
     notifyClients(0);
+    gScreenChanged = false;
+    gScreenStale = false;
 }
 
 /// Kill the graphics server (Ctrl+F3, `gfx stop`). False if there is none.
@@ -599,9 +606,23 @@ void gfxsrvTaskDied(uint slot, uint id) @nogc nothrow
 
 // Main loop interface
 
+///
+void gfxsrvPostScreen() @nogc nothrow
+{
+    if (!gScreenChanged || gsrv.taskId == 0)
+        return;
+    Framebuffer* fb = gfxFrontBuffer();
+    if (fb is null)
+        return;
+    UserGfxEvent e = evMake(GFX_EV_SCREEN, 0, cast(int)fb.width, cast(int)fb.height, 0, 0);
+    if (evqPush(&gsrvQueue, &e))
+        gScreenChanged = false; // else: try again next round
+}
+
 /// Kernel hotkeys. Call once per main loop round, before any input is looked at.
 void gfxsrvPoll() @nogc nothrow
 {
+    gfxsrvPostScreen();
     ubyte hk = keyTakeHotkey();
     if (hk == KEY_HOTKEY_F1)
         gfxsrvHide();
@@ -706,6 +727,8 @@ long sysGfxInfo(ulong out_) @nogc nothrow
     if (gsrv.taskId != 0 && gsrv.visible)
         info.flags |= GFX_INFO_VISIBLE;
     info.serverTask = gsrv.taskId;
+    if (callerIsServer())
+        gScreenStale = false;
     return 0;
 }
 
@@ -734,6 +757,8 @@ long sysGfxServerBegin() @nogc nothrow
     }
     notifyClients(1);
     gfxsrvShow();                       // and it gets the screen
+    gScreenChanged = false;
+    gScreenStale = false;
     return 0;
 }
 
@@ -750,7 +775,10 @@ long sysGfxServerPresent(ulong pixels, ulong rectPtr, ulong pitch) @nogc nothrow
     if (!callerIsServer())
         return -1;
     if (!gsrv.visible)
-        return 0;                       // the shell has the screen: nothing to draw on
+        return 0; // the shell has the screen: nothing to draw on
+    if (gScreenStale)
+        return 0; // nothing drawn; the server is about to repaint at the new size anyway
+
     Framebuffer* fb = gfxFrontBuffer();
     if (fb is null)
         return -1;
@@ -993,7 +1021,17 @@ long sysGfxPoll(ulong evPtr, long timeoutMs) @nogc nothrow
     }
 }
 
-extern(C) long gfxsrvSyscall(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
+// Display listener, registered with displayAddListener
+void gfxsrvScreenChanged() @nogc nothrow
+{
+    if (gsrv.taskId == 0)
+        return;
+    gScreenChanged = true;
+    gScreenStale = true;
+    gMouseResync = true;        // the pointer was clamped to the new bounds: tell the server
+}
+
+long gfxsrvSyscall(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
 {
     if (cur.process is null)
         return -1;
