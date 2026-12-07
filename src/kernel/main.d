@@ -44,6 +44,7 @@ import dios.drivers.framebuffer;
 import dios.drivers.pci;
 import dios.drivers.xhci;
 import dios.drivers.usbstor;
+import dios.net.net;
 import dios.fs.fs;
 import dios.fs.exfat;
 import dios.gfx.buffer;
@@ -426,6 +427,9 @@ void run() @nogc nothrow
         else
             ps2Poll();
 
+        // Network poll
+        netPoll();
+        
         // Ctrl+F1 shows the shell;
         // Ctrl+F2 shows userspace graphics;
         // Ctrl+F3 stop the graphics server.

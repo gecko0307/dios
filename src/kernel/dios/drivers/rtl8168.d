@@ -285,7 +285,7 @@ void rtl8168Poll() @nogc nothrow
     if (!nic.initialized)
         return;
 
-    while (true)
+    while(true)
     {
         uint idx = nic.curRx;
         RtlDesc* desc = &nic.rxRing[idx];
