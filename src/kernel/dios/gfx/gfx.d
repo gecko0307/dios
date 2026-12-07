@@ -269,4 +269,6 @@ void gfxPresent() @nogc nothrow
     gfx.mouseDrawn = true;
     gfx.mouseX = mx;
     gfx.mouseY = my;
+    
+    asm @nogc nothrow { sfence; }
 }

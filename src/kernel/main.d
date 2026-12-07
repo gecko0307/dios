@@ -236,15 +236,6 @@ void kmain() @nogc nothrow
     run();
 }
 
-///
-extern(C) void cpuFlushCache() @nogc nothrow
-{
-    asm @nogc nothrow
-    {
-        wbinvd;
-    }
-}
-
 /// Is `word` one of the space separated words of the kernel arguments?
 bool bootArgHas(const(char)* args, const(char)* word) @nogc nothrow
 {
@@ -280,7 +271,7 @@ void onModeChanged() @nogc nothrow
     consoleInit(&display.scene, 16, 64); // clears the text for now
     mouseSetBounds(display.front.width, display.front.height);
     gfxsrvScreenChanged(); // post an event to the graphics server
-    kprintf("Video mode: %ux%u\n", display.front.width, display.front.height);
+    kprintf("Video mode changed to %ux%u\n", display.front.width, display.front.height);
 }
 
 /**
@@ -311,7 +302,7 @@ void run() @nogc nothrow
     // From now on a CPU exception prints a register dump instead of resetting the machine
     interruptsEarlyInit();
 
-    // MMIO mappings (LAPIC, IOAPIC, HPET) need the virtual memory manager
+    // Virtual memory manager
     if (vmemInit(&bootInfo.ramInfo) != 0)
         kPanic("vmemInit failed\n");
 

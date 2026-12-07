@@ -60,6 +60,7 @@ module dios.memory.vmem;
 public import dios.x86_64.cpu: cpuWriteCR3, cpuReadCR3;
 import dios.memory.mem;
 import dios.memory.paging;
+public import dios.memory.pat;
 import dios.io.stdio;
 
 extern(C):
@@ -247,6 +248,9 @@ int vmemInit(RAMInfo* ramInfo) @nogc nothrow
 
     PML4_PHYS = pml4_phys;
     cpuWriteCR3(pml4_phys);
+    
+    patInit();
+    
     return 0;
 }
 
@@ -356,7 +360,9 @@ int mapPage4k(ulong pml4_phys, ulong vaddr, ulong paddr, ulong flags) @nogc noth
     if (pt is null) return -1;
 
     // In a 4K PTE bit 7 is PAT, not PSE - never let it through.
-    ulong f = flags & ~(PTE_ADDR_MASK | PTE_PSE);
+    ulong f = flags & ~(PTE_ADDR_MASK | PTE_PSE | PTE_WC); //flags & ~(PTE_ADDR_MASK | PTE_PSE);
+    if (flags & PTE_WC)
+        f |= patWcPteBits();
     vmemWriteEntry(pt, idx_pt(vaddr), (paddr & PTE_ADDR_MASK) | f | PTE_PRESENT);
     vmemInvalidatePage(vaddr);
     return 0;

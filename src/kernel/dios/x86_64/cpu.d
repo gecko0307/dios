@@ -261,3 +261,12 @@ bool cpuHasRdrand() @nogc nothrow
     cpuCpuid(1, 0, r.ptr);
     return (r[2] & (1u << 30)) != 0;
 }
+
+///
+void cpuFlushCache() @nogc nothrow
+{
+    asm @nogc nothrow
+    {
+        wbinvd;
+    }
+}

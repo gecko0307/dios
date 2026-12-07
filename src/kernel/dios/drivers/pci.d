@@ -528,7 +528,7 @@ void pciInitVBoxVGA(uint bus, uint device, uint func, ushort vendorID, ushort de
     pciWriteCommand(bus, device, func,
         cast(ushort)(pciReadCommand(bus, device, func) | PCI_CMD_IO | PCI_CMD_MEMORY));
     
-    void* lfb = vmemMapMMIO(phys, size);
+    void* lfb = vmemMapMMIO(phys, size, PTE_PRESENT | PTE_RW | PTE_WC);
     if (lfb is null)
     {
         kprintf("  could not map BAR1 MMIO\n");
