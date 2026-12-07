@@ -188,7 +188,7 @@ qemu-system-x86_64 -cpu max,+rdrand -m 512M -bios OVMF.fd -vga std -device qemu-
 
 This disk will be seen by the system as `sata0`.
 
-## Running is VirtualBox
+## Running in VirtualBox
 
 You still need fstool to make the image and QEMU to convert it to *.vdi format:
 
