@@ -87,6 +87,7 @@ From the kernel to the server:
 - `GFX_EV_SURFACE_DAMAGE` (2) - surface damaged; a, b, c, d = x, y, w, h that changed (merged)
 - `GFX_EV_SURFACE_GONE` (3) - surface owner is gone. Drop it, then `ugfxServerUnmap` it
 - `GFX_EV_VISIBLE` (4) - a = 1: you own the screen now (repaint all), a = 0: you lost it
+- `GFX_EV_SCREEN` (5) - screen resized; a = new screen width, b = new screen height
 - `GFX_EV_KEY` (16) - a = set-1 scancode; b = ASCII (0: none); c = `GFX_MOD_*`. Presses only
 - `GFX_EV_MOUSE` (17) - a = x; b = y; c = mouse buttons (1 = left, 2 = right, 4 = middle); d = mouse wheel delta
 
@@ -117,6 +118,7 @@ Window manager events, 0x1000..0x10FF range is reserved for these:
 - `GFX_EV_WM_TASK_TITLE` = `GFX_EV_USER + 7` - [server -> desktop] send one chunk of the window title: a = window ID; b-d = 12 bytes of the title; reserved = `GFX_TITLE_*`
 - `GFX_EV_WM_OPACITY` = `GFX_EV_USER + 8` - [client -> server] whole-window opacity: a = 0 (transparent) through 255 (opaque)
 - `GFX_EV_WM_VISIBILITY` = `GFX_EV_USER + 9` - [client -> server] a = 1 to show the window, 0 to hide it
+- `GFX_EV_WM_SCREEN` = `GFX_EV_USER + 10` - [server -> client] screen resized; a, b = new screen size
 
 ### Window Hints
 
