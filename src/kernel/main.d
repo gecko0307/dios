@@ -401,13 +401,15 @@ void run() @nogc nothrow
     // Ethernet
     ethInit();
     
-    // IPv4
-    IPv4Config ipv4 = {
-        address: [192, 168, 50, 2],
-        netmask: [255, 255, 255, 0],
-        gateway: [0, 0, 0, 0]
-    };
-    ipv4Init(&ipv4);
+    // IPv4: configured dynamically by the DHCP client (started from ethPoll once the link is up).
+    // For a static configuration, call ipv4Init() here instead:
+    //   IPv4Config ipv4 = {
+    //       address: [192, 168, 50, 2],
+    //       netmask: [255, 255, 255, 0],
+    //       gateway: [192, 168, 50, 1],
+    //       dns: [0, 0, 0, 0]
+    //   };
+    //   ipv4Init(&ipv4);
     //ethRegisterProtocolHandler(ETH_TYPE_LOCAL_EXPERIMENTAL, &dlHandlePacket);
 
     // All is fine, start logging
@@ -485,10 +487,6 @@ void run() @nogc nothrow
     // Initialize interprocess communication
     // (chains the task death hook of the graphics server)
     ipcInit();
-    
-    ///
-    if (ethDeviceCount > 0)
-        arpRequest(ethDevices[0], [192, 168, 50, 1]);
     
     // Finally, start the kernel shell + run the init script.
     // The kernel arguments from the bootloader go the init script ($1, $2, ...)

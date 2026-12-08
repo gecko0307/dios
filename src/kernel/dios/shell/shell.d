@@ -49,15 +49,16 @@ import dios.io.stdio;
 import dios.io.klog;
 import dios.shell.ctrl;
 import dios.shell.diskutil;
+import dios.shell.netutil;
 import dios._version;
 
 /// Fixed-size input and history storage: the kernel shell must not allocate.
 enum size_t SHELL_LINE_CAPACITY = 128;
 enum size_t SHELL_HISTORY_CAPACITY = 16;
 
-immutable string[54] SHELL_COMMANDS = [
+immutable string[55] SHELL_COMMANDS = [
     "help", "mem", "clock", "irq", "pci", "history", "poweroff", "shutdown",
-    "reboot", "clear", "cpuinfo", "acpi", "irqstat",
+    "reboot", "clear", "cpuinfo", "acpi", "irqstat", "net",
     "sleep", "hexdump", "crash", "run", "exec", "memmap",
     "programs", "disk", "mount", "cd", "cat", "dmesg", "usb",
     "ps", "kill", "fg", "gfx", "umount",
@@ -2364,6 +2365,9 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  irq                 Interrupt controller status\n");
         cprintf("  irqstat             Interrupt counts per vector\n");
         cprintf("  pci                 Enumerate PCI functions\n");
+        cprintf("  net [status]        Network interfaces: link, IPv4 address, DHCP lease\n");
+        cprintf("  net dhcp [N]        Restart DHCP on interface N (default: all)\n");
+        cprintf("  net arp [clear]     Show / empty the ARP cache\n");
         cprintf("  cpuinfo             CPU identification and features\n");
         cprintf("  acpi                ACPI tables, MADT, FADT summary\n");
         cprintf("  hexdump [-p] ADDR [LEN]  Dump memory (-p: physical address)\n");
@@ -2492,6 +2496,10 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     else if (shellEquals(shellLine.ptr, "irqstat"))
     {
         diagIrqStat();
+    }
+    else if (shellEquals(shellLine.ptr, "net"))
+    {
+        netCommand(args);
     }
     else if (shellEquals(shellLine.ptr, "reboot"))
     {

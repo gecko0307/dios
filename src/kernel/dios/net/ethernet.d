@@ -36,6 +36,7 @@ import dios.memory.mem;
 import dios.net.arp;
 import dios.net.ipv4;
 import dios.net.ipv6;
+import dios.net.dhcp;
 
 enum ETH_HDR = 14;
 enum ETH_CRC = 4;
@@ -157,7 +158,9 @@ bool ethRegisterDevice(EthDevice* dev) @nogc nothrow
     if (dev is null || ethDeviceCount >= ETH_MAX_DEVICES)
         return false;
     dev.onReceive = &ethDispatch;
-    dev.ipv4 = ipv4Default; // use static configuration for now, DHCP is not implemented yet
+    // A static configuration (ipv4Init) applies to every device; otherwise the device
+    // starts unconfigured and the DHCP client (dhcpPoll) takes care of it.
+    dev.ipv4 = ipv4Default;
     dev.ipv4Configured = ipv4Configured;
     //dev.ipv6 = IPv6Config.init; // TODO
     dev.ipv6Configured = ipv6Configured; // currently always 0
@@ -173,6 +176,7 @@ void ethPoll() @nogc nothrow
         if (ethDevices[i].ops && ethDevices[i].ops.poll)
             ethDevices[i].ops.poll(ethDevices[i].driverCtx);
     }
+    dhcpPoll();
 }
 
 ///

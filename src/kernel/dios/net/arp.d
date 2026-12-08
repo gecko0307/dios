@@ -271,3 +271,30 @@ void arpCacheClear() @nogc nothrow
 
     arpCacheNext = 0;
 }
+
+/// Returns the number of valid entries in the ARP cache.
+size_t arpCacheCount() @nogc nothrow
+{
+    size_t n = 0;
+    foreach (ref entry; arpCache)
+        if (entry.valid)
+            n++;
+    return n;
+}
+
+/// Copies the n-th valid ARP cache entry (0-based) into ip[4] and mac[6]. False if there is none.
+bool arpCacheGet(size_t n, ubyte* ip, ubyte* mac) @nogc nothrow
+{
+    foreach (ref entry; arpCache)
+    {
+        if (!entry.valid)
+            continue;
+        if (n-- == 0)
+        {
+            foreach (i; 0..4) ip[i] = entry.ip[i];
+            foreach (i; 0..6) mac[i] = entry.mac[i];
+            return true;
+        }
+    }
+    return false;
+}
