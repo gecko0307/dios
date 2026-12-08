@@ -29,7 +29,7 @@ DEALINGS IN THE SOFTWARE.
  *
  * This module enumerates the PCI configuration space and initializes
  * supported devices.
- * Currently supported XHCI, AHCI, Ethernet and some VirtualBox devices.
+ * Supports XHCI, AHCI, Ethernet and some VirtualBox devices.
  */
 module dios.drivers.pci;
 
