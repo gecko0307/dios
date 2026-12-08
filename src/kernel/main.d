@@ -277,78 +277,6 @@ void onModeChanged() @nogc nothrow
     kprintf("Video mode changed to %ux%u\n", display.front.width, display.front.height);
 }
 
-/*
-// A test protocol, carried directly in Ethernet II frames:
-// version (1), type (1), seq (2), length (2), payload. Big-endian.
-enum DL_HDR = 6;
-enum DL_VERSION = 1;
-enum DL_TYPE_PING = 1;
-enum DL_TYPE_PONG = 2;
-enum DL_MAX_PAYLOAD = ETH_MAX_FRAME - ETH_HDR - DL_HDR;
-
-/// Sends a message to the given MAC address (dst)
-bool dlSend(
-    EthDevice* dev,
-    const(ubyte)* dst,
-    ubyte type,
-    ushort seq,
-    const(void)* data,
-    size_t len) @nogc nothrow
-{
-    if (dev is null || dst is null || len > DL_MAX_PAYLOAD || (len > 0 && data is null))
-        return false;
-
-    ubyte[ETH_MAX_FRAME - ETH_HDR] pkt = void;
-    pkt[0] = DL_VERSION;
-    pkt[1] = type;
-    pkt[2] = cast(ubyte)(seq >> 8);
-    pkt[3] = cast(ubyte)(seq & 0xFF);
-    pkt[4] = cast(ubyte)(len >> 8);
-    pkt[5] = cast(ubyte)(len & 0xFF);
-
-    if (len > 0)
-        memcpy(pkt.ptr + DL_HDR, data, len);
-
-    return ethSend(dev, dst, ETH_TYPE_LOCAL_EXPERIMENTAL, pkt.ptr, DL_HDR + len);
-}
-
-void dlHandlePacket(
-    EthDevice* dev,
-    const(ubyte)* srcMac,
-    const(ubyte)* payload,
-    size_t payloadLen
-) @nogc nothrow
-{
-    if (payloadLen < DL_HDR)
-        return;
-
-    ubyte ver = payload[0];  // Protocol version
-    ubyte type = payload[1]; // Packet type
-    ushort seq = cast(ushort)((cast(ushort)payload[2] << 8) | payload[3]);
-    ushort dataLen = cast(ushort)((cast(ushort)payload[4] << 8) | payload[5]);
-
-    if (ver != DL_VERSION)
-        return;
-
-    if (dataLen > payloadLen - DL_HDR)
-        return;
-
-    const(ubyte)* data = payload + DL_HDR;
-
-    switch (type)
-    {
-        case DL_TYPE_PING:
-            bool sent = dlSend(dev, srcMac, DL_TYPE_PONG, seq, data, dataLen);
-            kprintf("[DL] ping seq=%u len=%u, pong %s\n",
-                cast(uint)seq, cast(uint)dataLen, sent ? "sent".ptr : "failed".ptr);
-            break;
-
-        default:
-            break;
-    }
-}
-*/
-
 /**
  * Main kernel routine.
  * Starts graphics, initializes the memory manager and boot peripherals, runs the shell
@@ -371,7 +299,6 @@ void run() @nogc nothrow
     
     // Kernel renderer
     gfxInit(&display.front, &display.scene); // from here on kprintf shows up immediately
-    
     displayAddListener(&onModeChanged);
 
     // From now on a CPU exception prints a register dump instead of resetting the machine
@@ -401,16 +328,18 @@ void run() @nogc nothrow
     // Ethernet
     ethInit();
     
-    // IPv4: configured dynamically by the DHCP client (started from ethPoll once the link is up).
-    // For a static configuration, call ipv4Init() here instead:
-    //   IPv4Config ipv4 = {
-    //       address: [192, 168, 50, 2],
-    //       netmask: [255, 255, 255, 0],
-    //       gateway: [192, 168, 50, 1],
-    //       dns: [0, 0, 0, 0]
-    //   };
-    //   ipv4Init(&ipv4);
-    //ethRegisterProtocolHandler(ETH_TYPE_LOCAL_EXPERIMENTAL, &dlHandlePacket);
+    /*
+     * IPv4 is configured dynamically by the DHCP client
+     * (started from ethPoll once the link is up).
+     * For a static configuration, call ipv4Init() here instead:
+     *   IPv4Config ipv4 = {
+     *       address: [192, 168, 50, 2],
+     *       netmask: [255, 255, 255, 0],
+     *       gateway: [192, 168, 50, 1],
+     *       dns: [0, 0, 0, 0]
+     *   };
+     *   ipv4Init(&ipv4);
+     */
 
     // All is fine, start logging
     kprintf(diosVersion);

@@ -158,8 +158,9 @@ bool ethRegisterDevice(EthDevice* dev) @nogc nothrow
     if (dev is null || ethDeviceCount >= ETH_MAX_DEVICES)
         return false;
     dev.onReceive = &ethDispatch;
-    // A static configuration (ipv4Init) applies to every device; otherwise the device
-    // starts unconfigured and the DHCP client (dhcpPoll) takes care of it.
+    // A static configuration (ipv4Init) applies to every device;
+    // otherwise the device starts unconfigured and the DHCP client
+    // (dhcpPoll) takes care of it.
     dev.ipv4 = ipv4Default;
     dev.ipv4Configured = ipv4Configured;
     //dev.ipv6 = IPv6Config.init; // TODO
