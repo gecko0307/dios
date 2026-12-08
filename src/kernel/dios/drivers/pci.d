@@ -578,6 +578,31 @@ void pciInitVBoxVGA(uint bus, uint device, uint func, ushort vendorID, ushort de
     vboxvgaInit(lfb, size);
 }
 
+/// Switch off PCIe link power saving (ASPM and clock power management)
+void pciDisableAspm(uint bus, uint device, uint func) @nogc nothrow
+{
+    if ((pciConfigRead16(bus, device, func, PCI_CONFIG_STATUS) & 0x10) == 0)
+        return;
+    ubyte ptr = pciConfigRead8(bus, device, func, 0x34) & 0xFC;
+    for (uint guard = 0; ptr >= 0x40 && guard < 48; guard++)
+    {
+        if (pciConfigRead8(bus, device, func, ptr) == 0x10) // PCI Express
+        {
+            ubyte reg = cast(ubyte)(ptr + 0x10); // Link Control
+            ushort ctl = pciConfigRead16(bus, device, func, reg);
+            kprintf("  PCIe LinkCtl=%x\n", cast(uint)ctl);
+            pciConfigWrite16(bus, device, func, reg, cast(ushort)(ctl & ~0x103));
+            // Relaxed Ordering off: the descriptor status must not
+            // overtake the packet data on its way to memory
+            ubyte devCtl = cast(ubyte)(ptr + 8);
+            pciConfigWrite16(bus, device, func, devCtl,
+                cast(ushort)(pciConfigRead16(bus, device, func, devCtl) & ~0x10));
+            return;
+        }
+        ptr = pciConfigRead8(bus, device, func, cast(ubyte)(ptr + 1)) & 0xFC;
+    }
+}
+
 void pciInitEthernet(uint bus, uint device, uint func, ushort vendorID, ushort deviceID) @nogc nothrow
 {
     kprintf("Ethernet controller @ %u:%u.%u  %x:%x\n", bus, device, func,
@@ -587,6 +612,7 @@ void pciInitEthernet(uint bus, uint device, uint func, ushort vendorID, ushort d
         (deviceID == 0x8161 || deviceID == 0x8168 || deviceID == 0x8169))
     {
         pciWakeDevice(bus, device, func);
+        pciDisableAspm(bus, device, func);
         
         ulong phys, size;
         if (!pciGetBar2(bus, device, func, &phys, &size))

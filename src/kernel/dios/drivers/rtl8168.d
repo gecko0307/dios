@@ -25,10 +25,12 @@ DEALINGS IN THE SOFTWARE.
 */
 module dios.drivers.rtl8168;
 
+import core.atomic;
 import core.volatile;
 import dios.memory.paging;
 import dios.memory.mem;
 import dios.io.stdio;
+import dios.x86_64.clock;
 
 // Register offsets
 enum: uint
@@ -60,6 +62,16 @@ enum: ubyte
     CFG_LOCK      = 0x00,
 }
 
+enum: uint
+{
+    // Interframe gap = standard, max DMA burst = unlimited
+    TXCONFIG_VALUE = 0x0300_0780, // bit 7: automatic FIFO sizing (8168E-VL+)
+    // As Linux r8169 for this chip, but without RX_MULTI_EN (bit 14,
+    // multiple descriptor fetch): packet data went to the wrong buffer
+    // Accept broadcast, multicast and our own MAC
+    RXCONFIG_VALUE = (1 << 15) | (1 << 11) | (0x7 << 8) | 0x0E,
+}
+
 // 16-byte descriptor (unified format for both RX and TX)
 align(16) struct RtlDesc
 {
@@ -71,15 +83,35 @@ static assert(RtlDesc.sizeof == 16);
 
 enum: uint
 {
-    DESC_OWN = (1 << 31), // 1 = descriptor belongs to the card, 0 = CPU
-    DESC_EOR = (1 << 30), // End of ring (required for the last element)
-    DESC_FS  = (1 << 29), // First Segment (first fragment of a packet)
-    DESC_LS  = (1 << 28), // Last Segment (last fragment of a packet)
+    DESC_OWN    = (1u << 31), // 1 = descriptor belongs to the card, 0 = CPU
+    DESC_EOR    = (1u << 30), // End of ring (required for the last element)
+    DESC_FS     = (1u << 29), // First Segment (first fragment of a packet)
+    DESC_LS     = (1u << 28), // Last Segment (last fragment of a packet)
+    DESC_RX_ERR = (1u << 21), // Receive error summary
 }
 
 enum NUM_RX_DESC = 64;
 enum NUM_TX_DESC = 64;
 enum BUF_SIZE = 2048;
+
+enum ETH_HDR = 14;
+enum ETH_CRC = 4;
+enum ETH_MIN_FRAME = 60;   // without CRC
+enum ETH_MAX_FRAME = 1514; // without CRC
+
+// Our own protocol, carried directly in Ethernet II frames:
+// version (1), type (1), seq (2), length (2), payload. Big-endian.
+enum ushort DL_ETHERTYPE = 0x88B5; // reserved for local experiments
+enum ubyte DL_VERSION = 1;
+enum DL_HDR = ETH_HDR + 6;
+enum DL_MAX_PAYLOAD = ETH_MAX_FRAME - DL_HDR;
+
+enum: ubyte
+{
+    DL_PING = 1,
+    DL_PONG = 2,
+    DL_LOG  = 3,
+}
 
 struct Rtl8168Dev
 {
@@ -112,18 +144,6 @@ private ubyte mmioRead8(uint reg) @nogc nothrow
 }
 
 pragma(inline, true)
-private ushort mmioRead16(uint reg) @nogc nothrow
-{
-    return volatileLoad(cast(ushort*)(nic.regs + reg));
-}
-
-pragma(inline, true)
-private uint mmioRead32(uint reg) @nogc nothrow
-{
-    return volatileLoad(cast(uint*)(nic.regs + reg));
-}
-
-pragma(inline, true)
 private void mmioWrite8(uint reg, ubyte v) @nogc nothrow
 {
     volatileStore(cast(ubyte*)(nic.regs + reg), v);
@@ -141,16 +161,196 @@ private void mmioWrite32(uint reg, uint v) @nogc nothrow
     volatileStore(cast(uint*)(nic.regs + reg), v);
 }
 
+// High half first: some chips latch the address on the low write
 pragma(inline, true)
 private void mmioWrite64(uint reg, ulong v) @nogc nothrow
 {
-    mmioWrite32(reg, cast(uint)(v & 0xFFFF_FFFF));
     mmioWrite32(reg + 4, cast(uint)(v >> 32));
+    mmioWrite32(reg, cast(uint)(v & 0xFFFF_FFFF));
+}
+
+// RTL8168H: registers used to take the chip over from its management firmware
+enum: uint
+{
+    REG_OCPDR = 0xB0, // MAC OCP access
+    REG_MCU   = 0xD3,
+    REG_MISC  = 0xF0,
+}
+
+enum uint OCP_FLAG      = 0x8000_0000;
+enum uint TXCFG_EMPTY   = (1 << 11);
+enum uint RXDV_GATED_EN = (1 << 19);
+enum ubyte MCU_LINK_LIST_RDY = (1 << 1);
+enum ubyte MCU_RXTX_EMPTY    = (1 << 4) | (1 << 5);
+enum ubyte MCU_NOW_IS_OOB    = (1 << 7);
+
+private uint mmioRead32(uint reg) @nogc nothrow
+{
+    return volatileLoad(cast(uint*)(nic.regs + reg));
+}
+
+private bool waitBits8(uint reg, ubyte bits) @nogc nothrow
+{
+    foreach (i; 0..10)
+    {
+        if ((mmioRead8(reg) & bits) == bits)
+            return true;
+        clockDelayMs(1);
+    }
+    kprintf("  RTL8168: timeout, reg %x bits %x\n", reg, cast(uint)bits);
+    return false;
+}
+
+// Set and clear bits of a 16-bit MAC OCP register (reg must be even).
+// Unlike PHY access, there is no completion flag to wait for
+private void macOcpModify(uint reg, ushort clear, ushort set) @nogc nothrow
+{
+    mmioWrite32(REG_OCPDR, reg << 15);
+    uint v = mmioRead32(REG_OCPDR);
+    ushort data = cast(ushort)((v & 0xFFFF & ~cast(uint)clear) | set);
+    mmioWrite32(REG_OCPDR, OCP_FLAG | (reg << 15) | data);
+}
+
+// Follows rtl_hw_init_8168g() from Linux r8169
+private void rtl8168hTakeOver() @nogc nothrow
+{
+    kprintf("  RTL8168 before takeover: MCU=%x MISC=%x\n",
+        cast(uint)mmioRead8(REG_MCU), mmioRead32(REG_MISC));
+
+    mmioWrite32(REG_MISC, mmioRead32(REG_MISC) | RXDV_GATED_EN);
+
+    foreach (i; 0..10)
+    {
+        if (mmioRead32(REG_TXCONFIG) & TXCFG_EMPTY)
+            break;
+        clockDelayMs(1);
+    }
+    waitBits8(REG_MCU, MCU_RXTX_EMPTY);
+
+    mmioWrite8(REG_CMD, mmioRead8(REG_CMD) & ~(CMD_TX_ENABLE | CMD_RX_ENABLE) & 0xFF);
+    clockDelayMs(1);
+
+    mmioWrite8(REG_MCU, mmioRead8(REG_MCU) & ~MCU_NOW_IS_OOB & 0xFF);
+
+    macOcpModify(0xE8DE, (1 << 14), 0);
+    waitBits8(REG_MCU, MCU_LINK_LIST_RDY);
+    macOcpModify(0xE8DE, 0, (1 << 15));
+    waitBits8(REG_MCU, MCU_LINK_LIST_RDY);
+}
+
+// ---- RTL8168H chip setup, following rtl_hw_start_8168h_1() in Linux r8169 ----
+
+// ERI registers (addr is dword aligned, mask selects the bytes to write)
+private void eriWrite(uint addr, uint mask, uint val) @nogc nothrow
+{
+    mmioWrite32(0x70, val);
+    mmioWrite32(0x74, 0x8000_0000 | (mask << 12) | addr);
+    foreach (i; 0..10)
+    {
+        if ((mmioRead32(0x74) & 0x8000_0000) == 0)
+            return;
+        clockDelayMs(1);
+    }
+    kprintf("  RTL8168: ERI write timeout %x\n", addr);
+}
+
+private void eriModify(uint addr, uint set, uint clear) @nogc nothrow
+{
+    mmioWrite32(0x74, (0xF << 12) | addr);
+    foreach (i; 0..10)
+    {
+        if (mmioRead32(0x74) & 0x8000_0000)
+        {
+            eriWrite(addr, 0xF, (mmioRead32(0x70) & ~clear) | set);
+            return;
+        }
+        clockDelayMs(1);
+    }
+    kprintf("  RTL8168: ERI read timeout %x\n", addr);
+}
+
+// PCIe PHY registers
+private void ephyModify(uint reg, ushort clear, ushort set) @nogc nothrow
+{
+    mmioWrite32(0x80, reg << 16);
+    foreach (i; 0..10)
+    {
+        uint v = mmioRead32(0x80);
+        if (v & 0x8000_0000)
+        {
+            uint data = (v & 0xFFFF & ~cast(uint)clear) | set;
+            mmioWrite32(0x80, 0x8000_0000 | (reg << 16) | data);
+            clockDelayMs(1);
+            return;
+        }
+        clockDelayMs(1);
+    }
+    kprintf("  RTL8168: EPHY read timeout %x\n", reg);
+}
+
+// Config registers must be unlocked, RX and TX not yet enabled
+private void rtl8168hSetup() @nogc nothrow
+{
+    // CPlusCmd: keep only the bits Linux keeps
+    ushort cp = volatileLoad(cast(ushort*)(nic.regs + 0xE0));
+    mmioWrite16(0xE0, cp & 0x2063);
+
+    mmioWrite8(REG_MTPS, 0x27);
+
+    ephyModify(0x1E, 0x0800, 0x0001);
+    ephyModify(0x1D, 0x0000, 0x0800);
+    ephyModify(0x05, 0xFFFF, 0x2089);
+    ephyModify(0x06, 0xFFFF, 0x5881);
+    ephyModify(0x04, 0xFFFF, 0x854A);
+    ephyModify(0x01, 0xFFFF, 0x068B);
+
+    // Internal FIFO sizes and pause thresholds
+    eriWrite(0xC8, 0xF, (0x08 << 16) | 0x02);
+    eriWrite(0xE8, 0xF, (0x10 << 16) | 0x06);
+    eriWrite(0xCC, 0x1, 0x38);
+    eriWrite(0xD0, 0x1, 0x48);
+
+    // Reset the packet filter
+    eriModify(0xDC, 0, 0x01);
+    eriModify(0xDC, 0x01, 0);
+    eriModify(0xDC, 0x1C, 0);
+
+    eriWrite(0x5F0, 0x3, 0x4F87);
+    mmioWrite32(REG_MISC, mmioRead32(REG_MISC) & ~RXDV_GATED_EN);
+    eriWrite(0xC0, 0x3, 0);
+    eriWrite(0xB8, 0x3, 0);
+
+    // Power saving off
+    mmioWrite8(0xD0, mmioRead8(0xD0) & 0x3F);
+    mmioWrite8(0xF2, mmioRead8(0xF2) & 0xBF);
+    eriModify(0x1B0, 0, (1 << 12));
+    mmioWrite8(0x54, mmioRead8(0x54) & 0xFD);
+
+    macOcpModify(0xE092, 0x00FF, 0);
+    macOcpModify(0xE056, 0x00F0, 0x0070);
+    macOcpModify(0xE052, 0x6000, 0x8008);
+    macOcpModify(0xE0D6, 0x01FF, 0x017F);
+    macOcpModify(0xD420, 0x0FFF, 0x047F);
+    macOcpModify(0xE63E, 0, 0x0001);
+    macOcpModify(0xE63E, 0x0001, 0);
+    macOcpModify(0xC094, 0xFFFF, 0);
+    macOcpModify(0xC09E, 0xFFFF, 0);
+
+    mmioWrite16(0xE2, 0); // no interrupt coalescing
 }
 
 bool rtl8168Init(void* mmioBase) @nogc nothrow
 {
+    // This driver handles one card
+    if (nic.initialized)
+        return false;
+
     nic.regs = mmioBase;
+
+    uint xid = (volatileLoad(cast(uint*)(nic.regs + REG_TXCONFIG)) >> 20) & 0x7CF;
+    kprintf("  RTL8168 XID=%x\n", xid);
+    if (xid == 0x541)
+        rtl8168hTakeOver();
 
     // Reset the controller
     mmioWrite8(REG_CMD, CMD_RESET);
@@ -169,11 +369,11 @@ bool rtl8168Init(void* mmioBase) @nogc nothrow
     foreach (i; 0..6)
         nic.mac[i] = mmioRead8(REG_IDR0 + i);
     
-    kprintf("  RTL8168 MAC: %X:%X:%X:%X:%X:%X\n",
+    kprintf("  RTL8168 MAC: %02X:%02X:%02X:%02X:%02X:%02X\n",
         nic.mac[0], nic.mac[1], nic.mac[2],
         nic.mac[3], nic.mac[4], nic.mac[5]);
 
-    // Allocate pages for rings (256-byte aligned, uncacheable)
+    // Allocate pages for rings (256-byte aligned)
     nic.rxRingPhys = pmmAllocContiguousZeroed(1, 1, 0);
     nic.txRingPhys = pmmAllocContiguousZeroed(1, 1, 0);
     if (nic.rxRingPhys == 0 || nic.txRingPhys == 0)
@@ -184,7 +384,7 @@ bool rtl8168Init(void* mmioBase) @nogc nothrow
     nic.rxRing = cast(RtlDesc*)pmmPhysToVirt(nic.rxRingPhys);
     nic.txRing = cast(RtlDesc*)pmmPhysToVirt(nic.txRingPhys);
     
-    // Packet buffers (64 * 2048 bytes = 32 pages for RX и 32 pages for TX)
+    // Packet buffers (64 * 2048 bytes = 32 pages for RX and 32 pages for TX)
     enum BUF_PAGES = (NUM_RX_DESC * BUF_SIZE) / 4096;
     ulong rxPoolPhys = pmmAllocContiguousZeroed(BUF_PAGES, 1, 0);
     ulong txPoolPhys = pmmAllocContiguousZeroed(BUF_PAGES, 1, 0);
@@ -197,6 +397,11 @@ bool rtl8168Init(void* mmioBase) @nogc nothrow
     ubyte* rxPoolVirt = cast(ubyte*)pmmPhysToVirt(rxPoolPhys);
     ubyte* txPoolVirt = cast(ubyte*)pmmPhysToVirt(txPoolPhys);
     
+    // Temporary diagnostics: mark every RX buffer, so that an unwritten
+    // one reads as CCCCCCCC from the very first packet
+    memset(rxPoolVirt, 0xCC, NUM_RX_DESC * BUF_SIZE);
+    atomicFence();
+
     // RX ring
     for (uint i = 0; i < NUM_RX_DESC; i++)
     {
@@ -227,55 +432,63 @@ bool rtl8168Init(void* mmioBase) @nogc nothrow
     // Unlock the registers
     mmioWrite8(REG_9346CR, CFG_UNLOCK);
 
+    // Experiment: no PCIe power saving (Config2 ClkReqEn, Config5 ASPM_en)
+    mmioWrite8(0x53, mmioRead8(0x53) & 0x7F);
+    mmioWrite8(0x56, mmioRead8(0x56) & 0xFE);
+
     // Disable hardware interrupts (polling is used) and clear the status
     mmioWrite16(REG_IMR, 0x0000);
     mmioWrite16(REG_ISR, 0xFFFF);
 
-    mmioWrite16(REG_RMS, 0x1FFF); // Max. incoming frame
+    mmioWrite16(REG_RMS, 0x0600); // Max. incoming frame (fits in BUF_SIZE)
     mmioWrite8(REG_MTPS, 0x3B);   // Max. outgoing frame
 
-    // RxConfig: accept Broadcast (AB), own MAC (APM) + Promiscuous (AAP) for testing
-    mmioWrite32(REG_RXCONFIG, (0x7 << 13) | (0x7 << 8) | 0x0F);
-
     // Ring addresses
+    atomicFence();
     mmioWrite64(REG_RDSAR, nic.rxRingPhys);
     mmioWrite64(REG_TNPDS, nic.txRingPhys);
 
-    // Start RX and TX
+    if (xid == 0x541)
+        rtl8168hSetup();
+
+    // Start RX and TX, then configure them
     mmioWrite8(REG_CMD, CMD_RX_ENABLE | CMD_TX_ENABLE);
+    mmioWrite32(REG_TXCONFIG, TXCONFIG_VALUE);
+    mmioWrite32(REG_RXCONFIG, RXCONFIG_VALUE);
+    mmioWrite32(0x0C, 0xFFFF_FFFF); // multicast filter: accept all
+    mmioWrite32(0x08, 0xFFFF_FFFF);
     mmioWrite8(REG_9346CR, CFG_LOCK);
 
     nic.curRx = 0;
     nic.curTx = 0;
     nic.initialized = true;
 
+    // The link may still be negotiating at this point
     ubyte phy = mmioRead8(REG_PHYSTATUS);
     kprintf("  RTL8168 ready! PHYStatus=0x%02x (Link=%u)\n",
         cast(uint)phy, cast(uint)((phy >> 1) & 1));
-    return true;
-    
     return true;
 }
 
 /// Send raw Ethernet II frame
 bool rtl8168Send(const(void)* frame, size_t len) @nogc nothrow
 {
-    if (!nic.initialized || len == 0 || len > 1514)
+    if (!nic.initialized || len == 0 || len > ETH_MAX_FRAME)
         return false;
 
     uint idx = nic.curTx;
     RtlDesc* desc = &nic.txRing[idx];
 
     if ((volatileLoad(&desc.opts1) & DESC_OWN) != 0)
-        return false;
+        return false; // ring is full
 
     memcpy(nic.txBufsVirt[idx], frame, len);
     size_t sendLen = len;
-    if (sendLen < 60)
+    if (sendLen < ETH_MIN_FRAME)
     {
-        for (size_t i = sendLen; i < 60; i++)
+        for (size_t i = sendLen; i < ETH_MIN_FRAME; i++)
             nic.txBufsVirt[idx][i] = 0;
-        sendLen = 60;
+        sendLen = ETH_MIN_FRAME;
     }
 
     desc.addr  = nic.txBufsPhys[idx];
@@ -285,11 +498,61 @@ bool rtl8168Send(const(void)* frame, size_t len) @nogc nothrow
     if (idx == NUM_TX_DESC - 1)
         flags |= DESC_EOR;
 
+    atomicFence(); // data must be in memory before the card owns it
     volatileStore(&desc.opts1, flags);
+    atomicFence();
     mmioWrite8(REG_TPPOLL, TPPOLL_NPQ);
 
     nic.curTx = (idx + 1) % NUM_TX_DESC;
     return true;
+}
+
+/// Send a message to the given MAC address
+bool dlSend(const(ubyte)* dst, ubyte type, ushort seq,
+            const(void)* data, size_t len) @nogc nothrow
+{
+    if (!nic.initialized || len > DL_MAX_PAYLOAD)
+        return false;
+
+    ubyte[ETH_MAX_FRAME] f = void;
+    memcpy(f.ptr, dst, 6);
+    memcpy(f.ptr + 6, nic.mac.ptr, 6);
+    f[12] = cast(ubyte)(DL_ETHERTYPE >> 8);
+    f[13] = cast(ubyte)(DL_ETHERTYPE & 0xFF);
+    f[14] = DL_VERSION;
+    f[15] = type;
+    f[16] = cast(ubyte)(seq >> 8);
+    f[17] = cast(ubyte)(seq & 0xFF);
+    f[18] = cast(ubyte)(len >> 8);
+    f[19] = cast(ubyte)(len & 0xFF);
+    if (len > 0)
+        memcpy(f.ptr + DL_HDR, data, len);
+
+    return rtl8168Send(f.ptr, DL_HDR + len);
+}
+
+/// Handle a received frame (frameLen does not include the CRC)
+private void dlReceive(const(ubyte)* f, size_t frameLen) @nogc nothrow
+{
+    if (frameLen < DL_HDR)
+        return;
+
+    ushort etherType = cast(ushort)((f[12] << 8) | f[13]);
+    if (etherType != DL_ETHERTYPE || f[14] != DL_VERSION)
+        return;
+
+    ubyte type = f[15];
+    ushort seq = cast(ushort)((f[16] << 8) | f[17]);
+    size_t len = (f[18] << 8) | f[19];
+    if (len > frameLen - DL_HDR)
+        return; // never trust the wire
+
+    if (type == DL_PING)
+    {
+        bool sent = dlSend(f + 6, DL_PONG, seq, f + DL_HDR, len);
+        kprintf("[DL] ping seq=%u len=%u, pong %s\n",
+            cast(uint)seq, cast(uint)len, sent ? "sent".ptr : "failed".ptr);
+    }
 }
 
 /// Polling in kernel's main loop
@@ -298,7 +561,8 @@ void rtl8168Poll() @nogc nothrow
     if (!nic.initialized)
         return;
 
-    while(true)
+    // Bounded, so that a packet flood cannot stall the main loop
+    foreach (n; 0..NUM_RX_DESC)
     {
         uint idx = nic.curRx;
         RtlDesc* desc = &nic.rxRing[idx];
@@ -307,23 +571,45 @@ void rtl8168Poll() @nogc nothrow
         if ((status & DESC_OWN) != 0)
             break;
 
-        uint pktLen = status & 0x3FFF;
-        if (pktLen >= 14)
+        atomicFence(); // read the data only after seeing OWN cleared
+        
+        // Temporary diagnostics: a unicast 64-byte frame is our ping
+        if ((status & (1 << 26)) && (status & 0x3FFF) == 64)
+            kprintf("done i=%u t=%llu\n", idx, cast(ulong)nowMs());
+
+        enum uint WHOLE = DESC_FS | DESC_LS;
+        uint pktLen = status & 0x3FFF; // includes the CRC
+        if ((status & DESC_RX_ERR) == 0 && (status & WHOLE) == WHOLE &&
+            pktLen >= ETH_HDR + ETH_CRC && pktLen <= BUF_SIZE)
         {
-            ubyte* pkt = nic.rxBufsVirt[idx];
-            ushort etherType = (cast(ushort)pkt[12] << 8) | pkt[13];
-            kprintf("[ETH RX] len=%u EtherType=0x%04x src=%02x:%02x:%02x:%02x:%02x:%02x\n",
-                pktLen, cast(uint)etherType,
-                pkt[6], pkt[7], pkt[8], pkt[9], pkt[10], pkt[11]);
+            dlReceive(nic.rxBufsVirt[idx], pktLen - ETH_CRC);
         }
+        
+        foreach (i; 0..64)
+            nic.rxBufsVirt[idx][i] = 0xCC;
 
         uint resetFlags = DESC_OWN | (BUF_SIZE & 0x3FFF);
         if (idx == NUM_RX_DESC - 1)
             resetFlags |= DESC_EOR;
 
         desc.opts2 = 0;
+        atomicFence();
         volatileStore(&desc.opts1, resetFlags);
 
         nic.curRx = (idx + 1) % NUM_RX_DESC;
+    }
+
+    // Temporary diagnostics: look for ping data that dlReceive did not get
+    foreach (j; 0..NUM_RX_DESC)
+    {
+        ubyte* p = nic.rxBufsVirt[j];
+        if (volatileLoad(p + 12) == 0x88 && volatileLoad(p + 13) == 0xB5 &&
+            volatileLoad(p + 15) == DL_PING)
+        {
+            uint own = (volatileLoad(&nic.rxRing[j].opts1) & DESC_OWN) != 0;
+            kprintf("  seen seq=%u buf=%u cur=%u own=%u t=%llu\n",
+                cast(uint)p[17], j, nic.curRx, own, cast(ulong)nowMs());
+            p[12] = 0xCC; // report once
+        }
     }
 }
