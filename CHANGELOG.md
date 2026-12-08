@@ -1,5 +1,5 @@
-DIOS 0.18.0 - TBD
------------------
+DIOS 0.18.0 - 8 Dec, 2026
+-------------------------
 - **Kernel**:
   - Initial Ethernet support (only Realtek RTL8168 driver is implemented now)
   - Write combining support
