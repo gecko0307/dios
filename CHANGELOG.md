@@ -1,7 +1,7 @@
 DIOS 0.18.0 - 8 Dec, 2026
 -------------------------
 - **Kernel**:
-  - Initial Ethernet support (only Realtek RTL8168 driver is implemented now)
+  - Initial Ethernet support. Realtek RTL8168 and Intel e1000 drivers
   - Write combining support
   - Redesigned display manager. Support for changing display resolutions on the fly
   - VBoxVGA driver with dynamic display resizing
