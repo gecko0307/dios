@@ -45,6 +45,7 @@ import dios.drivers.pci;
 import dios.drivers.xhci;
 import dios.drivers.usbstor;
 import dios.net.ethernet;
+import dios.net.ipv4;
 import dios.fs.fs;
 import dios.fs.exfat;
 import dios.gfx.buffer;
@@ -397,6 +398,14 @@ void run() @nogc nothrow
 
     // Ethernet
     ethInit();
+    
+    // IPv4
+    IPv4Config ipv4 = {
+        address: [192, 168, 10, 1],
+        netmask: [255, 255, 255, 0],
+        gateway: [0, 0, 0, 0]
+    };
+    ipv4Init(&ipv4);
     //ethRegisterProtocolHandler(ETH_TYPE_LOCAL_EXPERIMENTAL, &dlHandlePacket);
 
     // All is fine, start logging

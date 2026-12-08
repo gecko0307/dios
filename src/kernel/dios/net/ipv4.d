@@ -40,7 +40,16 @@ struct IPv4Config
     ubyte[4] gateway;
 }
 
+__gshared IPv4Config ipv4Default;
+__gshared bool ipv4Configured = false;
+
 extern(C):
+
+void ipv4Init(IPv4Config* conf) @nogc nothrow
+{
+    ipv4Default = *conf;
+    ipv4Configured = true;
+}
 
 /// IPv4 packet handler.
 void ipv4HandlePacket(EthDevice* dev,

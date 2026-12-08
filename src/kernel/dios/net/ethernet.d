@@ -86,8 +86,8 @@ align(1) struct EthDeviceInfo
     ushort vendorID;
     ushort deviceID;
     ubyte[6] mac;
-    ubyte ipv4Available;
-    ubyte ipv6Available;
+    ubyte ipv4Configured;
+    ubyte ipv6Configured;
     IPv4Config ipv4;
     // TODO: IPv6Config ipv6;
 }
@@ -98,8 +98,8 @@ align(1) struct EthDevice
     ushort vendorID;
     ushort deviceID;
     ubyte[6] mac;
-    ubyte ipv4Available;
-    ubyte ipv6Available;
+    ubyte ipv4Configured;
+    ubyte ipv6Configured;
     IPv4Config ipv4;
     // TODO: IPv6Config ipv6;
     
@@ -154,10 +154,10 @@ bool ethRegisterDevice(EthDevice* dev) @nogc nothrow
     if (dev is null || ethDeviceCount >= ETH_MAX_DEVICES)
         return false;
     dev.onReceive = &ethDispatch;
-    dev.ipv4 = IPv4Config.init;
-    dev.ipv4Available = 0;
+    dev.ipv4 = ipv4Default; // use static configuration for now, DHCP is not implemented yet
+    dev.ipv4Configured = ipv4Configured;
     //dev.ipv6 = IPv6Config.init; // TODO
-    dev.ipv6Available = 0;
+    dev.ipv6Configured = ipv6Configured; // currently always 0
     ethDevices[ethDeviceCount++] = dev;
     return true;
 }
@@ -274,10 +274,10 @@ bool ethDeviceInfo(uint devNumber, EthDeviceInfo* outInfo) @nogc nothrow
     foreach (i; 0..6)
         outInfo.mac[i] = dev.mac[i];
     
-    outInfo.ipv4Available = dev.ipv4Available;
+    outInfo.ipv4Configured = dev.ipv4Configured;
     outInfo.ipv4 = dev.ipv4;
     
-    outInfo.ipv6Available = dev.ipv6Available;
+    outInfo.ipv6Configured = dev.ipv6Configured;
     
     return true;
 }

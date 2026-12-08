@@ -33,6 +33,8 @@ module dios.net.ipv6;
 
 import dios.net.ethernet;
 
+__gshared bool ipv6Configured = false;
+
 extern(C):
 
 /// IPv6 packet handler.
