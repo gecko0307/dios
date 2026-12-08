@@ -66,9 +66,10 @@ enum: uint
 {
     // Interframe gap = standard, max DMA burst = unlimited
     TXCONFIG_VALUE = 0x0300_0780, // bit 7: automatic FIFO sizing (8168E-VL+)
-    // As Linux r8169 for this chip, but without RX_MULTI_EN (bit 14,
-    // multiple descriptor fetch): packet data went to the wrong buffer
-    // Accept broadcast, multicast and our own MAC
+    // Bit 14 (RX_MULTI_EN, multiple descriptor fetch) must stay off: with it,
+    // this RTL8168H wrote packet data into another descriptor's buffer.
+    // Bit 15: RX128_INT_EN, bit 11: RX_EARLY_OFF, bits 8-10: unlimited burst,
+    // 0x0E: accept broadcast, multicast and our own MAC
     RXCONFIG_VALUE = (1 << 15) | (1 << 11) | (0x7 << 8) | 0x0E,
 }
 
@@ -214,9 +215,6 @@ private void macOcpModify(uint reg, ushort clear, ushort set) @nogc nothrow
 // Follows rtl_hw_init_8168g() from Linux r8169
 private void rtl8168hTakeOver() @nogc nothrow
 {
-    kprintf("  RTL8168 before takeover: MCU=%x MISC=%x\n",
-        cast(uint)mmioRead8(REG_MCU), mmioRead32(REG_MISC));
-
     mmioWrite32(REG_MISC, mmioRead32(REG_MISC) | RXDV_GATED_EN);
 
     foreach (i; 0..10)
@@ -238,7 +236,10 @@ private void rtl8168hTakeOver() @nogc nothrow
     waitBits8(REG_MCU, MCU_LINK_LIST_RDY);
 }
 
-// ---- RTL8168H chip setup, following rtl_hw_start_8168h_1() in Linux r8169 ----
+// Extra RTL8168H setup taken from Linux
+enum bool LINUX_8168H_SETUP = true;
+
+// RTL8168H chip setup
 
 // ERI registers (addr is dword aligned, mask selects the bytes to write)
 private void eriWrite(uint addr, uint mask, uint val) @nogc nothrow
@@ -349,9 +350,12 @@ bool rtl8168Init(void* mmioBase) @nogc nothrow
 
     uint xid = (volatileLoad(cast(uint*)(nic.regs + REG_TXCONFIG)) >> 20) & 0x7CF;
     kprintf("  RTL8168 XID=%x\n", xid);
-    if (xid == 0x541)
-        rtl8168hTakeOver();
-
+    static if (LINUX_8168H_SETUP)
+    {
+        if (xid == 0x541)
+            rtl8168hTakeOver();
+    }
+    
     // Reset the controller
     mmioWrite8(REG_CMD, CMD_RESET);
     uint timeout = 1000000;
@@ -397,11 +401,6 @@ bool rtl8168Init(void* mmioBase) @nogc nothrow
     ubyte* rxPoolVirt = cast(ubyte*)pmmPhysToVirt(rxPoolPhys);
     ubyte* txPoolVirt = cast(ubyte*)pmmPhysToVirt(txPoolPhys);
     
-    // Temporary diagnostics: mark every RX buffer, so that an unwritten
-    // one reads as CCCCCCCC from the very first packet
-    memset(rxPoolVirt, 0xCC, NUM_RX_DESC * BUF_SIZE);
-    atomicFence();
-
     // RX ring
     for (uint i = 0; i < NUM_RX_DESC; i++)
     {
@@ -448,7 +447,7 @@ bool rtl8168Init(void* mmioBase) @nogc nothrow
     mmioWrite64(REG_RDSAR, nic.rxRingPhys);
     mmioWrite64(REG_TNPDS, nic.txRingPhys);
 
-    if (xid == 0x541)
+    if (LINUX_8168H_SETUP && xid == 0x541)
         rtl8168hSetup();
 
     // Start RX and TX, then configure them
@@ -573,10 +572,6 @@ void rtl8168Poll() @nogc nothrow
 
         atomicFence(); // read the data only after seeing OWN cleared
         
-        // Temporary diagnostics: a unicast 64-byte frame is our ping
-        if ((status & (1 << 26)) && (status & 0x3FFF) == 64)
-            kprintf("done i=%u t=%llu\n", idx, cast(ulong)nowMs());
-
         enum uint WHOLE = DESC_FS | DESC_LS;
         uint pktLen = status & 0x3FFF; // includes the CRC
         if ((status & DESC_RX_ERR) == 0 && (status & WHOLE) == WHOLE &&
@@ -585,9 +580,6 @@ void rtl8168Poll() @nogc nothrow
             dlReceive(nic.rxBufsVirt[idx], pktLen - ETH_CRC);
         }
         
-        foreach (i; 0..64)
-            nic.rxBufsVirt[idx][i] = 0xCC;
-
         uint resetFlags = DESC_OWN | (BUF_SIZE & 0x3FFF);
         if (idx == NUM_RX_DESC - 1)
             resetFlags |= DESC_EOR;
@@ -599,17 +591,4 @@ void rtl8168Poll() @nogc nothrow
         nic.curRx = (idx + 1) % NUM_RX_DESC;
     }
 
-    // Temporary diagnostics: look for ping data that dlReceive did not get
-    foreach (j; 0..NUM_RX_DESC)
-    {
-        ubyte* p = nic.rxBufsVirt[j];
-        if (volatileLoad(p + 12) == 0x88 && volatileLoad(p + 13) == 0xB5 &&
-            volatileLoad(p + 15) == DL_PING)
-        {
-            uint own = (volatileLoad(&nic.rxRing[j].opts1) & DESC_OWN) != 0;
-            kprintf("  seen seq=%u buf=%u cur=%u own=%u t=%llu\n",
-                cast(uint)p[17], j, nic.curRx, own, cast(ulong)nowMs());
-            p[12] = 0xCC; // report once
-        }
-    }
 }

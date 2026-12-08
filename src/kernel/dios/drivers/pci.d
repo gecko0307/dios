@@ -590,7 +590,6 @@ void pciDisableAspm(uint bus, uint device, uint func) @nogc nothrow
         {
             ubyte reg = cast(ubyte)(ptr + 0x10); // Link Control
             ushort ctl = pciConfigRead16(bus, device, func, reg);
-            kprintf("  PCIe LinkCtl=%x\n", cast(uint)ctl);
             pciConfigWrite16(bus, device, func, reg, cast(ushort)(ctl & ~0x103));
             // Relaxed Ordering off: the descriptor status must not
             // overtake the packet data on its way to memory
