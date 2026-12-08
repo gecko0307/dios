@@ -33,11 +33,52 @@ module dios.net.arp;
 
 import dios.net.ethernet;
 
+pragma(inline, true)
+bool arpSend(EthDevice* dev, const(ubyte)* dstMac, const(void)* payload, size_t len) @nogc nothrow
+{
+    return ethSend(dev, dstMac, ETH_TYPE_ARP, payload, len);
+}
+
 extern(C):
 
+bool arpRequest(EthDevice* dev, ubyte[4] ip) @nogc nothrow
+{
+    if (dev is null || !dev.ipv4Configured)
+        return false;
+
+    ubyte[28] packet;
+
+    // Hardware Type: Ethernet
+    packet[0] = 0;
+    packet[1] = 1;
+
+    // Protocol Type: IPv4
+    packet[2] = 0x08;
+    packet[3] = 0x00;
+
+    // Hardware / Protocol Address Length
+    packet[4] = 6;
+    packet[5] = 4;
+
+    // Operation: Request
+    packet[6] = 0;
+    packet[7] = 1;
+
+    // Sender MAC
+    packet[8..14] = dev.mac[];
+
+    // Sender IPv4
+    packet[14..18] = dev.ipv4.address[];
+
+    // Target MAC remains zero
+    // Target IPv4
+    packet[24..28] = ip[];
+
+    return arpSend(dev, ETH_BROADCAST_MAC.ptr, packet.ptr, packet.length);
+}
+
 /// ARP packet handler.
-void arpHandlePacket(EthDevice* dev,
-    const(ubyte)* srcMac, const(ubyte)* payload, size_t payloadLen) @nogc nothrow
+void arpHandlePacket(EthDevice* dev, const(ubyte)* srcMac, const(ubyte)* payload, size_t payloadLen) @nogc nothrow
 {
     // TODO
 }

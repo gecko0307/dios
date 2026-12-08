@@ -276,7 +276,7 @@ void onModeChanged() @nogc nothrow
     kprintf("Video mode changed to %ux%u\n", display.front.width, display.front.height);
 }
 
-
+/*
 // A test protocol, carried directly in Ethernet II frames:
 // version (1), type (1), seq (2), length (2), payload. Big-endian.
 enum DL_HDR = 6;
@@ -346,6 +346,7 @@ void dlHandlePacket(
             break;
     }
 }
+*/
 
 /**
  * Main kernel routine.

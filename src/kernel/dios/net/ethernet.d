@@ -42,6 +42,7 @@ enum ETH_CRC = 4;
 enum ETH_MIN_FRAME = 60;   // without CRC
 enum ETH_MAX_FRAME = 1514; // without CRC
 
+/// Supported EtherTypes.
 enum: ushort
 {
     ETH_TYPE_ARP = 0x0806,
@@ -49,6 +50,8 @@ enum: ushort
     ETH_TYPE_IPV6 = 0x86DD,
     ETH_TYPE_LOCAL_EXPERIMENTAL = 0x88B5
 }
+
+__gshared immutable(ubyte)[6] ETH_BROADCAST_MAC = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
 
 enum ETH_MAX_DEVICES = 8;
 enum ETH_MAX_DEVICE_NAME_LEN = 64;
