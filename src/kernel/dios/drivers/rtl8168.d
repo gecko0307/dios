@@ -410,5 +410,4 @@ void rtl8168Poll() @nogc nothrow
 
         nic.curRx = (idx + 1) % NUM_RX_DESC;
     }
-
 }
