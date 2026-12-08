@@ -27,8 +27,9 @@ DEALINGS IN THE SOFTWARE.
 /**
  * Peripheral Component Interconnect.
  *
- * This module enumerates the PCI configuration space
- * and initializes supported devices.
+ * This module enumerates the PCI configuration space and initializes
+ * supported devices.
+ * Currently supported XHCI, AHCI, Ethernet and some VirtualBox devices.
  */
 module dios.drivers.pci;
 
@@ -38,6 +39,7 @@ import dios.memory.vmem;
 import dios.drivers.ahci;
 import dios.drivers.xhci;
 import dios.drivers.rtl8168;
+import dios.drivers.e1000;
 import dios.drivers.gpu.intel;
 import dios.drivers.virtualbox;
 import dios.io.stdio;
@@ -608,7 +610,7 @@ void pciInitEthernet(uint bus, uint device, uint func, ushort vendorID, ushort d
         cast(uint)vendorID, cast(uint)deviceID);
     
     if (vendorID == PCI_VENDOR_REALTEK &&
-        (deviceID == 0x8161 || deviceID == 0x8168 || deviceID == 0x8169))
+       (deviceID == 0x8161 || deviceID == 0x8168 || deviceID == 0x8169))
     {
         pciWakeDevice(bus, device, func);
         //pciDisableAspm(bus, device, func);
@@ -631,7 +633,31 @@ void pciInitEthernet(uint bus, uint device, uint func, ushort vendorID, ushort d
             return;
         }
 
-        rtl8168Init(regs, deviceID);
+        rtl8168Init(regs, vendorID, deviceID);
+    }
+    else if (vendorID == PCI_VENDOR_INTEL && deviceID == 0x100E)
+    {
+        pciWakeDevice(bus, device, func);
+        
+        ulong phys, size;
+        if (!pciGetBar0(bus, device, func, &phys, &size))
+        {
+            kprintf("  no usable BAR0 MMIO\n");
+            return;
+        }
+        kprintf("  MMIO phys %llx size %llu\n", phys, size);
+        
+        pciWriteCommand(bus, device, func,
+            cast(ushort)(pciReadCommand(bus, device, func) | PCI_CMD_MEMORY | PCI_CMD_BUSMASTER | PCI_CMD_INTX_OFF));
+        
+        void* regs = vmemMapMMIO(phys, size);
+        if (regs is null)
+        {
+            kprintf("  could not map MMIO\n");
+            return;
+        }
+
+        e1000Init(regs, vendorID, deviceID);
     }
 }
 

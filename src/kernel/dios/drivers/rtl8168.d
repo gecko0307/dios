@@ -153,7 +153,7 @@ private void mmioWrite64(uint reg, ulong v) @nogc nothrow
     mmioWrite32(reg, cast(uint)(v & 0xFFFF_FFFF));
 }
 
-bool rtl8168Init(void* mmioBase, ushort deviceId) @nogc nothrow
+bool rtl8168Init(void* mmioBase, ushort vendorId, ushort deviceId) @nogc nothrow
 {
     // This driver handles one card
     if (nic.initialized)
@@ -273,7 +273,7 @@ bool rtl8168Init(void* mmioBase, ushort deviceId) @nogc nothrow
     
     // Register the controller in the network subsystem
     ethDevice.name = "RTL8168".ptr;
-    ethDevice.vendorID = 0x10EC; // PCI_VENDOR_REALTEK
+    ethDevice.vendorID = vendorId;
     ethDevice.deviceID = deviceId;
     foreach (i; 0..6)
         ethDevice.mac[i] = nic.mac[i];

@@ -34,7 +34,7 @@ enum ETH_CRC = 4;
 enum ETH_MIN_FRAME = 60;   // without CRC
 enum ETH_MAX_FRAME = 1514; // without CRC
 
-enum ushort DL_ETHERTYPE = 0x88B5; // reserved for local experiments
+enum ushort ETH_LOCAL_EXPERIMENTAL_ETHERTYPE1 = 0x88B5; // reserved for local experiments
 
 enum ETH_MAX_DEVICES = 8;
 enum ETH_MAX_DEVICE_NAME_LEN = 64;

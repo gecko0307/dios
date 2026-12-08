@@ -308,7 +308,7 @@ bool dlSend(EthDevice* dev, const(ubyte)* dst, ubyte type, ushort seq,
     if (len > 0)
         memcpy(pkt.ptr + DL_HDR, data, len);
 
-    return ethSend(dev, dst, DL_ETHERTYPE, pkt.ptr, DL_HDR + len);
+    return ethSend(dev, dst, ETH_LOCAL_EXPERIMENTAL_ETHERTYPE1, pkt.ptr, DL_HDR + len);
 }
 
 /// Handles a received frame. Registered in the Ethernet interface
@@ -319,7 +319,7 @@ void dlReceive(EthDevice* dev, const(ubyte)* frame, size_t frameLen) @nogc nothr
         return;
 
     ushort etherType = cast(ushort)((frame[12] << 8) | frame[13]);
-    if (etherType != DL_ETHERTYPE)
+    if (etherType != ETH_LOCAL_EXPERIMENTAL_ETHERTYPE1)
         return;
 
     const(ubyte)* pkt = frame + ETH_HDR;
