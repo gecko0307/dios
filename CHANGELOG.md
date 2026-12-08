@@ -1,3 +1,8 @@
+DIOS 0.19.0 - TBD
+-----------------
+- **Kernel**:
+  - Initial DHCP implementation.
+
 DIOS 0.18.0 - 8 Dec, 2026
 -------------------------
 - **Kernel**:
