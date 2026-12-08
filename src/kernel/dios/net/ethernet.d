@@ -33,6 +33,9 @@ DEALINGS IN THE SOFTWARE.
 module dios.net.ethernet;
 
 import dios.memory.mem;
+import dios.net.arp;
+import dios.net.ipv4;
+import dios.net.ipv6;
 
 enum ETH_HDR = 14;
 enum ETH_CRC = 4;
@@ -110,11 +113,11 @@ void ethInit(EthProtocolHandlers* defaultHandlers = null) @nogc nothrow
         ethProtocolHandlers = *defaultHandlers;
     
     if (ethProtocolHandlers.ipv4 is null)
-        ethProtocolHandlers.ipv4 = &ethHandlePacketIPv4;
+        ethProtocolHandlers.ipv4 = &ipv4HandlePacket;
     if (ethProtocolHandlers.ipv6 is null)
-        ethProtocolHandlers.ipv6 = &ethHandlePacketIPv6;
+        ethProtocolHandlers.ipv6 = &ipv6HandlePacket;
     if (ethProtocolHandlers.arp is null)
-        ethProtocolHandlers.arp = &ethHandlePacketARP;
+        ethProtocolHandlers.arp = &arpHandlePacket;
     if (ethProtocolHandlers.localExp is null)
         ethProtocolHandlers.localExp = &ethHandlePacketLocalExp;
 }
@@ -191,27 +194,6 @@ void ethDispatch(EthDevice* dev, const(ubyte)* frame, size_t frameLen) @nogc not
             // Unsupported protocol, ignoring
             break;
     }
-}
-
-/// Default IPv4 packet handler.
-void ethHandlePacketIPv4(EthDevice* dev,
-    const(ubyte)* srcMac, const(ubyte)* payload, size_t payloadLen) @nogc nothrow
-{
-    // TODO
-}
-
-/// Default IPv6 packet handler.
-void ethHandlePacketIPv6(EthDevice* dev,
-    const(ubyte)* srcMac, const(ubyte)* payload, size_t payloadLen) @nogc nothrow
-{
-    // TODO
-}
-
-/// Default ARP packet handler.
-void ethHandlePacketARP(EthDevice* dev,
-    const(ubyte)* srcMac, const(ubyte)* payload, size_t payloadLen) @nogc nothrow
-{
-    // TODO
 }
 
 /// Default local-experimental packet handler.

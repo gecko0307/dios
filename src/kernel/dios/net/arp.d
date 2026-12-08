@@ -25,6 +25,19 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/*
+ * Address Resolution Protocol
+ */
 module dios.net.arp;
 
-// TODO
+import dios.net.ethernet;
+
+extern(C):
+
+/// ARP packet handler.
+void arpHandlePacket(EthDevice* dev,
+    const(ubyte)* srcMac, const(ubyte)* payload, size_t payloadLen) @nogc nothrow
+{
+    // TODO
+}
