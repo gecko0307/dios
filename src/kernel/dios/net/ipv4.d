@@ -33,6 +33,8 @@ module dios.net.ipv4;
 
 import dios.net.ethernet;
 
+__gshared immutable(ubyte)[4] IPV4_ADDR_ZERO = [0, 0, 0, 0];
+
 struct IPv4Config
 {
     ubyte[4] address;

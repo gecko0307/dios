@@ -62,3 +62,16 @@ extern(C)
     void _d_callinterfacector(void* p) @nogc nothrow {}
     void _d_callinterfacedtor(void* p) @nogc nothrow {}
 }
+
+bool __equals(T)(in T[] a, in T[] b)
+{
+    if (a.length != b.length)
+        return false;
+        
+    for (size_t i = 0; i < a.length; i++)
+    {
+        if (a[i] != b[i])
+            return false;
+    }
+    return true;
+}

@@ -32,6 +32,7 @@ DEALINGS IN THE SOFTWARE.
 module dios.net.arp;
 
 import dios.net.ethernet;
+import dios.net.ipv4;
 import dios.io.stdio;
 
 enum ARP_PACKET_SIZE = 28;
@@ -43,6 +44,18 @@ enum: ushort
     ARP_OP_REQUEST = 1,
     ARP_OP_REPLY = 2
 }
+
+enum ARP_CACHE_SIZE = 32;
+
+private struct ArpCacheEntry
+{
+    ubyte[4] ip;
+    ubyte[6] mac;
+    ubyte valid;
+}
+
+private __gshared ArpCacheEntry[ARP_CACHE_SIZE] arpCache;
+private __gshared size_t arpCacheNext;
 
 pragma(inline, true)
 ushort arpRead16(const(ubyte)* p) @nogc nothrow
@@ -159,6 +172,14 @@ void arpHandlePacket(EthDevice* dev, const(ubyte)* srcMac, const(ubyte)* payload
     const(ubyte)* senderIP = payload + 14;
     const(ubyte)* targetIP = payload + 24;
 
+    // Learn sender's address.
+    ubyte[4] ip;
+    ubyte[6] mac;
+    ip[] = senderIP[0..4];
+    mac[] = senderMac[0..6];
+    if (ip != IPV4_ADDR_ZERO) // 0.0.0.0 is used by devices probing for an address
+        arpCacheInsert(ip, mac);
+    
     switch (operation)
     {
         case ARP_OP_REQUEST:
@@ -167,13 +188,11 @@ void arpHandlePacket(EthDevice* dev, const(ubyte)* srcMac, const(ubyte)* payload
             kprintf("? Tell ");
             arpPrintIPv4(senderIP);
             kprintf("\n");
-
             if (targetIP[0] != dev.ipv4.address[0] ||
                 targetIP[1] != dev.ipv4.address[1] ||
                 targetIP[2] != dev.ipv4.address[2] ||
                 targetIP[3] != dev.ipv4.address[3])
                 return;
-
             kprintf("[ARP] Sending reply\n");
             arpReply(dev, senderMac, senderIP);
             break;
@@ -182,14 +201,12 @@ void arpHandlePacket(EthDevice* dev, const(ubyte)* srcMac, const(ubyte)* payload
             kprintf("[ARP] Reply: ");
             arpPrintIPv4(senderIP);
             kprintf(" is at ");
-
             for (size_t i = 0; i < 6; i++)
             {
                 kprintf("%X", cast(uint)senderMac[i]);
                 if (i != 5)
                     kprintf(":");
             }
-
             kprintf("\n");
             break;
 
@@ -197,4 +214,60 @@ void arpHandlePacket(EthDevice* dev, const(ubyte)* srcMac, const(ubyte)* payload
             kprintf("[ARP] Unknown operation: %u\n", cast(uint)operation);
             break;
     }
+}
+
+bool arpCacheLookup(ubyte[4] ip, out ubyte[6] mac) @nogc nothrow
+{
+    foreach (ref entry; arpCache)
+    {
+        if (!entry.valid)
+            continue;
+
+        if (entry.ip == ip)
+        {
+            mac = entry.mac;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool arpCacheInsert(ubyte[4] ip, ubyte[6] mac) @nogc nothrow
+{
+    size_t slot = ARP_CACHE_SIZE;
+
+    // Find an existing entry or the first free slot.
+    foreach (i, ref entry; arpCache)
+    {
+        if (entry.valid && entry.ip == ip)
+        {
+            entry.mac = mac;
+            return true;
+        }
+
+        if (!entry.valid && slot == ARP_CACHE_SIZE)
+            slot = i;
+    }
+
+    // Cache is full: replace entries in round-robin order.
+    if (slot == ARP_CACHE_SIZE)
+    {
+        slot = arpCacheNext;
+        arpCacheNext = (arpCacheNext + 1) % ARP_CACHE_SIZE;
+    }
+
+    arpCache[slot].ip = ip;
+    arpCache[slot].mac = mac;
+    arpCache[slot].valid = 1;
+
+    return true;
+}
+
+void arpCacheClear() @nogc nothrow
+{
+    foreach (ref entry; arpCache)
+        entry.valid = 0;
+
+    arpCacheNext = 0;
 }
