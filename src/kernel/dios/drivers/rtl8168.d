@@ -237,7 +237,7 @@ private void rtl8168hTakeOver() @nogc nothrow
 }
 
 // Extra RTL8168H setup taken from Linux
-enum bool LINUX_8168H_SETUP = true;
+enum bool LINUX_8168H_SETUP = false;
 
 // RTL8168H chip setup
 
