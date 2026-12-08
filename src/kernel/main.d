@@ -278,59 +278,10 @@ void onModeChanged() @nogc nothrow
 
 // A test protocol, carried directly in Ethernet II frames:
 // version (1), type (1), seq (2), length (2), payload. Big-endian.
-
-/*
-enum ubyte DL_VERSION = 1;
-enum DL_HDR = 6; // version (1), type (1), seq (2), length (2)
-enum DL_MAX_PAYLOAD = ETH_MAX_FRAME - ETH_HDR - DL_HDR;
-
-enum: ubyte
-{
-    DL_PING = 1,
-    DL_PONG = 2,
-    DL_LOG  = 3,
-}
-*/
-
-/*
-/// Handles a received frame. Registered in the Ethernet interface
-void dlReceive(EthDevice* dev, const(ubyte)* frame, size_t frameLen) @nogc nothrow
-{
-    enum TOTAL_HDR = ETH_HDR + DL_HDR;
-    if (frameLen < TOTAL_HDR)
-        return;
-
-    ushort etherType = cast(ushort)((frame[12] << 8) | frame[13]);
-    if (etherType != ETH_LOCAL_EXPERIMENTAL_ETHERTYPE1)
-        return;
-
-    const(ubyte)* pkt = frame + ETH_HDR;
-    if (pkt[0] != DL_VERSION)
-        return;
-
-    ubyte type = pkt[1];
-    ushort seq = cast(ushort)((pkt[2] << 8) | pkt[3]);
-    size_t len = (pkt[4] << 8) | pkt[5];
-
-    if (len > frameLen - TOTAL_HDR)
-        return; // never trust the wire
-
-    if (type == DL_PING)
-    {
-        const(ubyte)* srcMac = frame + 6;
-        bool sent = dlSend(dev, srcMac, DL_PONG, seq, pkt + DL_HDR, len);
-        kprintf("[DL] ping seq=%u len=%u, pong %s\n",
-            cast(uint)seq, cast(uint)len, sent ? "sent".ptr : "failed".ptr);
-    }
-}
-*/
-
 enum DL_HDR = 6;
-
 enum DL_VERSION = 1;
 enum DL_TYPE_PING = 1;
 enum DL_TYPE_PONG = 2;
-
 enum DL_MAX_PAYLOAD = ETH_MAX_FRAME - ETH_HDR - DL_HDR;
 
 /// Sends a message to the given MAC address (dst)
@@ -342,7 +293,7 @@ bool dlSend(
     const(void)* data,
     size_t len) @nogc nothrow
 {
-    if (!dev || len > DL_MAX_PAYLOAD)
+    if (dev is null || dst is null || len > DL_MAX_PAYLOAD || (len > 0 && data is null))
         return false;
 
     ubyte[ETH_MAX_FRAME - ETH_HDR] pkt = void;
