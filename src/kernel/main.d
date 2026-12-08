@@ -44,7 +44,7 @@ import dios.drivers.framebuffer;
 import dios.drivers.pci;
 import dios.drivers.xhci;
 import dios.drivers.usbstor;
-import dios.net.net;
+import dios.net.ethernet;
 import dios.fs.fs;
 import dios.fs.exfat;
 import dios.gfx.buffer;
@@ -275,6 +275,73 @@ void onModeChanged() @nogc nothrow
     kprintf("Video mode changed to %ux%u\n", display.front.width, display.front.height);
 }
 
+
+// A test protocol, carried directly in Ethernet II frames:
+// version (1), type (1), seq (2), length (2), payload. Big-endian.
+
+enum ubyte DL_VERSION = 1;
+enum DL_HDR = 6; // version (1), type (1), seq (2), length (2)
+enum DL_MAX_PAYLOAD = ETH_MAX_FRAME - ETH_HDR - DL_HDR;
+
+enum: ubyte
+{
+    DL_PING = 1,
+    DL_PONG = 2,
+    DL_LOG  = 3,
+}
+
+/// Sends a message to the given MAC address
+bool dlSend(EthDevice* dev, const(ubyte)* dst, ubyte type, ushort seq,
+            const(void)* data, size_t len) @nogc nothrow
+{
+    if (!dev || len > DL_MAX_PAYLOAD)
+        return false;
+
+    ubyte[ETH_MAX_FRAME - ETH_HDR] pkt = void;
+    pkt[0] = DL_VERSION;
+    pkt[1] = type;
+    pkt[2] = cast(ubyte)(seq >> 8);
+    pkt[3] = cast(ubyte)(seq & 0xFF);
+    pkt[4] = cast(ubyte)(len >> 8);
+    pkt[5] = cast(ubyte)(len & 0xFF);
+
+    if (len > 0)
+        memcpy(pkt.ptr + DL_HDR, data, len);
+
+    return ethSend(dev, dst, DL_ETHERTYPE, pkt.ptr, DL_HDR + len);
+}
+
+/// Handles a received frame. Registered in the Ethernet interface
+void dlReceive(EthDevice* dev, const(ubyte)* frame, size_t frameLen) @nogc nothrow
+{
+    enum TOTAL_HDR = ETH_HDR + DL_HDR;
+    if (frameLen < TOTAL_HDR)
+        return;
+
+    ushort etherType = cast(ushort)((frame[12] << 8) | frame[13]);
+    if (etherType != DL_ETHERTYPE)
+        return;
+
+    const(ubyte)* pkt = frame + ETH_HDR;
+    if (pkt[0] != DL_VERSION)
+        return;
+
+    ubyte type = pkt[1];
+    ushort seq = cast(ushort)((pkt[2] << 8) | pkt[3]);
+    size_t len = (pkt[4] << 8) | pkt[5];
+
+    if (len > frameLen - TOTAL_HDR)
+        return; // never trust the wire
+
+    if (type == DL_PING)
+    {
+        const(ubyte)* srcMac = frame + 6;
+        bool sent = dlSend(dev, srcMac, DL_PONG, seq, pkt + DL_HDR, len);
+        kprintf("[DL] ping seq=%u len=%u, pong %s\n",
+            cast(uint)seq, cast(uint)len, sent ? "sent".ptr : "failed".ptr);
+    }
+}
+
 /**
  * Main kernel routine.
  * Starts graphics, initializes the memory manager and boot peripherals, runs the shell
@@ -343,6 +410,9 @@ void run() @nogc nothrow
     
     // Enumerate PCI devices
     pciScan(); // this also brings up the xHCI controller(s)
+    
+    // Register the ping/pong protocol
+    ethSetOnReceive(&dlReceive);
     
     usbStorageProbe();
     
@@ -427,8 +497,8 @@ void run() @nogc nothrow
         else
             ps2Poll();
 
-        // Network poll
-        netPoll();
+        // Ethernet poll
+        ethPoll();
         
         // Ctrl+F1 shows the shell;
         // Ctrl+F2 shows userspace graphics;

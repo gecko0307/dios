@@ -29,6 +29,7 @@ import core.atomic;
 import core.volatile;
 import dios.memory.paging;
 import dios.memory.mem;
+import dios.net.ethernet;
 import dios.io.stdio;
 
 // Register offsets
@@ -94,25 +95,6 @@ enum NUM_RX_DESC = 64;
 enum NUM_TX_DESC = 64;
 enum BUF_SIZE = 2048;
 
-enum ETH_HDR = 14;
-enum ETH_CRC = 4;
-enum ETH_MIN_FRAME = 60;   // without CRC
-enum ETH_MAX_FRAME = 1514; // without CRC
-
-// Our own protocol, carried directly in Ethernet II frames:
-// version (1), type (1), seq (2), length (2), payload. Big-endian.
-enum ushort DL_ETHERTYPE = 0x88B5; // reserved for local experiments
-enum ubyte DL_VERSION = 1;
-enum DL_HDR = ETH_HDR + 6;
-enum DL_MAX_PAYLOAD = ETH_MAX_FRAME - DL_HDR;
-
-enum: ubyte
-{
-    DL_PING = 1,
-    DL_PONG = 2,
-    DL_LOG  = 3,
-}
-
 struct Rtl8168Dev
 {
     void* regs;
@@ -134,6 +116,8 @@ struct Rtl8168Dev
 }
 
 __gshared Rtl8168Dev nic;
+__gshared EthDevice ethDevice;
+__gshared EthOps ethOps;
 
 extern(C):
 
@@ -169,7 +153,7 @@ private void mmioWrite64(uint reg, ulong v) @nogc nothrow
     mmioWrite32(reg, cast(uint)(v & 0xFFFF_FFFF));
 }
 
-bool rtl8168Init(void* mmioBase) @nogc nothrow
+bool rtl8168Init(void* mmioBase, ushort deviceId) @nogc nothrow
 {
     // This driver handles one card
     if (nic.initialized)
@@ -286,11 +270,25 @@ bool rtl8168Init(void* mmioBase) @nogc nothrow
     ubyte phy = mmioRead8(REG_PHYSTATUS);
     kprintf("  RTL8168 ready! PHYStatus=0x%02x (Link=%u)\n",
         cast(uint)phy, cast(uint)((phy >> 1) & 1));
+    
+    // Register the controller in the network subsystem
+    ethDevice.name = "RTL8168".ptr;
+    ethDevice.vendorID = 0x10EC; // PCI_VENDOR_REALTEK
+    ethDevice.deviceID = deviceId;
+    foreach (i; 0..6)
+        ethDevice.mac[i] = nic.mac[i];
+    ethDevice.driverCtx = &nic;
+    ethOps.send = &rtl8168Send;
+    ethOps.poll = &rtl8168Poll;
+    ethOps.isLinkUp = &rtl8168IsLinkUp;
+    ethDevice.ops = &ethOps;
+    ethRegisterDevice(&ethDevice);
+    
     return true;
 }
 
 /// Send raw Ethernet II frame
-bool rtl8168Send(const(void)* frame, size_t len) @nogc nothrow
+bool rtl8168Send(void* ctx, const(void)* frame, size_t len) @nogc nothrow
 {
     if (!nic.initialized || len == 0 || len > ETH_MAX_FRAME)
         return false;
@@ -326,56 +324,8 @@ bool rtl8168Send(const(void)* frame, size_t len) @nogc nothrow
     return true;
 }
 
-/// Send a message to the given MAC address
-bool dlSend(const(ubyte)* dst, ubyte type, ushort seq,
-            const(void)* data, size_t len) @nogc nothrow
-{
-    if (!nic.initialized || len > DL_MAX_PAYLOAD)
-        return false;
-
-    ubyte[ETH_MAX_FRAME] f = void;
-    memcpy(f.ptr, dst, 6);
-    memcpy(f.ptr + 6, nic.mac.ptr, 6);
-    f[12] = cast(ubyte)(DL_ETHERTYPE >> 8);
-    f[13] = cast(ubyte)(DL_ETHERTYPE & 0xFF);
-    f[14] = DL_VERSION;
-    f[15] = type;
-    f[16] = cast(ubyte)(seq >> 8);
-    f[17] = cast(ubyte)(seq & 0xFF);
-    f[18] = cast(ubyte)(len >> 8);
-    f[19] = cast(ubyte)(len & 0xFF);
-    if (len > 0)
-        memcpy(f.ptr + DL_HDR, data, len);
-
-    return rtl8168Send(f.ptr, DL_HDR + len);
-}
-
-/// Handle a received frame (frameLen does not include the CRC)
-private void dlReceive(const(ubyte)* f, size_t frameLen) @nogc nothrow
-{
-    if (frameLen < DL_HDR)
-        return;
-
-    ushort etherType = cast(ushort)((f[12] << 8) | f[13]);
-    if (etherType != DL_ETHERTYPE || f[14] != DL_VERSION)
-        return;
-
-    ubyte type = f[15];
-    ushort seq = cast(ushort)((f[16] << 8) | f[17]);
-    size_t len = (f[18] << 8) | f[19];
-    if (len > frameLen - DL_HDR)
-        return; // never trust the wire
-
-    if (type == DL_PING)
-    {
-        bool sent = dlSend(f + 6, DL_PONG, seq, f + DL_HDR, len);
-        kprintf("[DL] ping seq=%u len=%u, pong %s\n",
-            cast(uint)seq, cast(uint)len, sent ? "sent".ptr : "failed".ptr);
-    }
-}
-
 /// Polling in kernel's main loop
-void rtl8168Poll() @nogc nothrow
+void rtl8168Poll(void* ctx) @nogc nothrow
 {
     if (!nic.initialized)
         return;
@@ -391,15 +341,18 @@ void rtl8168Poll() @nogc nothrow
             break;
 
         atomicFence(); // read the data only after seeing OWN cleared
-        
+
         enum uint WHOLE = DESC_FS | DESC_LS;
         uint pktLen = status & 0x3FFF; // includes the CRC
         if ((status & DESC_RX_ERR) == 0 && (status & WHOLE) == WHOLE &&
             pktLen >= ETH_HDR + ETH_CRC && pktLen <= BUF_SIZE)
         {
-            dlReceive(nic.rxBufsVirt[idx], pktLen - ETH_CRC);
+            auto frame = nic.rxBufsVirt[idx];
+            auto len = pktLen - ETH_CRC;
+            if (ethDevice.onReceive)
+                ethDevice.onReceive(&ethDevice, frame, len);
         }
-        
+
         uint resetFlags = DESC_OWN | (BUF_SIZE & 0x3FFF);
         if (idx == NUM_RX_DESC - 1)
             resetFlags |= DESC_EOR;
@@ -410,4 +363,9 @@ void rtl8168Poll() @nogc nothrow
 
         nic.curRx = (idx + 1) % NUM_RX_DESC;
     }
+}
+
+bool rtl8168IsLinkUp(void* ctx) @nogc nothrow
+{
+    return (volatileLoad(cast(ubyte*)(nic.regs + REG_PHYSTATUS)) & (1 << 1)) != 0;
 }

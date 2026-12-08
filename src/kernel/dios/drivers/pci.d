@@ -631,7 +631,7 @@ void pciInitEthernet(uint bus, uint device, uint func, ushort vendorID, ushort d
             return;
         }
 
-        rtl8168Init(regs);
+        rtl8168Init(regs, deviceID);
     }
 }
 
