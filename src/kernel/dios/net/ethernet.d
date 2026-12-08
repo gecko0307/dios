@@ -109,9 +109,11 @@ void ethSetOnReceive(RxCallback callback) @nogc nothrow
 bool ethSend(EthDevice* dev, const(ubyte)* dstMac, ushort etherType,
              const(void)* payload, size_t len) @nogc nothrow
 {
-    if (!dev || !dev.ops || !dev.ops.send || ETH_HDR + len > ETH_MAX_FRAME)
+    if (dev is null || dev.ops is null || dev.ops.send is null || len > ETH_MAX_FRAME - ETH_HDR)
         return false;
-
+    if (dstMac is null || (len > 0 && payload is null))
+        return false;
+    
     ubyte[ETH_MAX_FRAME] frame = void;
     memcpy(frame.ptr, dstMac, 6);
     memcpy(frame.ptr + 6, dev.mac.ptr, 6);
@@ -137,13 +139,18 @@ bool ethDeviceInfo(uint devNumber, EthDeviceInfo* outInfo) @nogc nothrow
         return false;
     
     auto dev = ethDevices[devNumber];
+    
+    memset(outInfo, 0, (*outInfo).sizeof);
     size_t nameLen = strlen(dev.name);
-    if (nameLen > ETH_MAX_DEVICE_NAME_LEN)
-        nameLen = ETH_MAX_DEVICE_NAME_LEN;
+    if (nameLen >= ETH_MAX_DEVICE_NAME_LEN)
+        nameLen = ETH_MAX_DEVICE_NAME_LEN - 1;
     memcpy(outInfo.name.ptr, dev.name, nameLen);
+    
     outInfo.vendorID = dev.vendorID;
     outInfo.deviceID = dev.deviceID;
+    
     foreach (i; 0..6)
         outInfo.mac[i] = dev.mac[i];
+    
     return true;
 }
