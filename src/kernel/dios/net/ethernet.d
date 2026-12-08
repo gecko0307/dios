@@ -86,6 +86,10 @@ align(1) struct EthDeviceInfo
     ushort vendorID;
     ushort deviceID;
     ubyte[6] mac;
+    ubyte ipv4Available;
+    ubyte ipv6Available;
+    IPv4Config ipv4;
+    // TODO: IPv6Config ipv6;
 }
 
 align(1) struct EthDevice
@@ -94,6 +98,10 @@ align(1) struct EthDevice
     ushort vendorID;
     ushort deviceID;
     ubyte[6] mac;
+    ubyte ipv4Available;
+    ubyte ipv6Available;
+    IPv4Config ipv4;
+    // TODO: IPv6Config ipv6;
     
     void* driverCtx;      // Points to driver-specific state (e.g., Rtl8168Dev*)
     const(EthOps)* ops;   // Driver operations table
@@ -146,6 +154,10 @@ bool ethRegisterDevice(EthDevice* dev) @nogc nothrow
     if (dev is null || ethDeviceCount >= ETH_MAX_DEVICES)
         return false;
     dev.onReceive = &ethDispatch;
+    dev.ipv4 = IPv4Config.init;
+    dev.ipv4Available = 0;
+    //dev.ipv6 = IPv6Config.init; // TODO
+    dev.ipv6Available = 0;
     ethDevices[ethDeviceCount++] = dev;
     return true;
 }
@@ -261,6 +273,11 @@ bool ethDeviceInfo(uint devNumber, EthDeviceInfo* outInfo) @nogc nothrow
     
     foreach (i; 0..6)
         outInfo.mac[i] = dev.mac[i];
+    
+    outInfo.ipv4Available = dev.ipv4Available;
+    outInfo.ipv4 = dev.ipv4;
+    
+    outInfo.ipv6Available = dev.ipv6Available;
     
     return true;
 }

@@ -33,6 +33,13 @@ module dios.net.ipv4;
 
 import dios.net.ethernet;
 
+struct IPv4Config
+{
+    ubyte[4] address;
+    ubyte[4] netmask;
+    ubyte[4] gateway;
+}
+
 extern(C):
 
 /// IPv4 packet handler.
