@@ -397,7 +397,7 @@ void run() @nogc nothrow
 
     // Ethernet
     ethInit();
-    ethRegisterProtocolHandler(ETH_TYPE_LOCAL_EXPERIMENTAL, &dlHandlePacket);
+    //ethRegisterProtocolHandler(ETH_TYPE_LOCAL_EXPERIMENTAL, &dlHandlePacket);
 
     // All is fine, start logging
     kprintf(diosVersion);
