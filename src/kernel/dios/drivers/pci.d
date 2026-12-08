@@ -611,7 +611,7 @@ void pciInitEthernet(uint bus, uint device, uint func, ushort vendorID, ushort d
         (deviceID == 0x8161 || deviceID == 0x8168 || deviceID == 0x8169))
     {
         pciWakeDevice(bus, device, func);
-        pciDisableAspm(bus, device, func);
+        //pciDisableAspm(bus, device, func);
         
         ulong phys, size;
         if (!pciGetBar2(bus, device, func, &phys, &size))

@@ -30,7 +30,6 @@ import core.volatile;
 import dios.memory.paging;
 import dios.memory.mem;
 import dios.io.stdio;
-import dios.x86_64.clock;
 
 // Register offsets
 enum: uint
@@ -170,176 +169,6 @@ private void mmioWrite64(uint reg, ulong v) @nogc nothrow
     mmioWrite32(reg, cast(uint)(v & 0xFFFF_FFFF));
 }
 
-// RTL8168H: registers used to take the chip over from its management firmware
-enum: uint
-{
-    REG_OCPDR = 0xB0, // MAC OCP access
-    REG_MCU   = 0xD3,
-    REG_MISC  = 0xF0,
-}
-
-enum uint OCP_FLAG      = 0x8000_0000;
-enum uint TXCFG_EMPTY   = (1 << 11);
-enum uint RXDV_GATED_EN = (1 << 19);
-enum ubyte MCU_LINK_LIST_RDY = (1 << 1);
-enum ubyte MCU_RXTX_EMPTY    = (1 << 4) | (1 << 5);
-enum ubyte MCU_NOW_IS_OOB    = (1 << 7);
-
-private uint mmioRead32(uint reg) @nogc nothrow
-{
-    return volatileLoad(cast(uint*)(nic.regs + reg));
-}
-
-private bool waitBits8(uint reg, ubyte bits) @nogc nothrow
-{
-    foreach (i; 0..10)
-    {
-        if ((mmioRead8(reg) & bits) == bits)
-            return true;
-        clockDelayMs(1);
-    }
-    kprintf("  RTL8168: timeout, reg %x bits %x\n", reg, cast(uint)bits);
-    return false;
-}
-
-// Set and clear bits of a 16-bit MAC OCP register (reg must be even).
-// Unlike PHY access, there is no completion flag to wait for
-private void macOcpModify(uint reg, ushort clear, ushort set) @nogc nothrow
-{
-    mmioWrite32(REG_OCPDR, reg << 15);
-    uint v = mmioRead32(REG_OCPDR);
-    ushort data = cast(ushort)((v & 0xFFFF & ~cast(uint)clear) | set);
-    mmioWrite32(REG_OCPDR, OCP_FLAG | (reg << 15) | data);
-}
-
-// Follows rtl_hw_init_8168g() from Linux r8169
-private void rtl8168hTakeOver() @nogc nothrow
-{
-    mmioWrite32(REG_MISC, mmioRead32(REG_MISC) | RXDV_GATED_EN);
-
-    foreach (i; 0..10)
-    {
-        if (mmioRead32(REG_TXCONFIG) & TXCFG_EMPTY)
-            break;
-        clockDelayMs(1);
-    }
-    waitBits8(REG_MCU, MCU_RXTX_EMPTY);
-
-    mmioWrite8(REG_CMD, mmioRead8(REG_CMD) & ~(CMD_TX_ENABLE | CMD_RX_ENABLE) & 0xFF);
-    clockDelayMs(1);
-
-    mmioWrite8(REG_MCU, mmioRead8(REG_MCU) & ~MCU_NOW_IS_OOB & 0xFF);
-
-    macOcpModify(0xE8DE, (1 << 14), 0);
-    waitBits8(REG_MCU, MCU_LINK_LIST_RDY);
-    macOcpModify(0xE8DE, 0, (1 << 15));
-    waitBits8(REG_MCU, MCU_LINK_LIST_RDY);
-}
-
-// Extra RTL8168H setup taken from Linux
-enum bool LINUX_8168H_SETUP = false;
-
-// RTL8168H chip setup
-
-// ERI registers (addr is dword aligned, mask selects the bytes to write)
-private void eriWrite(uint addr, uint mask, uint val) @nogc nothrow
-{
-    mmioWrite32(0x70, val);
-    mmioWrite32(0x74, 0x8000_0000 | (mask << 12) | addr);
-    foreach (i; 0..10)
-    {
-        if ((mmioRead32(0x74) & 0x8000_0000) == 0)
-            return;
-        clockDelayMs(1);
-    }
-    kprintf("  RTL8168: ERI write timeout %x\n", addr);
-}
-
-private void eriModify(uint addr, uint set, uint clear) @nogc nothrow
-{
-    mmioWrite32(0x74, (0xF << 12) | addr);
-    foreach (i; 0..10)
-    {
-        if (mmioRead32(0x74) & 0x8000_0000)
-        {
-            eriWrite(addr, 0xF, (mmioRead32(0x70) & ~clear) | set);
-            return;
-        }
-        clockDelayMs(1);
-    }
-    kprintf("  RTL8168: ERI read timeout %x\n", addr);
-}
-
-// PCIe PHY registers
-private void ephyModify(uint reg, ushort clear, ushort set) @nogc nothrow
-{
-    mmioWrite32(0x80, reg << 16);
-    foreach (i; 0..10)
-    {
-        uint v = mmioRead32(0x80);
-        if (v & 0x8000_0000)
-        {
-            uint data = (v & 0xFFFF & ~cast(uint)clear) | set;
-            mmioWrite32(0x80, 0x8000_0000 | (reg << 16) | data);
-            clockDelayMs(1);
-            return;
-        }
-        clockDelayMs(1);
-    }
-    kprintf("  RTL8168: EPHY read timeout %x\n", reg);
-}
-
-// Config registers must be unlocked, RX and TX not yet enabled
-private void rtl8168hSetup() @nogc nothrow
-{
-    // CPlusCmd: keep only the bits Linux keeps
-    ushort cp = volatileLoad(cast(ushort*)(nic.regs + 0xE0));
-    mmioWrite16(0xE0, cp & 0x2063);
-
-    mmioWrite8(REG_MTPS, 0x27);
-
-    ephyModify(0x1E, 0x0800, 0x0001);
-    ephyModify(0x1D, 0x0000, 0x0800);
-    ephyModify(0x05, 0xFFFF, 0x2089);
-    ephyModify(0x06, 0xFFFF, 0x5881);
-    ephyModify(0x04, 0xFFFF, 0x854A);
-    ephyModify(0x01, 0xFFFF, 0x068B);
-
-    // Internal FIFO sizes and pause thresholds
-    eriWrite(0xC8, 0xF, (0x08 << 16) | 0x02);
-    eriWrite(0xE8, 0xF, (0x10 << 16) | 0x06);
-    eriWrite(0xCC, 0x1, 0x38);
-    eriWrite(0xD0, 0x1, 0x48);
-
-    // Reset the packet filter
-    eriModify(0xDC, 0, 0x01);
-    eriModify(0xDC, 0x01, 0);
-    eriModify(0xDC, 0x1C, 0);
-
-    eriWrite(0x5F0, 0x3, 0x4F87);
-    mmioWrite32(REG_MISC, mmioRead32(REG_MISC) & ~RXDV_GATED_EN);
-    eriWrite(0xC0, 0x3, 0);
-    eriWrite(0xB8, 0x3, 0);
-
-    // Power saving off
-    mmioWrite8(0xD0, mmioRead8(0xD0) & 0x3F);
-    mmioWrite8(0xF2, mmioRead8(0xF2) & 0xBF);
-    eriModify(0x1B0, 0, (1 << 12));
-    mmioWrite8(0x54, mmioRead8(0x54) & 0xFD);
-
-    macOcpModify(0xE092, 0x00FF, 0);
-    macOcpModify(0xE056, 0x00F0, 0x0070);
-    macOcpModify(0xE052, 0x6000, 0x8008);
-    macOcpModify(0xE0D6, 0x01FF, 0x017F);
-    macOcpModify(0xD420, 0x0FFF, 0x047F);
-    macOcpModify(0xE63E, 0, 0x0001);
-    macOcpModify(0xE63E, 0x0001, 0);
-    macOcpModify(0xC094, 0xFFFF, 0);
-    macOcpModify(0xC09E, 0xFFFF, 0);
-
-    mmioWrite16(0xE2, 0); // no interrupt coalescing
-}
-
 bool rtl8168Init(void* mmioBase) @nogc nothrow
 {
     // This driver handles one card
@@ -350,12 +179,6 @@ bool rtl8168Init(void* mmioBase) @nogc nothrow
 
     uint xid = (volatileLoad(cast(uint*)(nic.regs + REG_TXCONFIG)) >> 20) & 0x7CF;
     kprintf("  RTL8168 XID=%x\n", xid);
-    static if (LINUX_8168H_SETUP)
-    {
-        if (xid == 0x541)
-            rtl8168hTakeOver();
-    }
-    
     // Reset the controller
     mmioWrite8(REG_CMD, CMD_RESET);
     uint timeout = 1000000;
@@ -446,9 +269,6 @@ bool rtl8168Init(void* mmioBase) @nogc nothrow
     atomicFence();
     mmioWrite64(REG_RDSAR, nic.rxRingPhys);
     mmioWrite64(REG_TNPDS, nic.txRingPhys);
-
-    if (LINUX_8168H_SETUP && xid == 0x541)
-        rtl8168hSetup();
 
     // Start RX and TX, then configure them
     mmioWrite8(REG_CMD, CMD_RX_ENABLE | CMD_TX_ENABLE);
