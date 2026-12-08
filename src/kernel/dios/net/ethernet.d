@@ -34,13 +34,36 @@ enum ETH_CRC = 4;
 enum ETH_MIN_FRAME = 60;   // without CRC
 enum ETH_MAX_FRAME = 1514; // without CRC
 
-enum ushort ETH_LOCAL_EXPERIMENTAL_ETHERTYPE1 = 0x88B5; // reserved for local experiments
+enum: ushort
+{
+    ETH_TYPE_ARP = 0x0806,
+    ETH_TYPE_IPV4 = 0x0800,
+    ETH_TYPE_IPV6 = 0x86DD,
+    ETH_TYPE_LOCAL_EXPERIMENTAL = 0x88B5
+}
 
 enum ETH_MAX_DEVICES = 8;
 enum ETH_MAX_DEVICE_NAME_LEN = 64;
 
-/// Callback invoked by the driver when a valid Ethernet II frame arrives
+/// Callback invoked by the driver (EthDevice.onReceive) when a valid Ethernet II frame arrives.
 alias RxCallback = extern(C) void function(EthDevice* dev, const(ubyte)* frame, size_t len) @nogc nothrow;
+
+/// Callback invoked by the default EthDevice.onReceive for a given protocol.
+alias EthProtocolHandler = extern(C) void function(
+    EthDevice* dev,
+    const(ubyte)* srcMac,
+    const(ubyte)* payload,
+    size_t payloadLen
+) @nogc nothrow;
+
+///
+struct EthProtocolHandlers
+{
+    EthProtocolHandler ipv4;
+    EthProtocolHandler ipv6;
+    EthProtocolHandler arp;
+    EthProtocolHandler localExp;
+}
 
 struct EthOps
 {
@@ -71,14 +94,50 @@ align(1) struct EthDevice
 
 __gshared EthDevice*[ETH_MAX_DEVICES] ethDevices;
 __gshared uint ethDeviceCount = 0;
+__gshared EthProtocolHandlers ethProtocolHandlers;
 
 extern(C):
+
+/// Called in the kernel' initialization phase.
+void ethInit(EthProtocolHandlers* defaultHandlers = null) @nogc nothrow
+{
+    if (defaultHandlers !is null)
+        ethProtocolHandlers = *defaultHandlers;
+    
+    if (ethProtocolHandlers.ipv4 is null)
+        ethProtocolHandlers.ipv4 = &ethHandlePacketIPv4;
+    if (ethProtocolHandlers.ipv6 is null)
+        ethProtocolHandlers.ipv6 = &ethHandlePacketIPv6;
+    if (ethProtocolHandlers.arp is null)
+        ethProtocolHandlers.arp = &ethHandlePacketARP;
+    if (ethProtocolHandlers.localExp is null)
+        ethProtocolHandlers.localExp = &ethHandlePacketLocalExp;
+}
+
+/// Registers a protocol handler
+bool ethRegisterProtocolHandler(ushort etherType, EthProtocolHandler handler) @nogc nothrow
+{
+    if (handler is null)
+        return false;
+    
+    switch (etherType)
+    {
+        case ETH_TYPE_IPV4: ethProtocolHandlers.ipv4 = handler; break;
+        case ETH_TYPE_IPV6: ethProtocolHandlers.ipv6 = handler; break;
+        case ETH_TYPE_ARP:  ethProtocolHandlers.arp = handler;  break;
+        case ETH_TYPE_LOCAL_EXPERIMENTAL: ethProtocolHandlers.localExp = handler; break;
+        default: return false; // Unsupported protocol
+    }
+    
+    return true;
+}
 
 /// Registers a new Ethernet device.
 bool ethRegisterDevice(EthDevice* dev) @nogc nothrow
 {
     if (dev is null || ethDeviceCount >= ETH_MAX_DEVICES)
         return false;
+    dev.onReceive = &ethDispatch;
     ethDevices[ethDeviceCount++] = dev;
     return true;
 }
@@ -93,16 +152,80 @@ void ethPoll() @nogc nothrow
     }
 }
 
-/// Sets an incoming packet handler.
-void ethSetOnReceive(RxCallback callback) @nogc nothrow
+///
+void ethDispatch(EthDevice* dev, const(ubyte)* frame, size_t frameLen) @nogc nothrow
 {
-    if (callback is null)
+    if (dev is null || frame is null || frameLen < ETH_HDR)
         return;
-    
-    foreach (i; 0..ethDeviceCount)
+
+    ushort etherType = cast(ushort)((cast(ushort)frame[12] << 8) | frame[13]);
+
+    const(ubyte)* srcMac = frame + 6;
+    const(ubyte)* payload = frame + ETH_HDR;
+    size_t payloadLen = frameLen - ETH_HDR;
+
+    switch (etherType)
     {
-        ethDevices[i].onReceive = callback;
+        case ETH_TYPE_IPV4:
+            if (ethProtocolHandlers.ipv4 !is null)
+                ethProtocolHandlers.ipv4(dev, srcMac, payload, payloadLen);
+            break;
+        case ETH_TYPE_IPV6:
+            if (ethProtocolHandlers.ipv6 !is null)
+                ethProtocolHandlers.ipv6(dev, srcMac, payload, payloadLen);
+            break;
+        case ETH_TYPE_ARP:
+            if (ethProtocolHandlers.arp !is null)
+                ethProtocolHandlers.arp(dev, srcMac, payload, payloadLen);
+            break;
+        case ETH_TYPE_LOCAL_EXPERIMENTAL:
+            if (ethProtocolHandlers.localExp !is null)
+                ethProtocolHandlers.localExp(dev, srcMac, payload, payloadLen);
+            break;
+        default:
+            // Unsupported protocol, ignoring
+            break;
     }
+}
+
+/// Default IPv4 packet handler.
+void ethHandlePacketIPv4(EthDevice* dev,
+    const(ubyte)* srcMac, const(ubyte)* payload, size_t payloadLen) @nogc nothrow
+{
+    // TODO
+}
+
+/// Default IPv6 packet handler.
+void ethHandlePacketIPv6(EthDevice* dev,
+    const(ubyte)* srcMac, const(ubyte)* payload, size_t payloadLen) @nogc nothrow
+{
+    // TODO
+}
+
+/// Default ARP packet handler.
+void ethHandlePacketARP(EthDevice* dev,
+    const(ubyte)* srcMac, const(ubyte)* payload, size_t payloadLen) @nogc nothrow
+{
+    // TODO
+}
+
+/// Default local-experimental packet handler.
+void ethHandlePacketLocalExp(EthDevice* dev,
+    const(ubyte)* srcMac, const(ubyte)* payload, size_t payloadLen) @nogc nothrow
+{
+    // No-op
+}
+
+/// Sets an incoming packet handler for a device.
+/// If callback is null, sets the default packet handler (ethDispatch).
+void ethSetOnReceive(uint devNumber, RxCallback callback = null) @nogc nothrow
+{
+    if (devNumber >= ethDeviceCount)
+        return;
+    if (callback is null)
+        ethDevices[devNumber].onReceive = &ethDispatch;
+    else
+        ethDevices[devNumber].onReceive = callback;
 }
 
 /// Sends a packet via the given Ethernet device.
