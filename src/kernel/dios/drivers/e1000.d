@@ -301,18 +301,22 @@ bool e1000Init(void* mmioBase, ushort vendorID, ushort deviceID) @nogc nothrow
     nic.curTx = 0;
     nic.initialized = true;
 
-    // Register with Ethernet subsystem
+    // Register the controller in the network subsystem
     nic.ethDev.name = "Intel 82540EM (e1000)";
     nic.ethDev.vendorID = vendorID;
-
     nic.ethDev.deviceID = deviceID;
     nic.ethDev.driverCtx = &nic;
     nic.ethDev.ops = &e1000Ops;
     nic.ethDev.onReceive = null;
-    ethRegisterDevice(&nic.ethDev);
-    uint status = _mmioRead32(nic.regs, REG_STATUS);
-    kprintf("  E1000 ready! Status=0x%08x (Link=%u)\n", status, (status & STATUS_LU) ? 1 : 0);
-    return true;
+    if (ethRegisterDevice(&nic.ethDev))
+    {
+        nic.initialized = true;
+        uint status = _mmioRead32(nic.regs, REG_STATUS);
+        kprintf("  E1000 ready! Status=0x%08x (Link=%u)\n", status, (status & STATUS_LU) ? 1 : 0);
+        return true;
+    }
+    else
+        return false;
 }
 
 private bool e1000Send(E1000Dev* dev, const(void)* frame, size_t len) @nogc nothrow

@@ -264,12 +264,6 @@ bool rtl8168Init(void* mmioBase, ushort vendorId, ushort deviceId) @nogc nothrow
 
     nic.curRx = 0;
     nic.curTx = 0;
-    nic.initialized = true;
-
-    // The link may still be negotiating at this point
-    ubyte phy = mmioRead8(REG_PHYSTATUS);
-    kprintf("  RTL8168 ready! PHYStatus=0x%02x (Link=%u)\n",
-        cast(uint)phy, cast(uint)((phy >> 1) & 1));
     
     // Register the controller in the network subsystem
     ethDevice.name = "RTL8168".ptr;
@@ -282,9 +276,19 @@ bool rtl8168Init(void* mmioBase, ushort vendorId, ushort deviceId) @nogc nothrow
     ethOps.poll = &rtl8168Poll;
     ethOps.isLinkUp = &rtl8168IsLinkUp;
     ethDevice.ops = &ethOps;
-    ethRegisterDevice(&ethDevice);
-    
-    return true;
+    ethDevice.onReceive = null;
+    if (ethRegisterDevice(&ethDevice))
+    {
+        nic.initialized = true;
+        
+        // The link may still be negotiating at this point
+        ubyte phy = mmioRead8(REG_PHYSTATUS);
+        kprintf("  RTL8168 ready! PHYStatus=0x%02x (Link=%u)\n",
+            cast(uint)phy, cast(uint)((phy >> 1) & 1));
+        return true;
+    }
+    else
+        return false;
 }
 
 /// Send raw Ethernet II frame
