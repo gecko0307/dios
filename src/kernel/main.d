@@ -45,6 +45,7 @@ import dios.drivers.pci;
 import dios.drivers.xhci;
 import dios.drivers.usbstor;
 import dios.net.ethernet;
+import dios.net.arp;
 import dios.net.ipv4;
 import dios.fs.fs;
 import dios.fs.exfat;
@@ -484,6 +485,10 @@ void run() @nogc nothrow
     // Initialize interprocess communication
     // (chains the task death hook of the graphics server)
     ipcInit();
+    
+    ///
+    if (ethDeviceCount > 0)
+        arpRequest(ethDevices[0], [192, 168, 10, 2]);
     
     // Finally, start the kernel shell + run the init script.
     // The kernel arguments from the bootloader go the init script ($1, $2, ...)

@@ -32,11 +32,38 @@ DEALINGS IN THE SOFTWARE.
 module dios.net.arp;
 
 import dios.net.ethernet;
+import dios.io.stdio;
+
+enum ARP_PACKET_SIZE = 28;
+
+enum: ushort
+{
+    ARP_HTYPE_ETHERNET = 1,
+    ARP_PTYPE_IPV4 = 0x0800,
+    ARP_OP_REQUEST = 1,
+    ARP_OP_REPLY = 2
+}
+
+pragma(inline, true)
+ushort arpRead16(const(ubyte)* p) @nogc nothrow
+{
+    return (cast(ushort)p[0] << 8) | p[1];
+}
 
 pragma(inline, true)
 bool arpSend(EthDevice* dev, const(ubyte)* dstMac, const(void)* payload, size_t len) @nogc nothrow
 {
     return ethSend(dev, dstMac, ETH_TYPE_ARP, payload, len);
+}
+
+pragma(inline, true)
+private void arpPrintIPv4(const(ubyte)* ip) @nogc nothrow
+{
+    kprintf("%u.%u.%u.%u",
+        cast(uint)ip[0],
+        cast(uint)ip[1],
+        cast(uint)ip[2],
+        cast(uint)ip[3]);
 }
 
 extern(C):
@@ -48,37 +75,126 @@ bool arpRequest(EthDevice* dev, ubyte[4] ip) @nogc nothrow
 
     ubyte[28] packet;
 
-    // Hardware Type: Ethernet
+    // Hardware Type: Ethernet (0x0001)
     packet[0] = 0;
-    packet[1] = 1;
+    packet[1] = ARP_HTYPE_ETHERNET;
 
-    // Protocol Type: IPv4
+    // Protocol Type: IPv4 (0x0800)
     packet[2] = 0x08;
     packet[3] = 0x00;
 
     // Hardware / Protocol Address Length
-    packet[4] = 6;
-    packet[5] = 4;
+    packet[4] = 6; // Ethernet address, 6 bytes
+    packet[5] = 4; // IPv4 address, 4 bytes
 
-    // Operation: Request
+    // Operation: Request (0x0001)
     packet[6] = 0;
     packet[7] = 1;
 
-    // Sender MAC
+    // Sender hardware address (MAC)
     packet[8..14] = dev.mac[];
 
-    // Sender IPv4
+    // Sender protocol address (IPv4)
     packet[14..18] = dev.ipv4.address[];
 
-    // Target MAC remains zero
-    // Target IPv4
+    // Target MAC is zero for a request
+    
+    // Target protocol address (IPv4)
     packet[24..28] = ip[];
 
     return arpSend(dev, ETH_BROADCAST_MAC.ptr, packet.ptr, packet.length);
 }
 
+bool arpReply(EthDevice* dev, const(ubyte)* targetMac, const(ubyte)* targetIP) @nogc nothrow
+{
+    ubyte[28] packet;
+
+    // Hardware Type
+    packet[0] = 0;
+    packet[1] = ARP_HTYPE_ETHERNET;
+
+    // Protocol Type
+    packet[2] = 0x08;
+    packet[3] = 0x00;
+
+    // Address lengths
+    packet[4] = 6;
+    packet[5] = 4;
+
+    // Operation: Reply
+    packet[6] = 0;
+    packet[7] = ARP_OP_REPLY;
+
+    // Sender MAC / IP
+    packet[8..14] = dev.mac[];
+    packet[14..18] = dev.ipv4.address[];
+
+    // Target MAC / IP
+    packet[18..24] = targetMac[0..6];
+    packet[24..28] = targetIP[0..4];
+
+    return arpSend(dev, targetMac, packet.ptr, packet.length);
+}
+
 /// ARP packet handler.
 void arpHandlePacket(EthDevice* dev, const(ubyte)* srcMac, const(ubyte)* payload, size_t payloadLen) @nogc nothrow
 {
-    // TODO
+    if (dev is null || !dev.ipv4Configured ||
+        srcMac is null || payload is null ||
+        payloadLen < ARP_PACKET_SIZE)
+        return;
+
+    // Validate hardware and protocol types
+    if (arpRead16(payload) != ARP_HTYPE_ETHERNET ||
+        arpRead16(payload + 2) != ARP_PTYPE_IPV4)
+        return;
+
+    // Validate address lengths
+    if (payload[4] != 6 || payload[5] != 4)
+        return;
+
+    ushort operation = arpRead16(payload + 6);
+
+    const(ubyte)* senderMac = payload + 8;
+    const(ubyte)* senderIP = payload + 14;
+    const(ubyte)* targetIP = payload + 24;
+
+    switch (operation)
+    {
+        case ARP_OP_REQUEST:
+            kprintf("[ARP] Request: who has ");
+            arpPrintIPv4(targetIP);
+            kprintf("? Tell ");
+            arpPrintIPv4(senderIP);
+            kprintf("\n");
+
+            if (targetIP[0] != dev.ipv4.address[0] ||
+                targetIP[1] != dev.ipv4.address[1] ||
+                targetIP[2] != dev.ipv4.address[2] ||
+                targetIP[3] != dev.ipv4.address[3])
+                return;
+
+            kprintf("[ARP] Sending reply\n");
+            arpReply(dev, senderMac, senderIP);
+            break;
+
+        case ARP_OP_REPLY:
+            kprintf("[ARP] Reply: ");
+            arpPrintIPv4(senderIP);
+            kprintf(" is at ");
+
+            for (size_t i = 0; i < 6; i++)
+            {
+                kprintf("%X", cast(uint)senderMac[i]);
+                if (i != 5)
+                    kprintf(":");
+            }
+
+            kprintf("\n");
+            break;
+
+        default:
+            kprintf("[ARP] Unknown operation: %u\n", cast(uint)operation);
+            break;
+    }
 }
