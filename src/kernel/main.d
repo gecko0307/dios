@@ -403,7 +403,7 @@ void run() @nogc nothrow
     
     // IPv4
     IPv4Config ipv4 = {
-        address: [192, 168, 10, 1],
+        address: [192, 168, 50, 2],
         netmask: [255, 255, 255, 0],
         gateway: [0, 0, 0, 0]
     };
@@ -488,7 +488,7 @@ void run() @nogc nothrow
     
     ///
     if (ethDeviceCount > 0)
-        arpRequest(ethDevices[0], [192, 168, 10, 2]);
+        arpRequest(ethDevices[0], [192, 168, 50, 1]);
     
     // Finally, start the kernel shell + run the init script.
     // The kernel arguments from the bootloader go the init script ($1, $2, ...)
