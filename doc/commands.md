@@ -6,11 +6,11 @@ System information:
 - `cpuinfo` - CPU identification and features
 - `mem` - physical memory statistics
 - `memmap` - show the memory map
+- `hexdump [-p] ADDR [LEN]` - dump memory (-p: physical address)
 - `clock` - clock source and timer status
 - `irq` - interrupt controller status
 - `irqstat` - interrupt counts per vector
 - `pci` - enumerate PCI functions
-- `hexdump [-p] ADDR [LEN]` - dump memory (-p: physical address)
 - `history` - show recent commands
 - `dmesg [N [SKIP]]` - kernel log (last N lines, SKIP lines before the end)
 
@@ -19,6 +19,12 @@ System control:
 - `poweroff` or `shutdown` - shut down the computer
 - `reboot` - restart the computer
 - `crash pf|ud|div|gp` - trigger a CPU exception (kernel halts)
+
+Network:
+
+- `net` - list network interfaces: link, IPv4 address, DHCP lease
+- `net dhcp [N]` - restart DHCP on interface N (default: all)
+- `net arp [clear]` - show / clear the ARP cache
 
 Disk tools:
 
