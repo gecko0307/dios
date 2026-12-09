@@ -238,13 +238,29 @@ enum: int
     TS_WAIT_IPC  = 6
 }
 
+// Ethernet constants
 enum uint ETH_MAX_DEVICES = 8;
 enum uint ETH_MAX_DEVICE_NAME_LEN = 64;
+enum uint ETH_HDR = 14;
+enum uint ETH_CRC = 4;
+enum uint ETH_MIN_FRAME = 60;   // without CRC
+enum uint ETH_MAX_FRAME = 1514; // without CRC
 
+// IPv4 constants
+enum uint IPV4_MIN_HDR = 20;
+enum uint IPV4_PROTO_ICMP = 1;
+enum uint IPV4_PROTO_UDP = 17;
+enum uint IPV4_MAX_PAYLOAD = ETH_MAX_FRAME - ETH_HDR - IPV4_MIN_HDR;
+enum uint UDP_HDR = 8;
+enum uint IPV4_MAX_UDP_PAYLOAD = IPV4_MAX_PAYLOAD - UDP_HDR;
+enum uint UDP_MAX_DGRAM = IPV4_MAX_UDP_PAYLOAD;
+
+// Socket API constants
 enum uint SOC_PROTOCOL_UDP = 0;
 enum uint SOC_MAX_PORT = 65535;
 enum uint SOC_UDP_MAX_SOCKETS_PER_PROCESS = 8;
 
+/// UDP socket error codes
 enum: int
 {
     UDP_OK = 0,
