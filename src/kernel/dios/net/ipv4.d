@@ -28,22 +28,25 @@ DEALINGS IN THE SOFTWARE.
 
 /*
  * Minimal IPv4 module.
- * Receive: header validation + UDP demultiplexing (no fragmentation, no ICMP/TCP yet).
- * Send: raw UDP datagrams (enough for DHCP, which runs before the device has an address).
+ * Receive: header validation + demultiplexing to ICMP and UDP (no fragmentation, no TCP yet).
+ * Send: raw IPv4 packets and UDP datagrams (enough for DHCP, which runs before the device has an address).
  */
 module dios.net.ipv4;
 
 import dios.memory.mem;
 import dios.net.ethernet;
 import dios.net.dhcp;
+import dios.net.icmp;
 
 __gshared immutable(ubyte)[4] IPV4_ADDR_ZERO = [0, 0, 0, 0];
 __gshared immutable(ubyte)[4] IPV4_ADDR_BROADCAST = [255, 255, 255, 255];
 
 enum IPV4_MIN_HDR = 20;
+enum IPV4_PROTO_ICMP = 1;
 enum IPV4_PROTO_UDP = 17;
+enum IPV4_MAX_PAYLOAD = ETH_MAX_FRAME - ETH_HDR - IPV4_MIN_HDR;
 enum UDP_HDR = 8;
-enum IPV4_MAX_UDP_PAYLOAD = ETH_MAX_FRAME - ETH_HDR - IPV4_MIN_HDR - UDP_HDR;
+enum IPV4_MAX_UDP_PAYLOAD = IPV4_MAX_PAYLOAD - UDP_HDR;
 
 struct IPv4Config
 {
@@ -56,7 +59,24 @@ struct IPv4Config
 __gshared IPv4Config ipv4Default;
 __gshared bool ipv4Configured = false; // true: a static configuration was given, DHCP is not used
 
+/// Receive counters, shown by the shell command "net stats".
+struct Ipv4Stats
+{
+    ulong rx;              // IPv4 packets handed to ipv4HandlePacket
+    ulong rxDropped;       // rejected (see lastDrop)
+    ulong rxUdp;           // UDP datagrams passed up
+    const(char)* lastDrop; // reason of the most recent rejection
+}
+
+__gshared Ipv4Stats ipv4Stats;
+
 private __gshared ushort ipv4IdCounter = 1;
+
+private void ipv4Drop(const(char)* why) @nogc nothrow
+{
+    ipv4Stats.rxDropped++;
+    ipv4Stats.lastDrop = why;
+}
 
 // Big-endian helpers
 pragma(inline, true)
@@ -111,45 +131,91 @@ ushort ipv4Checksum(const(ubyte)* data, size_t len) @nogc nothrow
     return cast(ushort)(~sum);
 }
 
-/// Sends a UDP datagram inside IPv4 inside Ethernet.
-/// srcIp may be 0.0.0.0 and dstIp 255.255.255.255 (DHCP). The UDP checksum is left 0 (optional in IPv4).
-bool ipv4SendUdp(EthDevice* dev, const(ubyte)* dstMac,
-                 const(ubyte)* srcIp, const(ubyte)* dstIp,
-                 ushort srcPort, ushort dstPort,
-                 const(ubyte)* data, size_t len) @nogc nothrow
+/// Sends an IPv4 packet (no fragmentation) inside an Ethernet frame to dstMac.
+/// srcIp may be 0.0.0.0 and dstIp 255.255.255.255 (DHCP).
+bool ipv4Send(EthDevice* dev, const(ubyte)* dstMac,
+              const(ubyte)* srcIp, const(ubyte)* dstIp, ubyte protocol,
+              const(ubyte)* data, size_t len) @nogc nothrow
 {
     if (dev is null || dstMac is null || srcIp is null || dstIp is null ||
-        (len > 0 && data is null) || len > IPV4_MAX_UDP_PAYLOAD)
+        (len > 0 && data is null) || len > IPV4_MAX_PAYLOAD)
         return false;
 
     ubyte[ETH_MAX_FRAME - ETH_HDR] pkt = void;
-    size_t udpLen = UDP_HDR + len;
-    size_t total = IPV4_MIN_HDR + udpLen;
+    size_t total = IPV4_MIN_HDR + len;
 
-    // IPv4 header
     pkt[0] = 0x45;                      // version 4, IHL 5
     pkt[1] = 0;                         // DSCP / ECN
     netWrite16(pkt.ptr + 2, cast(uint)total);
     netWrite16(pkt.ptr + 4, ipv4IdCounter++);
     netWrite16(pkt.ptr + 6, 0);         // no fragmentation
     pkt[8] = 64;                        // TTL
-    pkt[9] = IPV4_PROTO_UDP;
+    pkt[9] = protocol;
     pkt[10] = 0;
     pkt[11] = 0;                        // checksum placeholder
     memcpy(pkt.ptr + 12, srcIp, 4);
     memcpy(pkt.ptr + 16, dstIp, 4);
     netWrite16(pkt.ptr + 10, ipv4Checksum(pkt.ptr, IPV4_MIN_HDR));
 
-    // UDP header
-    netWrite16(pkt.ptr + 20, srcPort);
-    netWrite16(pkt.ptr + 22, dstPort);
-    netWrite16(pkt.ptr + 24, cast(uint)udpLen);
-    netWrite16(pkt.ptr + 26, 0);        // checksum not used
-
     if (len > 0)
-        memcpy(pkt.ptr + IPV4_MIN_HDR + UDP_HDR, data, len);
+        memcpy(pkt.ptr + IPV4_MIN_HDR, data, len);
 
     return ethSend(dev, dstMac, ETH_TYPE_IPV4, pkt.ptr, total);
+}
+
+/// Sends a UDP datagram. The UDP checksum is left 0 (optional in IPv4).
+bool ipv4SendUdp(EthDevice* dev, const(ubyte)* dstMac,
+                 const(ubyte)* srcIp, const(ubyte)* dstIp,
+                 ushort srcPort, ushort dstPort,
+                 const(ubyte)* data, size_t len) @nogc nothrow
+{
+    if ((len > 0 && data is null) || len > IPV4_MAX_UDP_PAYLOAD)
+        return false;
+
+    ubyte[IPV4_MAX_PAYLOAD] dgram = void;
+    size_t udpLen = UDP_HDR + len;
+    netWrite16(dgram.ptr, srcPort);
+    netWrite16(dgram.ptr + 2, dstPort);
+    netWrite16(dgram.ptr + 4, cast(uint)udpLen);
+    netWrite16(dgram.ptr + 6, 0);
+    if (len > 0)
+        memcpy(dgram.ptr + UDP_HDR, data, len);
+
+    return ipv4Send(dev, dstMac, srcIp, dstIp, IPV4_PROTO_UDP, dgram.ptr, udpLen);
+}
+
+/// Picks the interface and next hop for a destination: on-link if some configured
+/// interface's subnet contains it, otherwise the first configured interface with a gateway.
+bool ipv4Route(const(ubyte)* dst, EthDevice** devOut, ubyte* nextHop) @nogc nothrow
+{
+    foreach (i; 0..ethDeviceCount)
+    {
+        auto dev = ethDevices[i];
+        if (!dev.ipv4Configured)
+            continue;
+        bool onLink = true;
+        foreach (k; 0..4)
+            if ((dst[k] & dev.ipv4.netmask[k]) != (dev.ipv4.address[k] & dev.ipv4.netmask[k]))
+                onLink = false;
+        if (onLink)
+        {
+            *devOut = dev;
+            memcpy(nextHop, dst, 4);
+            return true;
+        }
+    }
+    foreach (i; 0..ethDeviceCount)
+    {
+        auto dev = ethDevices[i];
+        if (dev.ipv4Configured && (dev.ipv4.gateway[0] | dev.ipv4.gateway[1] |
+                                   dev.ipv4.gateway[2] | dev.ipv4.gateway[3]) != 0)
+        {
+            *devOut = dev;
+            memcpy(nextHop, dev.ipv4.gateway.ptr, 4);
+            return true;
+        }
+    }
+    return false;
 }
 
 /// UDP demultiplexer.
@@ -157,12 +223,13 @@ private void ipv4HandleUdp(EthDevice* dev, const(ubyte)* srcIp, const(ubyte)* ds
                            const(ubyte)* udp, size_t udpAvail) @nogc nothrow
 {
     if (udpAvail < UDP_HDR)
-        return;
+        return ipv4Drop("UDP datagram too short");
 
     ushort dstPort = netRead16(udp + 2);
     size_t udpLen = netRead16(udp + 4);
     if (udpLen < UDP_HDR || udpLen > udpAvail)
-        return;
+        return ipv4Drop("bad UDP length");
+    ipv4Stats.rxUdp++;
 
     switch (dstPort)
     {
@@ -170,7 +237,8 @@ private void ipv4HandleUdp(EthDevice* dev, const(ubyte)* srcIp, const(ubyte)* ds
             dhcpHandlePacket(dev, udp + UDP_HDR, udpLen - UDP_HDR);
             break;
         default:
-            break; // no sockets yet
+            ipv4Drop("UDP port has no listener"); // no sockets yet
+            break;
     }
 }
 
@@ -178,27 +246,31 @@ private void ipv4HandleUdp(EthDevice* dev, const(ubyte)* srcIp, const(ubyte)* ds
 void ipv4HandlePacket(EthDevice* dev,
     const(ubyte)* srcMac, const(ubyte)* payload, size_t payloadLen) @nogc nothrow
 {
-    if (dev is null || payload is null || payloadLen < IPV4_MIN_HDR)
+    if (dev is null || payload is null)
         return;
+    ipv4Stats.rx++;
+
+    if (payloadLen < IPV4_MIN_HDR)
+        return ipv4Drop("packet shorter than an IPv4 header");
 
     if ((payload[0] >> 4) != 4)
-        return;
+        return ipv4Drop("not IP version 4");
 
     size_t hdrLen = cast(size_t)(payload[0] & 0x0F) * 4;
     if (hdrLen < IPV4_MIN_HDR || hdrLen > payloadLen)
-        return;
+        return ipv4Drop("bad header length");
 
     // The Ethernet frame may be padded: trust the IP total length
     size_t totalLen = netRead16(payload + 2);
     if (totalLen < hdrLen || totalLen > payloadLen)
-        return;
+        return ipv4Drop("bad total length");
 
     if (ipv4Checksum(payload, hdrLen) != 0)
-        return;
+        return ipv4Drop("header checksum mismatch");
 
     // Fragments (MF flag or non-zero offset) are not supported
     if ((netRead16(payload + 6) & 0x3FFF) != 0)
-        return;
+        return ipv4Drop("fragmented packet");
 
     const(ubyte)* srcIp = payload + 12;
     const(ubyte)* dstIp = payload + 16;
@@ -217,10 +289,20 @@ void ipv4HandlePacket(EthDevice* dev,
             if ((dstIp[i] | cast(ubyte)~dev.ipv4.netmask[i]) != 0xFF) directedBcast = false;
         }
         if (!mine && !limitedBcast && !directedBcast)
-            return;
+            return ipv4Drop("destination is not this host");
     }
 
-    if (payload[9] == IPV4_PROTO_UDP)
-        ipv4HandleUdp(dev, srcIp, dstIp, payload + hdrLen, totalLen - hdrLen);
-    // TODO: ICMP, TCP
+    switch (payload[9])
+    {
+        case IPV4_PROTO_UDP:
+            ipv4HandleUdp(dev, srcIp, dstIp, payload + hdrLen, totalLen - hdrLen);
+            break;
+        case IPV4_PROTO_ICMP:
+            icmpHandlePacket(dev, srcMac, srcIp, dstIp, payload[8], payload + hdrLen, totalLen - hdrLen);
+            break;
+        default:
+            ipv4Drop("protocol not supported (only ICMP, UDP)");
+            break;
+    }
+    // TODO: TCP
 }

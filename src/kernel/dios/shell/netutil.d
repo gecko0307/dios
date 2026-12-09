@@ -27,21 +27,26 @@ DEALINGS IN THE SOFTWARE.
 */
 
 /*
- * Shell command "net": network status and control.
+ * Shell commands "net" (network status and control) and "ping".
  *
  *   net                 Same as "net status"
  *   net status          Interfaces: MAC, link, IPv4 configuration, DHCP state and lease
  *   net dhcp [N]        Restart DHCP on interface N (default: all DHCP-managed interfaces)
  *   net arp             Show the ARP cache
  *   net arp clear       Empty the ARP cache
+ *   net stats           Packet counters per layer and the last rejection reason (for troubleshooting)
+ *
+ *   ping [-c N] IP      ICMP echo requests (default 4); Ctrl+C stops
  */
 module dios.shell.netutil;
 
+import dios.memory.mem;
 import dios.io.stdio;
 import dios.net.ethernet;
 import dios.net.ipv4;
 import dios.net.arp;
 import dios.net.dhcp;
+import dios.net.icmp;
 import dios.x86_64.clock;
 import dios.shell.ctrl;
 
@@ -188,7 +193,246 @@ private void netShowArp() @nogc nothrow
     }
 }
 
+private void netShowStats() @nogc nothrow
+{
+    cprintf("Ethernet: rx %u (ipv4 %u, arp %u, ipv6 %u, other %u)  tx %u, failed %u\n",
+        cast(uint)ethStats.rxFrames, cast(uint)ethStats.rxIpv4, cast(uint)ethStats.rxArp,
+        cast(uint)ethStats.rxIpv6, cast(uint)ethStats.rxOther,
+        cast(uint)ethStats.txFrames, cast(uint)ethStats.txFailed);
+    cprintf("IPv4:     rx %u, udp %u, dropped %u\n",
+        cast(uint)ipv4Stats.rx, cast(uint)ipv4Stats.rxUdp, cast(uint)ipv4Stats.rxDropped);
+    if (ipv4Stats.lastDrop !is null)
+        cprintf("          last drop: %s\n", ipv4Stats.lastDrop);
+    cprintf("ICMP:     rx %u, echo requests answered %u, echo replies %u, dropped %u\n",
+        cast(uint)icmpStats.rx, cast(uint)icmpStats.echoRequests,
+        cast(uint)icmpStats.echoReplies, cast(uint)icmpStats.rxDropped);
+    if (icmpStats.lastDrop !is null)
+        cprintf("          last drop: %s\n", icmpStats.lastDrop);
+    cprintf("DHCP:     tx %u (failed %u, retransmits %u), rx %u, dropped %u\n",
+        cast(uint)dhcpStats.tx, cast(uint)dhcpStats.txFailed, cast(uint)dhcpStats.retransmits,
+        cast(uint)dhcpStats.rx, cast(uint)dhcpStats.rxDropped);
+    if (dhcpStats.lastDrop !is null)
+        cprintf("          last drop: %s\n", dhcpStats.lastDrop);
+}
+
+
+// ---------------------------------------------------------------------------
+// ping
+
+private __gshared ubyte[4] netWaitIp; // address whose ARP resolution is awaited
+
+private extern(C) bool netArpResolved() @nogc nothrow
+{
+    ubyte[6] mac;
+    return arpCacheLookup(netWaitIp, mac);
+}
+
+private extern(C) bool netPingDone() @nogc nothrow
+{
+    return pingState.gotReply || pingState.gotError;
+}
+
+/// Parses a dotted quad. Returns the pointer after it, or null.
+private const(char)* netParseIp(const(char)* s, ubyte* ip) @nogc nothrow
+{
+    while (*s == ' ' || *s == '\t')
+        s++;
+    foreach (i; 0..4)
+    {
+        if (*s < '0' || *s > '9')
+            return null;
+        uint v = 0;
+        uint digits = 0;
+        while (*s >= '0' && *s <= '9')
+        {
+            v = v * 10 + (*s - '0');
+            if (++digits > 3 || v > 255)
+                return null;
+            s++;
+        }
+        ip[i] = cast(ubyte)v;
+        if (i < 3)
+        {
+            if (*s != '.')
+                return null;
+            s++;
+        }
+    }
+    return s;
+}
+
+private void netPrintMs(ulong us) @nogc nothrow
+{
+    cprintf("%u.%02u ms", cast(uint)(us / 1000), cast(uint)(us % 1000 / 10));
+}
+
+/// Finds the MAC of `ip` (the next hop), sending ARP requests as needed.
+/// Returns 1 = resolved, 0 = no answer, -1 = Ctrl+C.
+private int netResolve(EthDevice* dev, const(ubyte)* ip, ubyte* mac) @nogc nothrow
+{
+    memcpy(netWaitIp.ptr, ip, 4);
+    foreach (attempt; 0..3)
+    {
+        if (arpCacheLookup(netWaitIp, *cast(ubyte[6]*)mac))
+            return 1;
+        arpRequest(dev, netWaitIp);
+        int r = diagWaitUntil(700, &netArpResolved);
+        if (r < 0)
+            return -1;
+        if (r > 0)
+        {
+            arpCacheLookup(netWaitIp, *cast(ubyte[6]*)mac);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 extern(C):
+
+/// Implements the shell command "ping". `args` is everything after the command name.
+void netPing(const(char)* args) @nogc nothrow
+{
+    enum PAYLOAD = 56;
+    ulong count = 4;
+
+    while (*args == ' ' || *args == '\t')
+        args++;
+    if (args[0] == '-' && args[1] == 'c' && (args[2] == ' ' || args[2] == '\t'))
+    {
+        const(char)* p = diagParseNumber(args + 2, &count);
+        if (p is null || count < 1 || count > 1000)
+        {
+            cmdStatus = 2;
+            cprintf("Usage: ping [-c COUNT] IP   (COUNT 1-1000)\n");
+            return;
+        }
+        args = p;
+    }
+
+    ubyte[4] ip;
+    const(char)* after = netParseIp(args, ip.ptr);
+    if (after is null || !netAtEnd(after))
+    {
+        cmdStatus = 2;
+        cprintf("Usage: ping [-c COUNT] IP   (e.g. ping 192.168.1.1)\n");
+        return;
+    }
+
+    EthDevice* dev;
+    ubyte[4] nextHop;
+    if (!ipv4Route(ip.ptr, &dev, nextHop.ptr))
+    {
+        cmdStatus = 1;
+        cprintf("Network is unreachable (no configured interface; see 'net').\n");
+        return;
+    }
+
+    if (memcmp(ip.ptr, dev.ipv4.address.ptr, 4) == 0)
+    {
+        cprintf("%u.%u.%u.%u is this host's own address.\n",
+            cast(uint)ip[0], cast(uint)ip[1], cast(uint)ip[2], cast(uint)ip[3]);
+        return;
+    }
+
+    cprintf("PING %u.%u.%u.%u: %u data bytes\n",
+        cast(uint)ip[0], cast(uint)ip[1], cast(uint)ip[2], cast(uint)ip[3], cast(uint)PAYLOAD);
+
+    ushort id = cast(ushort)(nowMs() ^ 0x5A5A);
+    uint sent = 0, received = 0;
+    ulong minUs = ulong.max, maxUs = 0, sumUs = 0;
+    bool aborted = false;
+
+    foreach (seq; 1 .. count + 1)
+    {
+        ubyte[6] mac;
+        ulong roundStart = nowMs();
+
+        int r = netResolve(dev, nextHop.ptr, mac.ptr);
+        if (r < 0) { aborted = true; break; }
+        if (r == 0)
+        {
+            sent++;
+            cprintf("From this host: next hop %u.%u.%u.%u does not answer ARP, icmp_seq=%u\n",
+                cast(uint)nextHop[0], cast(uint)nextHop[1], cast(uint)nextHop[2], cast(uint)nextHop[3],
+                cast(uint)seq);
+        }
+        else
+        {
+            sent++;
+            if (!icmpSendEchoRequest(dev, mac.ptr, ip.ptr, id, cast(ushort)seq, PAYLOAD))
+            {
+                cprintf("Send failed, icmp_seq=%u\n", cast(uint)seq);
+            }
+            else
+            {
+                r = diagWaitUntil(1000, &netPingDone);
+                if (r < 0) { aborted = true; break; }
+                if (pingState.gotReply)
+                {
+                    received++;
+                    ulong us = pingState.rttUs;
+                    if (us < minUs) minUs = us;
+                    if (us > maxUs) maxUs = us;
+                    sumUs += us;
+                    cprintf("%u bytes from %u.%u.%u.%u: icmp_seq=%u ttl=%u time=",
+                        cast(uint)pingState.bytes,
+                        cast(uint)pingState.from[0], cast(uint)pingState.from[1],
+                        cast(uint)pingState.from[2], cast(uint)pingState.from[3],
+                        cast(uint)seq, cast(uint)pingState.ttl);
+                    netPrintMs(us);
+                    cprintf("\n");
+                }
+                else if (pingState.gotError)
+                {
+                    cprintf("From %u.%u.%u.%u: icmp_seq=%u %s\n",
+                        cast(uint)pingState.from[0], cast(uint)pingState.from[1],
+                        cast(uint)pingState.from[2], cast(uint)pingState.from[3], cast(uint)seq,
+                        (pingState.errType == ICMP_TIME_EXCEEDED ? "Time to live exceeded" :
+                         pingState.errCode == 0 ? "Destination network unreachable" :
+                         pingState.errCode == 1 ? "Destination host unreachable" :
+                         pingState.errCode == 3 ? "Destination port unreachable" :
+                                                  "Destination unreachable").ptr);
+                }
+                else
+                    cprintf("Request timeout for icmp_seq %u\n", cast(uint)seq);
+            }
+        }
+        pingState.active = false;
+
+        // One request per second
+        if (seq != count)
+        {
+            ulong spent = nowMs() - roundStart;
+            if (spent < 1000 && diagWaitUntil(1000 - spent, null) < 0)
+            {
+                aborted = true;
+                break;
+            }
+        }
+    }
+    pingState.active = false;
+
+    if (aborted)
+        cprintf("^C\n");
+
+    cprintf("--- %u.%u.%u.%u ping statistics ---\n",
+        cast(uint)ip[0], cast(uint)ip[1], cast(uint)ip[2], cast(uint)ip[3]);
+    cprintf("%u sent, %u received, %u%% loss\n", sent, received,
+        sent ? (sent - received) * 100 / sent : 0);
+    if (received > 0)
+    {
+        cprintf("rtt min/avg/max = ");
+        netPrintMs(minUs);
+        cprintf(" / ");
+        netPrintMs(sumUs / received);
+        cprintf(" / ");
+        netPrintMs(maxUs);
+        cprintf("\n");
+    }
+    if (received == 0)
+        cmdStatus = 1;
+}
 
 /// Implements the shell command "net". `args` is everything after the command name.
 void netCommand(const(char)* args) @nogc nothrow
@@ -198,6 +442,10 @@ void netCommand(const(char)* args) @nogc nothrow
     if (netAtEnd(args) || (netMatchWord(args, "status", &rest) && netAtEnd(rest)))
     {
         netShowStatus();
+    }
+    else if (netMatchWord(args, "stats", &rest) && netAtEnd(rest))
+    {
+        netShowStats();
     }
     else if (netMatchWord(args, "dhcp", &rest))
     {
@@ -261,6 +509,6 @@ void netCommand(const(char)* args) @nogc nothrow
     else
     {
         cmdStatus = 2;
-        cprintf("Usage: net [status] | net dhcp [N] | net arp [clear]\n");
+        cprintf("Usage: net [status] | net dhcp [N] | net arp [clear] | net stats\n");
     }
 }

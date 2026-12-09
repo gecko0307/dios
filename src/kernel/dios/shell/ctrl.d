@@ -45,6 +45,7 @@ import dios.drivers.ps2;
 import dios.gfx.gfx;
 import dios.gfx.console;
 import dios.io.stdio;
+import dios.net.ethernet;
 import dios.user.proc;
 
 struct DiagFlag
@@ -444,6 +445,36 @@ void diagCrash(uint kind) @nogc nothrow
 
 /// Wait `ms` milliseconds, keeping input and the screen alive. Ctrl+C ends it
 /// early (returns false); other keys typed meanwhile are discarded.
+/// Waits up to `ms`, polling the network (and input) the whole time. Busy-waits instead of
+/// halting so that arrival times (ping round trips) are not rounded up to the timer tick.
+/// Returns 1 as soon as done() is true, 0 on timeout, -1 if the user pressed Ctrl+C.
+/// With done == null it just waits.
+int diagWaitUntil(ulong ms, bool function() @nogc nothrow done) @nogc nothrow
+{
+    ulong deadline = clockNowNs() + ms * 1_000_000UL;
+    for (;;)
+    {
+        ethPoll();
+        if (done !is null && done())
+            return 1;
+        if (clockNowNs() >= deadline)
+            return 0;
+
+        usbPoll();
+        if (ps2State.irqMode)
+            ps2Drain();
+        else
+            ps2Poll();
+
+        KeyEvent ev;
+        while (keyPopEvent(&ev))
+            if (ev.ctrl && keyEventChar(&ev) == 3)
+                return -1;
+
+        procYield();
+    }
+}
+
 bool diagSleep(ulong ms) @nogc nothrow
 {
     ulong deadline = clockNowNs() + ms * 1_000_000UL;

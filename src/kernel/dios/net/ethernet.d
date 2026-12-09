@@ -112,6 +112,14 @@ align(1) struct EthDevice
     RxCallback onReceive; // Protocol handler set by the network stack
 }
 
+/// Frame counters (all devices together), shown by the shell command "net stats".
+struct EthStats
+{
+    ulong rxFrames, rxIpv4, rxIpv6, rxArp, rxOther;
+    ulong txFrames, txFailed;
+}
+
+__gshared EthStats ethStats;
 __gshared EthDevice*[ETH_MAX_DEVICES] ethDevices;
 __gshared uint ethDeviceCount = 0;
 __gshared EthProtocolHandlers ethProtocolHandlers;
@@ -158,9 +166,8 @@ bool ethRegisterDevice(EthDevice* dev) @nogc nothrow
     if (dev is null || ethDeviceCount >= ETH_MAX_DEVICES)
         return false;
     dev.onReceive = &ethDispatch;
-    // A static configuration (ipv4Init) applies to every device;
-    // otherwise the device starts unconfigured and the DHCP client
-    // (dhcpPoll) takes care of it.
+    // A static configuration (ipv4Init) applies to every device; otherwise the device
+    // starts unconfigured and the DHCP client (dhcpPoll) takes care of it.
     dev.ipv4 = ipv4Default;
     dev.ipv4Configured = ipv4Configured;
     //dev.ipv6 = IPv6Config.init; // TODO
@@ -187,6 +194,14 @@ void ethDispatch(EthDevice* dev, const(ubyte)* frame, size_t frameLen) @nogc not
         return;
 
     ushort etherType = cast(ushort)((cast(ushort)frame[12] << 8) | frame[13]);
+    ethStats.rxFrames++;
+    switch (etherType)
+    {
+        case ETH_TYPE_IPV4: ethStats.rxIpv4++; break;
+        case ETH_TYPE_IPV6: ethStats.rxIpv6++; break;
+        case ETH_TYPE_ARP:  ethStats.rxArp++;  break;
+        default:            ethStats.rxOther++; break;
+    }
 
     const(ubyte)* srcMac = frame + 6;
     const(ubyte)* payload = frame + ETH_HDR;
@@ -253,7 +268,9 @@ bool ethSend(EthDevice* dev, const(ubyte)* dstMac, ushort etherType,
     if (len > 0)
         memcpy(frame.ptr + ETH_HDR, payload, len);
 
-    return dev.ops.send(dev.driverCtx, frame.ptr, ETH_HDR + len);
+    bool ok = dev.ops.send(dev.driverCtx, frame.ptr, ETH_HDR + len);
+    if (ok) ethStats.txFrames++; else ethStats.txFailed++;
+    return ok;
 }
 
 /// Returns the number of registered Ethernet devices.

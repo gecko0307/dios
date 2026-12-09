@@ -133,7 +133,24 @@ private struct DhcpOptions
     uint lease, t1, t2;
 }
 
+/// Counters, shown by the shell command "net stats".
+struct DhcpStats
+{
+    ulong tx, txFailed, retransmits;
+    ulong rx;              // messages that reached dhcpHandlePacket
+    ulong rxDropped;       // rejected (see lastDrop)
+    const(char)* lastDrop; // reason of the most recent rejection
+}
+
+__gshared DhcpStats dhcpStats;
+
 private __gshared DhcpClient[ETH_MAX_DEVICES] dhcpClients;
+
+private void dhcpDrop(const(char)* why) @nogc nothrow
+{
+    dhcpStats.rxDropped++;
+    dhcpStats.lastDrop = why;
+}
 
 pragma(inline, true)
 private bool ipIsZero(const(ubyte)* ip) @nogc nothrow
@@ -304,8 +321,16 @@ private bool dhcpSend(EthDevice* dev, DhcpClient* c) @nogc nothrow
         srcIp = dev.ipv4.address.ptr;
     }
 
-    return ipv4SendUdp(dev, dstMac, srcIp, dstIp,
+    bool ok = ipv4SendUdp(dev, dstMac, srcIp, dstIp,
         DHCP_CLIENT_PORT, DHCP_SERVER_PORT, msg.ptr, total);
+    if (ok)
+        dhcpStats.tx++;
+    else
+    {
+        dhcpStats.txFailed++;
+        kprintf("[DHCP] Send failed (TX ring full?)\n");
+    }
+    return ok;
 }
 
 /// Parses the option area. Returns false if malformed or there is no message type.
@@ -432,29 +457,32 @@ private void dhcpBind(EthDevice* dev, DhcpClient* c, const(ubyte)* yiaddr,
 /// Called by the IPv4 layer for UDP datagrams addressed to port 68. `data` is the DHCP message.
 void dhcpHandlePacket(EthDevice* dev, const(ubyte)* data, size_t len) @nogc nothrow
 {
+    dhcpStats.rx++;
     int idx = dhcpDeviceIndex(dev);
-    if (idx < 0 || data is null || len < DHCP_OPTIONS_OFFSET)
-        return;
+    if (idx < 0 || data is null)
+        return dhcpDrop("unknown device");
+    if (len < DHCP_OPTIONS_OFFSET)
+        return dhcpDrop("message shorter than 240 bytes");
 
     auto c = &dhcpClients[idx];
     if (c.state != DHCP_SELECTING && c.state != DHCP_REQUESTING &&
         c.state != DHCP_RENEWING && c.state != DHCP_REBINDING)
-        return;
+        return dhcpDrop("client is not waiting for a reply");
 
     // BOOTREPLY, Ethernet, 6-byte hardware address, our transaction, our MAC, magic cookie
     if (data[0] != 2 || data[1] != 1 || data[2] != 6)
-        return;
+        return dhcpDrop("not a BOOTREPLY for Ethernet");
     if (netRead32(data + 4) != c.xid)
-        return;
+        return dhcpDrop("transaction id mismatch");
     if (memcmp(data + 28, dev.mac.ptr, 6) != 0)
-        return;
+        return dhcpDrop("client hardware address mismatch");
     if (data[236] != 0x63 || data[237] != 0x82 || data[238] != 0x53 || data[239] != 0x63)
-        return;
+        return dhcpDrop("bad magic cookie");
 
     DhcpOptions opt;
     memset(&opt, 0, opt.sizeof);
     if (!dhcpParseOptions(data + DHCP_OPTIONS_OFFSET, len - DHCP_OPTIONS_OFFSET, &opt))
-        return;
+        return dhcpDrop("malformed options or no message type");
 
     const(ubyte)* yiaddr = data + 16;
     ulong now = nowMs();
@@ -463,7 +491,7 @@ void dhcpHandlePacket(EthDevice* dev, const(ubyte)* data, size_t len) @nogc noth
     {
         case DHCP_OFFER:
             if (c.state != DHCP_SELECTING || !opt.hasServer || ipIsZero(yiaddr))
-                return;
+                return dhcpDrop("unusable OFFER");
             memcpy(c.offeredIp.ptr, yiaddr, 4);
             memcpy(c.serverId.ptr, opt.server.ptr, 4);
             memset(c.mask.ptr, 0, 4);
@@ -486,13 +514,13 @@ void dhcpHandlePacket(EthDevice* dev, const(ubyte)* data, size_t len) @nogc noth
 
         case DHCP_ACK:
             if (c.state == DHCP_SELECTING || ipIsZero(yiaddr))
-                return;
+                return dhcpDrop("unusable ACK");
             dhcpBind(dev, c, yiaddr, &opt, now);
             break;
 
         case DHCP_NAK:
             if (c.state == DHCP_SELECTING)
-                return;
+                return dhcpDrop("NAK while selecting");
             kprintf("[DHCP] NAK, restarting\n");
             dhcpDeconfigure(dev, c);
             c.state = DHCP_INIT;
@@ -569,6 +597,8 @@ private void dhcpPollDevice(EthDevice* dev, DhcpClient* c, ulong now) @nogc noth
             if (c.retryMs < DHCP_MAX_RETRY_MS)
                 c.retryMs *= 2;
             c.nextActionMs = now + c.retryMs + dhcpRandom() % 500;
+            dhcpStats.retransmits++;
+            kprintf("[DHCP] No offer yet, Discover again (next in %u s)\n", c.retryMs / 1000);
             dhcpSend(dev, c);
             break;
 
