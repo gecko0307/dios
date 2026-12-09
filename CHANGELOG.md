@@ -4,7 +4,7 @@ DIOS 0.19.0 - TBD
   - Initial DHCP, IPv4 and UDP implementation
   - New system calls family (function numbers 300+) for networking and sockets
 - **ulib**:
-  - UDP sockets. New system functions `usocket`, `ubind`, `ushutdown`, `usendto`, `urecvfrom`.
+  - UDP sockets. New system functions `usocket`, `usbind`, `usclose`, `ussendto`, `usrecvfrom`.
 
 DIOS 0.18.0 - 8 Dec, 2026
 -------------------------
