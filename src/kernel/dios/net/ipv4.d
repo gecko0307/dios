@@ -271,6 +271,11 @@ private void ipv4HandleUdp(EthDevice* dev, const(ubyte)* srcMac,
         return;
     }
 
+    // Without an address the device only takes part in DHCP: user sockets must not see
+    // datagrams that were not addressed to this host
+    if (!dev.ipv4Configured)
+        return ipv4Drop("UDP on an unconfigured device (only DHCP accepted)");
+
     if (udpDeliver(srcIp, srcPort, dstPort, data, dataLen))
         return;
 
@@ -327,6 +332,11 @@ void ipv4HandlePacket(EthDevice* dev,
             ipv4HandleUdp(dev, srcMac, payload, totalLen, srcIp, dstIp, payload + hdrLen, totalLen - hdrLen);
             break;
         case IPV4_PROTO_ICMP:
+            if (!dev.ipv4Configured)
+            {
+                ipv4Drop("ICMP on an unconfigured device");
+                break;
+            }
             icmpHandlePacket(dev, srcMac, srcIp, dstIp, payload[8], payload + hdrLen, totalLen - hdrLen);
             break;
         default:
