@@ -44,9 +44,9 @@ import dios.net.ethernet;
 import dios.net.arp;
 import dios.net.ipv4;
 import dios.net.dhcp;
-//import dios.user.proc;
 
-enum UDP_MAX_SOCKETS = 16;
+enum UDP_MAX_SOCKETS = 32;
+enum UDP_MAX_SOCKETS_PER_PROCESS = 8;
 enum UDP_RX_QUEUE = 4;                       // datagrams kept per socket
 enum UDP_MAX_DGRAM = IPV4_MAX_UDP_PAYLOAD;   // 1472 bytes of data
 enum ushort UDP_EPHEMERAL_FIRST = 49152;
@@ -152,6 +152,16 @@ ushort udpChecksum(const(ubyte)* srcIp, const(ubyte)* dstIp, const(ubyte)* udp, 
 /// Opens a socket. Returns its number or a negative error.
 int udpOpen(uint pid) @nogc nothrow
 {
+    if (pid != 0) // the kernel shell is exempt
+    {
+        int owned = 0;
+        foreach (ref s; udpSockets)
+            if (s.used && s.ownerPid == pid)
+                owned++;
+        if (owned >= UDP_MAX_SOCKETS_PER_PROCESS)
+            return UDP_ENOSOCKETS;
+    }
+    
     foreach (i; 0..UDP_MAX_SOCKETS)
     {
         if (!udpSockets[i].used)
@@ -322,7 +332,8 @@ bool udpDeliver(const(ubyte)* srcIp, ushort srcPort, ushort dstPort,
 {
     foreach (ref s; udpSockets)
     {
-        if (!s.used || s.port != dstPort)
+        // Unbound sockets have port 0, which must not match a datagram addressed to port 0
+        if (!s.used || s.port == 0 || s.port != dstPort)
             continue;
 
         if (s.count >= UDP_RX_QUEUE)
