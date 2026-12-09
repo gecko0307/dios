@@ -48,6 +48,7 @@ enum IPV4_PROTO_UDP = 17;
 enum IPV4_MAX_PAYLOAD = ETH_MAX_FRAME - ETH_HDR - IPV4_MIN_HDR;
 enum UDP_HDR = 8;
 enum IPV4_MAX_UDP_PAYLOAD = IPV4_MAX_PAYLOAD - UDP_HDR;
+enum IPV4_TTL = 64;
 
 struct IPv4Config
 {
@@ -150,7 +151,7 @@ bool ipv4Send(EthDevice* dev, const(ubyte)* dstMac,
     netWrite16(pkt.ptr + 2, cast(uint)total);
     netWrite16(pkt.ptr + 4, ipv4IdCounter++);
     netWrite16(pkt.ptr + 6, 0);         // no fragmentation
-    pkt[8] = 64;                        // TTL
+    pkt[8] = IPV4_TTL;                  // TTL
     pkt[9] = protocol;
     pkt[10] = 0;
     pkt[11] = 0;                        // checksum placeholder

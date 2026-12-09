@@ -46,6 +46,8 @@ import dios.net.arp;
 import dios.rng.csprng;
 import dios.x86_64.clock;
 
+//version = DHCP_LOG;
+
 enum ushort DHCP_SERVER_PORT = 67;
 enum ushort DHCP_CLIENT_PORT = 68;
 
@@ -328,7 +330,8 @@ private bool dhcpSend(EthDevice* dev, DhcpClient* c) @nogc nothrow
     else
     {
         dhcpStats.txFailed++;
-        kprintf("[DHCP] Send failed (TX ring full?)\n");
+        version(DHCP_LOG)
+            kprintf("[DHCP] Send failed (TX ring full?)\n");
     }
     return ok;
 }
@@ -434,19 +437,22 @@ private void dhcpBind(EthDevice* dev, DhcpClient* c, const(ubyte)* yiaddr,
     if (changed)
     {
         arpCacheClear();
-        kprintf("[DHCP] Bound: ");
-        dhcpPrintIp(dev.ipv4.address.ptr);
-        kprintf("/");
-        dhcpPrintIp(dev.ipv4.netmask.ptr);
-        kprintf(" gw ");
-        dhcpPrintIp(dev.ipv4.gateway.ptr);
-        kprintf(" dns ");
-        dhcpPrintIp(dev.ipv4.dns.ptr);
-        if (c.infinite)
-            kprintf(", lease: infinite\n");
-        else
-            kprintf(", lease: %u s\n", cast(uint)(c.leaseMs / 1000));
-
+        version(DHCP_LOG)
+        {
+            kprintf("[DHCP] Bound: ");
+            dhcpPrintIp(dev.ipv4.address.ptr);
+            kprintf("/");
+            dhcpPrintIp(dev.ipv4.netmask.ptr);
+            kprintf(" gw ");
+            dhcpPrintIp(dev.ipv4.gateway.ptr);
+            kprintf(" dns ");
+            dhcpPrintIp(dev.ipv4.dns.ptr);
+            if (c.infinite)
+                kprintf(", lease: infinite\n");
+            else
+                kprintf(", lease: %u s\n", cast(uint)(c.leaseMs / 1000));
+        }
+        
         // Announce ourselves (ARP request with sender == target) and warm up the gateway entry
         arpRequest(dev, dev.ipv4.address);
         if (!ipIsZero(dev.ipv4.gateway.ptr))
@@ -500,11 +506,14 @@ void dhcpHandlePacket(EthDevice* dev, const(ubyte)* data, size_t len) @nogc noth
             if (opt.hasMask)   memcpy(c.mask.ptr, opt.mask.ptr, 4);
             if (opt.hasRouter) memcpy(c.router.ptr, opt.router.ptr, 4);
             if (opt.hasDns)    memcpy(c.dns.ptr, opt.dns.ptr, 4);
-            kprintf("[DHCP] Offer: ");
-            dhcpPrintIp(yiaddr);
-            kprintf(" from ");
-            dhcpPrintIp(c.serverId.ptr);
-            kprintf("\n");
+            version(DHCP_LOG)
+            {
+                kprintf("[DHCP] Offer: ");
+                dhcpPrintIp(yiaddr);
+                kprintf(" from ");
+                dhcpPrintIp(c.serverId.ptr);
+                kprintf("\n");
+            }
             c.state = DHCP_REQUESTING;
             c.tries = 1;
             c.retryMs = DHCP_INITIAL_RETRY_MS;
@@ -521,7 +530,8 @@ void dhcpHandlePacket(EthDevice* dev, const(ubyte)* data, size_t len) @nogc noth
         case DHCP_NAK:
             if (c.state == DHCP_SELECTING)
                 return dhcpDrop("NAK while selecting");
-            kprintf("[DHCP] NAK, restarting\n");
+            version(DHCP_LOG)
+                kprintf("[DHCP] NAK, restarting\n");
             dhcpDeconfigure(dev, c);
             c.state = DHCP_INIT;
             c.retryMs = DHCP_INITIAL_RETRY_MS;
@@ -543,7 +553,8 @@ private void dhcpStartTransaction(DhcpClient* c, ulong now) @nogc nothrow
 
 private void dhcpLeaseExpired(EthDevice* dev, DhcpClient* c, ulong now) @nogc nothrow
 {
-    kprintf("[DHCP] Lease expired\n");
+    version(DHCP_LOG)
+        kprintf("[DHCP] Lease expired\n");
     dhcpDeconfigure(dev, c);
     dhcpStartTransaction(c, now);
 }
@@ -562,7 +573,8 @@ private void dhcpPollDevice(EthDevice* dev, DhcpClient* c, ulong now) @nogc noth
     {
         if (c.linkWasUp)
         {
-            kprintf("[DHCP] Link down\n");
+            version(DHCP_LOG)
+                kprintf("[DHCP] Link down\n");
             dhcpDeconfigure(dev, c);
             c.state = DHCP_WAIT_LINK;
         }
@@ -587,7 +599,8 @@ private void dhcpPollDevice(EthDevice* dev, DhcpClient* c, ulong now) @nogc noth
             c.state = DHCP_SELECTING;
             c.retryMs = DHCP_INITIAL_RETRY_MS;
             c.nextActionMs = now + c.retryMs + dhcpRandom() % 500;
-            kprintf("[DHCP] Discover\n");
+            version(DHCP_LOG)
+                kprintf("[DHCP] Discover\n");
             dhcpSend(dev, c);
             break;
 
@@ -598,7 +611,8 @@ private void dhcpPollDevice(EthDevice* dev, DhcpClient* c, ulong now) @nogc noth
                 c.retryMs *= 2;
             c.nextActionMs = now + c.retryMs + dhcpRandom() % 500;
             dhcpStats.retransmits++;
-            kprintf("[DHCP] No offer yet, Discover again (next in %u s)\n", c.retryMs / 1000);
+            version(DHCP_LOG)
+                kprintf("[DHCP] No offer yet, Discover again (next in %u s)\n", c.retryMs / 1000);
             dhcpSend(dev, c);
             break;
 
@@ -607,7 +621,8 @@ private void dhcpPollDevice(EthDevice* dev, DhcpClient* c, ulong now) @nogc noth
                 break;
             if (c.tries >= DHCP_REQUEST_TRIES)
             {
-                kprintf("[DHCP] No ACK, restarting\n");
+                version(DHCP_LOG)
+                    kprintf("[DHCP] No ACK, restarting\n");
                 dhcpStartTransaction(c, now);
                 break;
             }
@@ -619,7 +634,8 @@ private void dhcpPollDevice(EthDevice* dev, DhcpClient* c, ulong now) @nogc noth
         case DHCP_BOUND:
             if (c.infinite || elapsed < c.t1Ms)
                 break;
-            kprintf("[DHCP] Renewing\n");
+            version(DHCP_LOG)
+                kprintf("[DHCP] Renewing\n");
             c.state = DHCP_RENEWING;
             c.xid = dhcpRandom();
             c.nextActionMs = now + dhcpRetryDelay(c.t2Ms - c.t1Ms);
@@ -634,7 +650,8 @@ private void dhcpPollDevice(EthDevice* dev, DhcpClient* c, ulong now) @nogc noth
             }
             if (elapsed >= c.t2Ms)
             {
-                kprintf("[DHCP] Rebinding\n");
+                version(DHCP_LOG)
+                    kprintf("[DHCP] Rebinding\n");
                 c.state = DHCP_REBINDING;
                 c.nextActionMs = now + dhcpRetryDelay(c.leaseMs - elapsed);
                 dhcpSend(dev, c);

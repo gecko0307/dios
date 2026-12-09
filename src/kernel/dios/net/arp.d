@@ -35,6 +35,8 @@ import dios.net.ethernet;
 import dios.net.ipv4;
 import dios.io.stdio;
 
+//version = ARP_LOG;
+
 enum ARP_PACKET_SIZE = 28;
 
 enum: ushort
@@ -183,35 +185,43 @@ void arpHandlePacket(EthDevice* dev, const(ubyte)* srcMac, const(ubyte)* payload
     switch (operation)
     {
         case ARP_OP_REQUEST:
-            kprintf("[ARP] Request: who has ");
-            arpPrintIPv4(targetIP);
-            kprintf("? Tell ");
-            arpPrintIPv4(senderIP);
-            kprintf("\n");
+            version(ARP_LOG)
+            {
+                kprintf("[ARP] Request: who has ");
+                arpPrintIPv4(targetIP);
+                kprintf("? Tell ");
+                arpPrintIPv4(senderIP);
+                kprintf("\n");
+            }
             if (targetIP[0] != dev.ipv4.address[0] ||
                 targetIP[1] != dev.ipv4.address[1] ||
                 targetIP[2] != dev.ipv4.address[2] ||
                 targetIP[3] != dev.ipv4.address[3])
                 return;
-            kprintf("[ARP] Sending reply\n");
+            version(ARP_LOG)
+                kprintf("[ARP] Sending reply\n");
             arpReply(dev, senderMac, senderIP);
             break;
 
         case ARP_OP_REPLY:
-            kprintf("[ARP] Reply: ");
-            arpPrintIPv4(senderIP);
-            kprintf(" is at ");
-            for (size_t i = 0; i < 6; i++)
+            version(ARP_LOG)
             {
-                kprintf("%X", cast(uint)senderMac[i]);
-                if (i != 5)
-                    kprintf(":");
+                kprintf("[ARP] Reply: ");
+                arpPrintIPv4(senderIP);
+                kprintf(" is at ");
+                for (size_t i = 0; i < 6; i++)
+                {
+                    kprintf("%X", cast(uint)senderMac[i]);
+                    if (i != 5)
+                        kprintf(":");
+                }
+                kprintf("\n");
             }
-            kprintf("\n");
             break;
 
         default:
-            kprintf("[ARP] Unknown operation: %u\n", cast(uint)operation);
+            version(ARP_LOG)
+                kprintf("[ARP] Unknown operation: %u\n", cast(uint)operation);
             break;
     }
 }
