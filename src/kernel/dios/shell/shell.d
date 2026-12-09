@@ -2369,7 +2369,7 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  net dhcp [N]        Restart DHCP on interface N (default: all)\n");
         cprintf("  net arp [clear]     Show / empty the ARP cache\n");
         cprintf("  net stats           Packet counters and last rejection reasons (troubleshooting)\n");
-        cprintf("  ping [-c N] IP      Send ICMP echo requests (default 4; Ctrl+C stops)\n");
+        cprintf("  ping [-c N] IP      Send ICMP echo requests (default N=4)\n");
         cprintf("  cpuinfo             CPU identification and features\n");
         cprintf("  acpi                ACPI tables, MADT, FADT summary\n");
         cprintf("  hexdump [-p] ADDR [LEN]  Dump memory (-p: physical address)\n");

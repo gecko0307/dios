@@ -25,6 +25,7 @@ Network:
 - `net` - list network interfaces: link, IPv4 address, DHCP lease
 - `net dhcp [N]` - restart DHCP on interface N (default: all)
 - `net arp [clear]` - show / clear the ARP cache
+- `ping [-c N] IP` - send ICMP echo requests to the given IPv4 address (default N=4)
 
 Disk tools:
 

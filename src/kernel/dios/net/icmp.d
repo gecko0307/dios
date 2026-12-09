@@ -27,8 +27,9 @@ DEALINGS IN THE SOFTWARE.
 */
 
 /*
- * ICMP: answers echo requests (so the host can be pinged) and tracks the
- * single outstanding echo request of the shell's "ping" command.
+ * Internet Control Message Protocol.
+ * Answers echo requests and tracks the single outstanding echo request
+ * of the shell's "ping" command.
  */
 module dios.net.icmp;
 
@@ -45,7 +46,7 @@ enum: ubyte
     ICMP_TIME_EXCEEDED = 11
 }
 
-enum ICMP_HDR = 8;                                   // type, code, checksum, id, seq
+enum ICMP_HDR = 8; // type, code, checksum, id, seq
 enum ICMP_MAX_MSG = ETH_MAX_FRAME - ETH_HDR - IPV4_MIN_HDR;
 
 /// State of the ping in flight. Filled in by icmpHandlePacket().
