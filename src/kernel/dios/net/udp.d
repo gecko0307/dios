@@ -184,6 +184,7 @@ int udpBind(uint pid, int sd, ushort port) @nogc nothrow
     return UDP_OK;
 }
 
+/// Closes an opened socket.
 int udpClose(uint pid, int sd) @nogc nothrow
 {
     if (udpValid(sd) && udpSockets[sd].ownerPid == pid)
@@ -195,6 +196,7 @@ int udpClose(uint pid, int sd) @nogc nothrow
     return UDP_EBADF;
 }
 
+/// Closes all sockets opened by the process.
 void udpCloseAll(int pid) @nogc nothrow
 {
     foreach (size_t sd, ref socket; udpSockets)

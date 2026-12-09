@@ -95,6 +95,7 @@ import dios.gfx.console;
 import dios.io.stdio;
 import dios.io.error;
 import dios.time.datetime;
+import dios.net.udp;
 import dios.user.tty;
 public
 {
@@ -1185,6 +1186,7 @@ void taskReap() @nogc nothrow
         p.pml4Phys = 0;
         ttyDropWriter(p.stdoutId);
         ttyReaderGone(id);
+        udpCloseAll(id);
         if (taskDeathHook !is null)
             taskDeathHook(p.ownerSlot, id);
 
