@@ -26,6 +26,9 @@ Network:
 - `net dhcp [N]` - restart DHCP on interface N (default: all)
 - `net arp [clear]` - show / clear the ARP cache
 - `ping [-c N] IP` - send ICMP echo requests to the given IPv4 address (default N=4)
+- `udp listen PORT` - print UDP datagrams arriving on PORT
+- `udp echo PORT` - send every datagram back to its sender
+- `udp send IP PORT TEXT` - send TEXT in a datagram and show a reply, if any
 
 Disk tools:
 
