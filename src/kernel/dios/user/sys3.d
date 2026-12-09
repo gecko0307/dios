@@ -36,6 +36,8 @@ import dios.net.arp;
 import dios.net.dhcp;
 import dios.net.icmp;
 import dios.net.udp;
+import dios.x86_64.clock;
+import dios.memory.mem;
 import dios.shell.netutil;
 
 enum uint SOC_PROTOCOL_UDP = 0;
@@ -105,6 +107,30 @@ long sysSocClose(ulong sd) @nogc nothrow
     return udpClose(cur.process.id, cast(int)sd);
 }
 
+/// Finds the MAC of `ip` (the next hop), sending ARP requests as needed.
+/// Returns 1 = resolved, 0 = no answer, -1 = Ctrl+C.
+int sysSocNetResolve(EthDevice* dev, const(ubyte)* ip, ubyte* mac)
+    @nogc nothrow
+{
+    ubyte[4] targetIp;
+    memcpy(targetIp.ptr, ip, 4);
+    foreach (attempt; 0..3)
+    {
+        if (arpCacheLookup(targetIp, *cast(ubyte[6]*)mac))
+            return 1;
+        arpRequest(dev, targetIp);
+        ulong deadline = clockNowNs() + 700_000_000UL;
+        while (clockNowNs() < deadline)
+        {
+            if (arpCacheLookup(targetIp, *cast(ubyte[6]*)mac))
+                return 1;
+            procYield();
+        }
+    }
+
+    return 0;
+}
+
 long sysSocSendTo(ulong sd, ulong addr, ulong inData) @nogc nothrow
 {
     if (cur.process is null || addr == 0 || inData == 0 || sd > int.max)
@@ -130,7 +156,7 @@ long sysSocSendTo(ulong sd, ulong addr, ulong inData) @nogc nothrow
         ubyte[6] mac;
         if (ipv4Route(ip, &dev, nextHop.ptr))
         {
-            int w = netResolve(dev, nextHop.ptr, mac.ptr);
+            int w = sysSocNetResolve(dev, nextHop.ptr, mac.ptr);
             if (w < 0)
                 return -1;
         }
