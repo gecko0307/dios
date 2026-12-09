@@ -34,7 +34,7 @@ Each extended set reserves 1000 functions:
 
 ## Functions List
 
-Group 1 - process control, memory control, system info:
+Group 0 - process control, memory control, system info:
 
 - `SYS_EXIT` (0) - terminates the application. Return code is passed via `a0`
 - `SYS_WRITE` (1) - writes to the standard output (the kernel shell, if running in text mode, or the current output channel if running in a userspace terminal). `a0` is the start pointer, `a1` is the number of characters to write
@@ -61,7 +61,7 @@ Group 1 - process control, memory control, system info:
 - `SYS_THREAD_CANCEL` (22) - immediately stops a thread in the calling process. `a0` is the thread ID. Returns 0 on success or -1 on error; a later join reports exit code -1
 - `SYS_THREAD_DETACH` (23) - makes a thread in the calling process unjoinable and automatically reclaims its resources after exit. `a0` is the thread ID. Returns 0 on success or -1 if invalid, already joined, or currently being joined
 
-Group 2 - filesystem control:
+Group 1 - filesystem control:
 
 - `SYS_OPEN` (100) - opens a file/directory. `a0` is a zero-terminated path. Returns a descriptor on success, or -1 on error
 - `SYS_READ` (101) - reads bytes from the file at the current offset. `a0` is the file descriptor, `a1` is the destination buffer, `a2` is the number of bytes to read. Returns number of bytes actually read (0 = end of file), or -1 on error. Currently `SYS_READ` is limited to 2 MiB per one call
@@ -80,13 +80,23 @@ Group 2 - filesystem control:
 - `SYS_REALPATH` (114) - creates the absolute, normalized form of a given path. `a0` is a null-terminated input path, `a1` is a pointer to an output buffer, `a2` is the buffer size in bytes. Returns the resulting path's length, -1 if it does not fit or a pointer is invalid
 - `SYS_FSTAT` (115) - retrieves file stats by descriptor. `a0` is the file descriptor, `a1` is the pointer to an output `UStat` structure. Returns 0 on success, -1 if the descriptor is invalid
 
-Group 3 - channel control:
+Group 2 - channel control:
 
 - `SYS_CH_CREATE` (200) - creates a standard output channel. Returns its descriptor (> 0), or -1 if there is no room for another one
 - `SYS_CH_READ` (201) - reads from a channel. Does not wait. `a0` is the channel descriptor, `a1` is the pointer to an output buffer, `a2` is the buffer size in bytes. Returns the number of bytes read (0 = nothing in the channel right now), or -1 if the channel doesn't belong the program or is gone
 - `SYS_CH_STAT` (202) - returns the number of programs that are writing to a channel now (they end by themselves). `a0` is the channel descriptor. Returns -1 on error
 - `SYS_CH_CLOSE` (203) - closes a channel. Programs still writing to it lose their output (their `SYS_WRITE` calls fail). It is also closed at exit. `a0` is the channel descriptor
 - `SYS_CH_WRITE` (204) - sends keys to the programs that write to a channel
+
+Group 3 - network control:
+
+- `SYS_ETH_NDEV` (300) - 
+- `SYS_ETH_DEVINFO` (301) -
+- `SYS_SOC_OPEN` (320) - 
+- `SYS_SOC_BIND` (321) - 
+- `SYS_SOC_CLOSE` (322) - 
+- `SYS_SOC_SENDTO` (323) - 
+- `SYS_SOC_RECVFROM` (324) - 
 
 Extended Set 1 - the graphics protocol:
 

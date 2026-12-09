@@ -116,6 +116,20 @@ Retrieves UTC time by default, or local time when `local` is true.
 
 `void uperror(const(char)* what, const(char)* path, int err)`
 
+`int uethNumDevices()`
+
+`int uethDeviceInfo(size_t index, UEthDeviceInfo* outDeviceInfo)`
+
+`int usocket(uint protocol)`
+
+`int usbind(int sd, ushort port)`
+
+`int usclose(int sd)`
+
+`int ussendto(int sd, IPv4Addr ip, ushort port, const(void)* payload, size_t length)`
+
+`long usrecvfrom(int sd, void* buffer, size_t capacity, IPv4Addr* outIp, ushort* outPort)`
+
 ## ulib.dios.alloc
 
 Heap allocator like C's `malloc`/`free`. Thread-safe.
@@ -193,7 +207,6 @@ Basic input/output functions.
 - `%u` = `ulong`
 - `%x` = `ulong` or `uint` in hexadecimal format. `%0Nx` prints N padding zeroes
 - `%f` = `double` with the current precition (default 6, set with `setStdoutFloatPrecision`).
-
 
 Use `%.*s` to print at most a given number of bytes from a string. The precision argument is an `int`, followed by the string pointer; for example, `uprintf("%.*s", 3, text)` prints at most the first three bytes. A negative precision behaves like `%s`.
 
