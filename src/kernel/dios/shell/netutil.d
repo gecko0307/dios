@@ -274,9 +274,11 @@ private void netPrintMs(ulong us) @nogc nothrow
     cprintf("%u.%02u ms", cast(uint)(us / 1000), cast(uint)(us % 1000 / 10));
 }
 
+extern(C):
+
 /// Finds the MAC of `ip` (the next hop), sending ARP requests as needed.
 /// Returns 1 = resolved, 0 = no answer, -1 = Ctrl+C.
-private int netResolve(EthDevice* dev, const(ubyte)* ip, ubyte* mac) @nogc nothrow
+int netResolve(EthDevice* dev, const(ubyte)* ip, ubyte* mac) @nogc nothrow
 {
     memcpy(netWaitIp.ptr, ip, 4);
     foreach (attempt; 0..3)
@@ -295,8 +297,6 @@ private int netResolve(EthDevice* dev, const(ubyte)* ip, ubyte* mac) @nogc nothr
     }
     return 0;
 }
-
-extern(C):
 
 /// Implements the shell command "ping". `args` is everything after the command name.
 void netPing(const(char)* args) @nogc nothrow
@@ -442,14 +442,13 @@ void netPing(const(char)* args) @nogc nothrow
         cmdStatus = 1;
 }
 
-// ---------------------------------------------------------------------------
-// udp
+// UDP
 
 private __gshared int netUdpSd = -1; // socket the wait callback looks at
 
 private extern(C) bool netUdpReady() @nogc nothrow
 {
-    return udpPending(netUdpSd) > 0;
+    return udpPending(0, netUdpSd) > 0;
 }
 
 private const(char)* netUdpErrorText(long e) @nogc nothrow
@@ -468,9 +467,9 @@ private const(char)* netUdpErrorText(long e) @nogc nothrow
 
 /// Sends one datagram: finds the next hop, resolves its MAC (waiting for ARP if needed), sends.
 /// Returns 1 = sent, 0 = failed (message printed), -1 = Ctrl+C.
-private int netUdpSend(int sd, const(ubyte)* ip, ushort port, const(ubyte)* data, size_t len) @nogc nothrow
+private int netUdpSend(uint pid, int sd, const(ubyte)* ip, ushort port, const(ubyte)* data, size_t len) @nogc nothrow
 {
-    long r = udpSendTo(sd, ip, port, data, len);
+    long r = udpSendTo(pid, sd, ip, port, data, len);
     if (r == UDP_EARP)
     {
         EthDevice* dev;
@@ -482,7 +481,7 @@ private int netUdpSend(int sd, const(ubyte)* ip, ushort port, const(ubyte)* data
             if (w < 0)
                 return -1;
         }
-        r = udpSendTo(sd, ip, port, data, len);
+        r = udpSendTo(pid, sd, ip, port, data, len);
     }
     if (r < 0)
     {
@@ -497,7 +496,7 @@ private int netUdpSend(int sd, const(ubyte)* ip, ushort port, const(ubyte)* data
 /// Returns the sender's address and port and the length through the pointers.
 private bool netUdpShow(int sd, ubyte* ipOut, ushort* portOut, ubyte* buf, size_t cap, size_t* lenOut) @nogc nothrow
 {
-    long n = udpRecvFrom(sd, buf, cap, ipOut, portOut);
+    long n = udpRecvFrom(0, sd, buf, cap, ipOut, portOut);
     if (n < 0)
         return false;
     *lenOut = cast(size_t)n;
@@ -547,13 +546,13 @@ void netUdp(const(char)* args) @nogc nothrow
             cprintf("Usage: udp %s PORT   (1-65535)\n", isListen ? "listen".ptr : "echo".ptr);
             return;
         }
-        int sd = udpOpen();
-        int r = sd < 0 ? sd : udpBind(sd, port);
+        int sd = udpOpen(0);
+        int r = sd < 0 ? sd : udpBind(0, sd, port);
         if (r < 0)
         {
             cmdStatus = 1;
             cprintf("Cannot listen: %s\n", netUdpErrorText(r));
-            udpClose(sd);
+            udpClose(0, sd);
             return;
         }
         netUdpSd = sd;
@@ -568,21 +567,22 @@ void netUdp(const(char)* args) @nogc nothrow
                 cprintf("^C\n");
                 break;
             }
-            while (udpPending(sd) > 0)
+            while (udpPending(0, sd) > 0)
             {
                 ubyte[4] from;
                 ushort fromPort;
                 size_t len;
                 if (!netUdpShow(sd, from.ptr, &fromPort, buf.ptr, buf.length, &len))
                     break;
-                if (isEcho && netUdpSend(sd, from.ptr, fromPort, buf.ptr, len) < 0)
+                if (isEcho && netUdpSend(0, sd, from.ptr, fromPort, buf.ptr, len) < 0)
                     goto done;
             }
         }
     done:
-        if (udpDropped(sd) > 0)
-            cprintf("%u datagram(s) were lost (queue full)\n", cast(uint)udpDropped(sd));
-        udpClose(sd);
+        auto dropped = udpDropped(0, sd);
+        if (dropped > 0)
+            cprintf("%u datagram(s) were lost (queue full)\n", cast(uint)dropped);
+        udpClose(0, sd);
         netUdpSd = -1;
         return;
     }
@@ -609,7 +609,7 @@ void netUdp(const(char)* args) @nogc nothrow
         }
         msg[len++] = '\n';
 
-        int sd = udpOpen();
+        int sd = udpOpen(0);
         if (sd < 0)
         {
             cmdStatus = 1;
@@ -618,9 +618,9 @@ void netUdp(const(char)* args) @nogc nothrow
         }
         netUdpSd = sd;
 
-        if (netUdpSend(sd, ip.ptr, port, msg.ptr, len) > 0)
+        if (netUdpSend(0, sd, ip.ptr, port, msg.ptr, len) > 0)
         {
-            cprintf("Sent %u bytes from port %u\n", cast(uint)len, cast(uint)udpLocalPort(sd));
+            cprintf("Sent %u bytes from port %u\n", cast(uint)len, cast(uint)udpLocalPort(0, sd));
             int w = diagWaitUntil(2000, &netUdpReady);
             if (w < 0)
                 cprintf("^C\n");
@@ -634,7 +634,7 @@ void netUdp(const(char)* args) @nogc nothrow
                 netUdpShow(sd, from.ptr, &fromPort, msg.ptr, msg.length, &got);
             }
         }
-        udpClose(sd);
+        udpClose(0, sd);
         netUdpSd = -1;
         return;
     }

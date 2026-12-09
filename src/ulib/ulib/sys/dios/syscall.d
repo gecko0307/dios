@@ -96,8 +96,16 @@ enum ulong SYS_CH_STAT   = SYS_GROUP2 + 2;
 enum ulong SYS_CH_CLOSE  = SYS_GROUP2 + 3;
 enum ulong SYS_CH_WRITE  = SYS_GROUP2 + 4;
 
-// System calls group 3 (300-399): reserved
+// System calls group 3 (300-399): network and sockets control
 enum ulong SYS_GROUP3 = 300;
+enum ulong SYS_ETH_NDEV    = SYS_GROUP3 + 0;
+enum ulong SYS_ETH_DEVINFO = SYS_GROUP3 + 1;
+// SYS_GROUP3 + 2-19 are reserved for Ethernet-related calls (virtual controller management, custom protocol handlers, VPN...)
+enum ulong SYS_SOC_OPEN     = SYS_GROUP3 + 20;
+enum ulong SYS_SOC_BIND     = SYS_GROUP3 + 21;
+enum ulong SYS_SOC_CLOSE    = SYS_GROUP3 + 22;
+enum ulong SYS_SOC_SENDTO   = SYS_GROUP3 + 23;
+enum ulong SYS_SOC_RECVFROM = SYS_GROUP3 + 24;
 
 // System calls group 4 (400-499): reserved
 enum ulong SYS_GROUP4 = 400;
@@ -230,6 +238,14 @@ enum: int
     TS_WAIT_IPC  = 6
 }
 
+enum uint ETH_MAX_DEVICES = 8;
+enum uint ETH_MAX_DEVICE_NAME_LEN = 64;
+
+enum uint SOC_PROTOCOL_UDP = 0;
+enum uint SOC_MAX_PORT = 65535;
+enum int SOC_OK = 0;
+enum int SOC_EINVAL = -8;
+
 /// 64-bit DIOS timestamp
 struct UDateTime
 {
@@ -261,6 +277,48 @@ struct UDirent
 
 /// Thread entry
 alias UThreadFunction = extern(C) void function(void*);
+
+///
+struct UIPv4Config
+{
+    ubyte[4] address;
+    ubyte[4] netmask;
+    ubyte[4] gateway;
+    ubyte[4] dns; // primary DNS server (0.0.0.0 if unknown)
+}
+
+///
+align(1) struct UEthDeviceInfo
+{
+    char[ETH_MAX_DEVICE_NAME_LEN] name;
+    ushort vendorID;
+    ushort deviceID;
+    ubyte[6] mac;
+    ubyte ipv4Configured;
+    ubyte ipv6Configured;
+    UIPv4Config ipv4;
+}
+
+///
+align(1) struct UInternetAddress
+{
+    ubyte[4] ipv4;
+    ushort port;
+}
+
+/// Outgoing packet payload
+struct UPacketData
+{
+    const(ubyte)* ptr;
+    size_t length;
+}
+
+/// Buffer for an incoming packet payload
+struct UPacketBuffer
+{
+    ubyte* ptr;
+    size_t capacity;
+}
 
 extern(C):
 
@@ -726,4 +784,46 @@ void utargetpath(const(char)* src, const(char)* dst, char* out_, size_t cap) @no
 void usync() @nogc nothrow
 {
     sys_call(SYS_SYNC, 0, 0, 0);
+}
+
+///
+int uethNumDevices() @nogc nothrow
+{
+    return cast(int)sys_call(SYS_ETH_NDEV, 0, 0, 0);
+}
+
+///
+int uethDeviceInfo(size_t index, UEthDeviceInfo* outDeviceInfo) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_ETH_DEVINFO, index, cast(ulong)outDeviceInfo, 0);
+}
+
+///
+int usocket(uint protocol) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_SOC_OPEN, protocol, 0, 0);
+}
+
+///
+int ubind(int sd, ushort port) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_SOC_BIND, cast(ulong)sd, cast(ulong)port, 0);
+}
+
+///
+int ushutdown(int sd) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_SOC_CLOSE, cast(ulong)sd, 0, 0);
+}
+
+///
+int usendto(int sd, const(UInternetAddress)* addr, const(UPacketData)* data) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_SOC_SENDTO, cast(ulong)sd, cast(ulong)addr, cast(ulong)data);
+}
+
+///
+long urecvfrom(int sd, UPacketBuffer* buffer, UInternetAddress* addr) @nogc nothrow
+{
+    return sys_call(SYS_SOC_RECVFROM, cast(ulong)sd, cast(ulong)buffer, cast(ulong)addr);
 }

@@ -44,6 +44,7 @@ import dios.net.ethernet;
 import dios.net.arp;
 import dios.net.ipv4;
 import dios.net.dhcp;
+//import dios.user.proc;
 
 enum UDP_MAX_SOCKETS = 16;
 enum UDP_RX_QUEUE = 4;                       // datagrams kept per socket
@@ -76,6 +77,7 @@ private struct UdpDatagram
 private struct UdpSocket
 {
     bool used;
+    uint ownerPid;       // 0 = kernel, non-zero = user process
     ushort port;         // 0 = not bound yet
     ubyte head;          // next datagram to read
     ubyte count;         // queued datagrams
@@ -148,7 +150,7 @@ ushort udpChecksum(const(ubyte)* srcIp, const(ubyte)* dstIp, const(ubyte)* udp, 
 }
 
 /// Opens a socket. Returns its number or a negative error.
-int udpOpen() @nogc nothrow
+int udpOpen(uint pid) @nogc nothrow
 {
     foreach (i; 0..UDP_MAX_SOCKETS)
     {
@@ -156,6 +158,7 @@ int udpOpen() @nogc nothrow
         {
             memset(&udpSockets[i], 0, UdpSocket.sizeof);
             udpSockets[i].used = true;
+            udpSockets[i].ownerPid = pid;
             return i;
         }
     }
@@ -163,9 +166,11 @@ int udpOpen() @nogc nothrow
 }
 
 /// Binds a socket to a local port (0 = pick a free one). Returns 0 or a negative error.
-int udpBind(int sd, ushort port) @nogc nothrow
+int udpBind(uint pid, int sd, ushort port) @nogc nothrow
 {
-    if (!udpValid(sd) || udpSockets[sd].port != 0)
+    if (!udpValid(sd) || udpSockets[sd].ownerPid != pid)
+        return UDP_EBADF;
+    if (udpSockets[sd].port != 0)
         return UDP_EINVAL;
     if (port == 0)
     {
@@ -179,41 +184,60 @@ int udpBind(int sd, ushort port) @nogc nothrow
     return UDP_OK;
 }
 
-void udpClose(int sd) @nogc nothrow
+int udpClose(uint pid, int sd) @nogc nothrow
 {
-    if (udpValid(sd))
-        udpSockets[sd].used = false;
+    if (udpValid(sd) && udpSockets[sd].ownerPid == pid)
+    {
+        udpSockets[sd] = UdpSocket.init;
+        return UDP_OK;
+    }
+    
+    return UDP_EBADF;
+}
+
+void udpCloseAll(int pid) @nogc nothrow
+{
+    foreach (size_t sd, ref socket; udpSockets)
+    {
+        if (socket.used && socket.ownerPid == pid)
+            udpClose(pid, cast(int)sd);
+    }
 }
 
 /// Local port of a socket, 0 if unbound, negative error if invalid.
-int udpLocalPort(int sd) @nogc nothrow
+int udpLocalPort(uint pid, int sd) @nogc nothrow
 {
-    return udpValid(sd) ? udpSockets[sd].port : UDP_EBADF;
+    return (udpValid(sd) && udpSockets[sd].ownerPid == pid) ?
+        udpSockets[sd].port : UDP_EBADF;
 }
 
 /// Number of datagrams waiting in the socket's queue.
-int udpPending(int sd) @nogc nothrow
+int udpPending(uint pid, int sd) @nogc nothrow
 {
-    return udpValid(sd) ? udpSockets[sd].count : 0;
+    return (udpValid(sd) && udpSockets[sd].ownerPid == pid) ?
+        udpSockets[sd].count : 0;
 }
 
 /// Datagrams dropped because the queue was full.
-ulong udpDropped(int sd) @nogc nothrow
+ulong udpDropped(uint pid, int sd) @nogc nothrow
 {
-    return udpValid(sd) ? udpSockets[sd].dropped : 0;
+    return (udpValid(sd) && udpSockets[sd].ownerPid == pid) ?
+        udpSockets[sd].dropped : 0;
 }
 
 /// Sends a datagram (an unbound socket gets an ephemeral port first).
 /// Returns the number of bytes sent, or a negative error (see UDP_E*).
-long udpSendTo(int sd, const(ubyte)* dstIp, ushort dstPort, const(ubyte)* data, size_t len) @nogc nothrow
+long udpSendTo(uint pid, int sd, const(ubyte)* dstIp, ushort dstPort, const(ubyte)* data, size_t len) @nogc nothrow
 {
-    if (!udpValid(sd) || dstIp is null || (len > 0 && data is null) || dstPort == 0)
+    if (!udpValid(sd) || udpSockets[sd].ownerPid != pid)
         return UDP_EBADF;
+    if (dstIp is null || (len > 0 && data is null) || dstPort == 0)
+        return UDP_EINVAL;
     if (len > UDP_MAX_DGRAM)
         return UDP_EMSGSIZE;
     if (udpSockets[sd].port == 0)
     {
-        int r = udpBind(sd, 0);
+        int r = udpBind(pid, sd, 0);
         if (r < 0)
             return r;
     }
@@ -265,10 +289,12 @@ long udpSendTo(int sd, const(ubyte)* dstIp, ushort dstPort, const(ubyte)* data, 
 /// Takes the oldest datagram from the queue. A datagram longer than bufLen is truncated.
 /// Returns its length (0 is a valid empty datagram), UDP_EAGAIN if the queue is empty.
 /// srcIp (4 bytes) and srcPort may be null.
-long udpRecvFrom(int sd, ubyte* buf, size_t bufLen, ubyte* srcIp, ushort* srcPort) @nogc nothrow
+long udpRecvFrom(uint pid, int sd, ubyte* buf, size_t bufLen, ubyte* srcIp, ushort* srcPort) @nogc nothrow
 {
-    if (!udpValid(sd))
+    if (!udpValid(sd) || udpSockets[sd].ownerPid != pid)
         return UDP_EBADF;
+    if (bufLen > 0 && buf is null)
+        return UDP_EINVAL;
     auto s = &udpSockets[sd];
     if (s.count == 0)
         return UDP_EAGAIN;

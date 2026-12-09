@@ -101,6 +101,7 @@ public
     import dios.user.sys0;
     import dios.user.sys1;
     import dios.user.sys2;
+    import dios.user.sys3;
 }
 
 // Limits
@@ -180,8 +181,16 @@ enum ulong SYS_CH_STAT   = SYS_GROUP2 + 2;
 enum ulong SYS_CH_CLOSE  = SYS_GROUP2 + 3;
 enum ulong SYS_CH_WRITE  = SYS_GROUP2 + 4;
 
-// System calls group 3 (300-399): reserved
-enum ulong SYS_GROUP3   = 300;
+// System calls group 3 (300-399): network and sockets control
+enum ulong SYS_GROUP3      = 300;
+enum ulong SYS_ETH_NDEV    = SYS_GROUP3 + 0;
+enum ulong SYS_ETH_DEVINFO = SYS_GROUP3 + 1;
+// SYS_GROUP3 + 2-19 are reserved for Ethernet-related calls (virtual controller management, custom protocol handlers, VPN...)
+enum ulong SYS_SOC_OPEN     = SYS_GROUP3 + 20;
+enum ulong SYS_SOC_BIND     = SYS_GROUP3 + 21;
+enum ulong SYS_SOC_CLOSE    = SYS_GROUP3 + 22;
+enum ulong SYS_SOC_SENDTO   = SYS_GROUP3 + 23;
+enum ulong SYS_SOC_RECVFROM = SYS_GROUP3 + 24;
 
 // System calls group 4 (400-499): reserved
 enum ulong SYS_GROUP4   = 400;
@@ -1625,6 +1634,22 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysChannelClose(a0);
         case SYS_CH_WRITE:
             return sysChannelWriteIn(a0, a1, a2);
+        
+        // Group 3:
+        case SYS_ETH_NDEV:
+            return sysEthNDev();
+        case SYS_ETH_DEVINFO:
+            return sysEthDevInfo(a0, a1);
+        case SYS_SOC_OPEN:
+            return sysSocOpen(a0);
+        case SYS_SOC_BIND:
+            return sysSocBind(a0, a1);
+        case SYS_SOC_CLOSE:
+            return sysSocClose(a0);
+        case SYS_SOC_SENDTO:
+            return sysSocSendTo(a0, a1, a2);
+        case SYS_SOC_RECVFROM:
+            return sysSocRecvFrom(a0, a1, a2);
         
         // Extended sets:
         default:
