@@ -107,28 +107,29 @@ long sysSocClose(ulong sd) @nogc nothrow
     return udpClose(cur.process.id, cast(int)sd);
 }
 
-/// Finds the MAC of `ip` (the next hop), sending ARP requests as needed.
-/// Returns 1 = resolved, 0 = no answer, -1 = Ctrl+C.
-int sysSocNetResolve(EthDevice* dev, const(ubyte)* ip, ubyte* mac)
-    @nogc nothrow
+/// Waits for the MAC of `ip` (the next hop) to show up in the ARP cache, asking up to 3 times.
+/// `asked`: the caller has just sent the first ARP request itself, so don't repeat it at once.
+/// Returns true if resolved, false after about 2 s. (Ctrl+C needs no handling here: the main loop
+/// marks the process as exiting and this task is simply never scheduled again.)
+bool sysSocNetResolve(EthDevice* dev, const(ubyte)* ip, ubyte* mac, bool asked) @nogc nothrow
 {
     ubyte[4] targetIp;
     memcpy(targetIp.ptr, ip, 4);
     foreach (attempt; 0..3)
     {
         if (arpCacheLookup(targetIp, *cast(ubyte[6]*)mac))
-            return 1;
-        arpRequest(dev, targetIp);
+            return true;
+        if (attempt > 0 || !asked)
+            arpRequest(dev, targetIp);
         ulong deadline = clockNowNs() + 700_000_000UL;
         while (clockNowNs() < deadline)
         {
             if (arpCacheLookup(targetIp, *cast(ubyte[6]*)mac))
-                return 1;
+                return true;
             procYield();
         }
     }
-
-    return 0;
+    return false;
 }
 
 long sysSocSendTo(ulong sd, ulong addr, ulong inData) @nogc nothrow
@@ -138,34 +139,42 @@ long sysSocSendTo(ulong sd, ulong addr, ulong inData) @nogc nothrow
     
     if (!procUserOk(addr, InternetAddress.sizeof, false))
         return SOC_EINVAL;
-    auto iaddr = cast(InternetAddress*)addr;
-    
     if (!procUserOk(inData, PacketData.sizeof, false))
         return SOC_EINVAL;
-    auto data = cast(PacketData*)inData;
     
-    if (data.length > 0 && (data.ptr is null || !procUserOk(cast(ulong)data.ptr, data.length, false)))
-        return SOC_EINVAL;
+    // Local copies: sysSocNetResolve yields, and other threads of the process run meanwhile.
+    // After this point user memory is not touched again.
+    InternetAddress iaddr = *cast(InternetAddress*)addr;
+    PacketData data = *cast(PacketData*)inData;
     
-    auto ip = iaddr.ipv4.ptr;
-    auto r = udpSendTo(cur.process.id, cast(int)sd, ip, iaddr.port, data.ptr, data.length);
+    // Must come before procUserOk(data): it walks the page tables and would freeze the kernel
+    // for a huge data.length
+    if (data.length > UDP_MAX_DGRAM)
+        return UDP_EMSGSIZE;
+    
+    ubyte[UDP_MAX_DGRAM] payload = void;
+    if (data.length > 0)
+    {
+        if (data.ptr is null || !procUserOk(cast(ulong)data.ptr, data.length, false))
+            return SOC_EINVAL;
+        memcpy(payload.ptr, data.ptr, data.length);
+    }
+    
+    auto ip = iaddr.ipv4.ptr; // points into the local copy
+    auto r = udpSendTo(cur.process.id, cast(int)sd, ip, iaddr.port, payload.ptr, data.length);
     if (r == UDP_EARP)
     {
+        // udpSendTo has sent the ARP request. Wait for the answer, then send once more.
         EthDevice* dev;
         ubyte[4] nextHop;
         ubyte[6] mac;
-        if (ipv4Route(ip, &dev, nextHop.ptr))
-        {
-            int w = sysSocNetResolve(dev, nextHop.ptr, mac.ptr);
-            if (w < 0)
-                return -1;
-        }
-        r = udpSendTo(cur.process.id, cast(int)sd, ip, iaddr.port, data.ptr, data.length);
+        if (!ipv4Route(ip, &dev, nextHop.ptr))
+            return UDP_ENOROUTE;
+        if (!sysSocNetResolve(dev, nextHop.ptr, mac.ptr, true))
+            return UDP_EARP; // nobody answered; don't send (and ARP) a third time
+        r = udpSendTo(cur.process.id, cast(int)sd, ip, iaddr.port, payload.ptr, data.length);
     }
-    if (r < 0)
-        return r;
-    else
-        return SOC_OK;
+    return r;
 }
 
 long sysSocRecvFrom(ulong sd, ulong buffer, ulong outaddr) @nogc nothrow
@@ -177,15 +186,20 @@ long sysSocRecvFrom(ulong sd, ulong buffer, ulong outaddr) @nogc nothrow
         return SOC_EINVAL;
     auto buf = cast(PacketBuffer*)buffer;
     
-    if (buf.ptr is null || buf.capacity == 0 || !procUserOk(cast(ulong)buf.ptr, buf.capacity, true))
+    // A datagram never exceeds UDP_MAX_DGRAM, so don't validate (page by page) more than that
+    auto bufMaxCapacity = buf.capacity;
+    if (bufMaxCapacity > UDP_MAX_DGRAM)
+        bufMaxCapacity = UDP_MAX_DGRAM;
+    
+    if (buf.ptr is null || bufMaxCapacity == 0 || !procUserOk(cast(ulong)buf.ptr, bufMaxCapacity, true))
         return SOC_EINVAL;
     
     if (outaddr == 0)
-        return udpRecvFrom(cur.process.id, cast(int)sd, buf.ptr, buf.capacity, null, null);
+        return udpRecvFrom(cur.process.id, cast(int)sd, buf.ptr, bufMaxCapacity, null, null);
     
     if (!procUserOk(outaddr, InternetAddress.sizeof, true))
         return SOC_EINVAL;
     auto outIAddr = cast(InternetAddress*)outaddr;
     
-    return udpRecvFrom(cur.process.id, cast(int)sd, buf.ptr, buf.capacity, outIAddr.ipv4.ptr, &outIAddr.port);
+    return udpRecvFrom(cur.process.id, cast(int)sd, buf.ptr, bufMaxCapacity, outIAddr.ipv4.ptr, &outIAddr.port);
 }

@@ -243,8 +243,21 @@ enum uint ETH_MAX_DEVICE_NAME_LEN = 64;
 
 enum uint SOC_PROTOCOL_UDP = 0;
 enum uint SOC_MAX_PORT = 65535;
-enum int SOC_OK = 0;
-enum int SOC_EINVAL = -8;
+enum uint SOC_UDP_MAX_SOCKETS_PER_PROCESS = 8;
+
+enum: int
+{
+    UDP_OK = 0,
+    UDP_EBADF = -1,      // not an open socket
+    UDP_EMSGSIZE = -2,   // datagram too long
+    UDP_ENOROUTE = -3,   // no configured interface / gateway
+    UDP_EARP = -4,       // next hop not resolved yet: ARP request sent, retry
+    UDP_EAGAIN = -5,     // nothing received
+    UDP_EADDRINUSE = -6, // port already bound (or reserved)
+    UDP_ENOSOCKETS = -7, // table full
+    UDP_EINVAL = -8,
+    UDP_EIO = -9         // the NIC refused the frame
+}
 
 /// 64-bit DIOS timestamp
 struct UDateTime
@@ -279,12 +292,15 @@ struct UDirent
 alias UThreadFunction = extern(C) void function(void*);
 
 ///
+alias IPv4Addr = ubyte[4];
+
+///
 struct UIPv4Config
 {
-    ubyte[4] address;
-    ubyte[4] netmask;
-    ubyte[4] gateway;
-    ubyte[4] dns; // primary DNS server (0.0.0.0 if unknown)
+    IPv4Addr address;
+    IPv4Addr netmask;
+    IPv4Addr gateway;
+    IPv4Addr dns; // primary DNS server (0.0.0.0 if unknown)
 }
 
 ///
@@ -300,23 +316,23 @@ align(1) struct UEthDeviceInfo
 }
 
 ///
-align(1) struct UInternetAddress
+private align(1) struct UInternetAddress
 {
-    ubyte[4] ipv4;
+    IPv4Addr ipv4;
     ushort port;
 }
 
 /// Outgoing packet payload
-struct UPacketData
+private struct UPacketData
 {
-    const(ubyte)* ptr;
+    const(void)* ptr;
     size_t length;
 }
 
 /// Buffer for an incoming packet payload
-struct UPacketBuffer
+private struct UPacketBuffer
 {
-    ubyte* ptr;
+    void* ptr;
     size_t capacity;
 }
 
@@ -805,25 +821,37 @@ int usocket(uint protocol) @nogc nothrow
 }
 
 ///
-int ubind(int sd, ushort port) @nogc nothrow
+int usbind(int sd, ushort port) @nogc nothrow
 {
     return cast(int)sys_call(SYS_SOC_BIND, cast(ulong)sd, cast(ulong)port, 0);
 }
 
 ///
-int ushutdown(int sd) @nogc nothrow
+int usclose(int sd) @nogc nothrow
 {
     return cast(int)sys_call(SYS_SOC_CLOSE, cast(ulong)sd, 0, 0);
 }
 
 ///
-int usendto(int sd, const(UInternetAddress)* addr, const(UPacketData)* data) @nogc nothrow
+int ussendto(int sd, IPv4Addr ip, ushort port, const(void)* payload, size_t length) @nogc nothrow
 {
-    return cast(int)sys_call(SYS_SOC_SENDTO, cast(ulong)sd, cast(ulong)addr, cast(ulong)data);
+    UInternetAddress addr = UInternetAddress(ip, port);
+    UPacketData data = UPacketData(payload, length);
+    return cast(int)sys_call(SYS_SOC_SENDTO, cast(ulong)sd, cast(ulong)&addr, cast(ulong)&data);
 }
 
 ///
-long urecvfrom(int sd, UPacketBuffer* buffer, UInternetAddress* addr) @nogc nothrow
+long usrecvfrom(int sd, void* buffer, size_t capacity, IPv4Addr* outIp, ushort* outPort) @nogc nothrow
 {
-    return sys_call(SYS_SOC_RECVFROM, cast(ulong)sd, cast(ulong)buffer, cast(ulong)addr);
+    UPacketBuffer buf = UPacketBuffer(buffer, capacity);
+    UInternetAddress outAddr;
+    auto res = sys_call(SYS_SOC_RECVFROM, cast(ulong)sd, cast(ulong)&buf, cast(ulong)&outAddr);
+    if (res >= 0)
+    {
+        if (outIp !is null)
+            *outIp = outAddr.ipv4;
+        if (outPort !is null)
+            *outPort = outAddr.port;
+    }
+    return res;
 }
