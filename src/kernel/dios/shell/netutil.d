@@ -37,6 +37,10 @@ DEALINGS IN THE SOFTWARE.
  *   net stats           Packet counters per layer and the last rejection reason (for troubleshooting)
  *
  *   ping [-c N] IP      ICMP echo requests (default 4); Ctrl+C stops
+ *
+ *   udp listen PORT     Print the datagrams that arrive on a UDP port; Ctrl+C stops
+ *   udp echo PORT       Send every datagram back to its sender; Ctrl+C stops
+ *   udp send IP PORT TEXT   Send TEXT (plus a newline) and show a reply if one comes within 2 s
  */
 module dios.shell.netutil;
 
@@ -47,6 +51,7 @@ import dios.net.ipv4;
 import dios.net.arp;
 import dios.net.dhcp;
 import dios.net.icmp;
+import dios.net.udp;
 import dios.x86_64.clock;
 import dios.shell.ctrl;
 
@@ -208,6 +213,9 @@ private void netShowStats() @nogc nothrow
         cast(uint)icmpStats.echoReplies, cast(uint)icmpStats.rxDropped);
     if (icmpStats.lastDrop !is null)
         cprintf("          last drop: %s\n", icmpStats.lastDrop);
+    cprintf("UDP:      delivered %u, no listener %u, queue full %u, bad checksum %u, tx %u (failed %u)\n",
+        cast(uint)udpStats.rxDelivered, cast(uint)udpStats.rxNoListener, cast(uint)udpStats.rxQueueFull,
+        cast(uint)udpStats.rxBadChecksum, cast(uint)udpStats.tx, cast(uint)udpStats.txFailed);
     cprintf("DHCP:     tx %u (failed %u, retransmits %u), rx %u, dropped %u\n",
         cast(uint)dhcpStats.tx, cast(uint)dhcpStats.txFailed, cast(uint)dhcpStats.retransmits,
         cast(uint)dhcpStats.rx, cast(uint)dhcpStats.rxDropped);
@@ -432,6 +440,207 @@ void netPing(const(char)* args) @nogc nothrow
     }
     if (received == 0)
         cmdStatus = 1;
+}
+
+// ---------------------------------------------------------------------------
+// udp
+
+private __gshared int netUdpSd = -1; // socket the wait callback looks at
+
+private extern(C) bool netUdpReady() @nogc nothrow
+{
+    return udpPending(netUdpSd) > 0;
+}
+
+private const(char)* netUdpErrorText(long e) @nogc nothrow
+{
+    switch (cast(int)e)
+    {
+        case UDP_EMSGSIZE:    return "datagram too long";
+        case UDP_ENOROUTE:    return "network is unreachable (see 'net')";
+        case UDP_EARP:        return "next hop does not answer ARP";
+        case UDP_EADDRINUSE:  return "port already in use";
+        case UDP_ENOSOCKETS:  return "no free sockets";
+        case UDP_EIO:         return "the network card refused the frame";
+        default:              return "socket error";
+    }
+}
+
+/// Sends one datagram: finds the next hop, resolves its MAC (waiting for ARP if needed), sends.
+/// Returns 1 = sent, 0 = failed (message printed), -1 = Ctrl+C.
+private int netUdpSend(int sd, const(ubyte)* ip, ushort port, const(ubyte)* data, size_t len) @nogc nothrow
+{
+    long r = udpSendTo(sd, ip, port, data, len);
+    if (r == UDP_EARP)
+    {
+        EthDevice* dev;
+        ubyte[4] nextHop;
+        ubyte[6] mac;
+        if (ipv4Route(ip, &dev, nextHop.ptr))
+        {
+            int w = netResolve(dev, nextHop.ptr, mac.ptr);
+            if (w < 0)
+                return -1;
+        }
+        r = udpSendTo(sd, ip, port, data, len);
+    }
+    if (r < 0)
+    {
+        cmdStatus = 1;
+        cprintf("Send failed: %s\n", netUdpErrorText(r));
+        return 0;
+    }
+    return 1;
+}
+
+/// Prints "IP:PORT (N bytes): text" for the datagram at the head of the socket's queue.
+/// Returns the sender's address and port and the length through the pointers.
+private bool netUdpShow(int sd, ubyte* ipOut, ushort* portOut, ubyte* buf, size_t cap, size_t* lenOut) @nogc nothrow
+{
+    long n = udpRecvFrom(sd, buf, cap, ipOut, portOut);
+    if (n < 0)
+        return false;
+    *lenOut = cast(size_t)n;
+
+    char[121] text;
+    size_t shown = cast(size_t)n < 120 ? cast(size_t)n : 120;
+    foreach (i; 0..shown)
+        text[i] = (buf[i] >= 32 && buf[i] < 127) ? cast(char)buf[i] : '.';
+    while (shown > 0 && (buf[shown - 1] == '\n' || buf[shown - 1] == '\r'))
+        shown--;
+    text[shown] = 0;
+
+    cprintf("%u.%u.%u.%u:%u (%u bytes): %s%s\n",
+        cast(uint)ipOut[0], cast(uint)ipOut[1], cast(uint)ipOut[2], cast(uint)ipOut[3],
+        cast(uint)*portOut, cast(uint)n, text.ptr, n > 120 ? "...".ptr : "".ptr);
+    return true;
+}
+
+private bool netParsePort(const(char)* s, ushort* port, const(char)** after) @nogc nothrow
+{
+    ulong v;
+    const(char)* p = diagParseNumber(s, &v);
+    if (p is null || v < 1 || v > 65535)
+        return false;
+    *port = cast(ushort)v;
+    *after = p;
+    return true;
+}
+
+extern(C):
+
+/// Implements the shell command "udp". `args` is everything after the command name.
+void netUdp(const(char)* args) @nogc nothrow
+{
+    const(char)* rest;
+    ushort port;
+    const(char)* after;
+
+    bool isListen = netMatchWord(args, "listen", &rest);
+    bool isEcho = !isListen && netMatchWord(args, "echo", &rest);
+
+    if (isListen || isEcho)
+    {
+        if (!netParsePort(rest, &port, &after) || !netAtEnd(after))
+        {
+            cmdStatus = 2;
+            cprintf("Usage: udp %s PORT   (1-65535)\n", isListen ? "listen".ptr : "echo".ptr);
+            return;
+        }
+        int sd = udpOpen();
+        int r = sd < 0 ? sd : udpBind(sd, port);
+        if (r < 0)
+        {
+            cmdStatus = 1;
+            cprintf("Cannot listen: %s\n", netUdpErrorText(r));
+            udpClose(sd);
+            return;
+        }
+        netUdpSd = sd;
+        cprintf("%s on UDP port %u (Ctrl+C to stop)\n", isListen ? "Listening".ptr : "Echoing".ptr, cast(uint)port);
+
+        ubyte[UDP_MAX_DGRAM] buf;
+        for (;;)
+        {
+            int w = diagWaitUntil(1000, &netUdpReady);
+            if (w < 0)
+            {
+                cprintf("^C\n");
+                break;
+            }
+            while (udpPending(sd) > 0)
+            {
+                ubyte[4] from;
+                ushort fromPort;
+                size_t len;
+                if (!netUdpShow(sd, from.ptr, &fromPort, buf.ptr, buf.length, &len))
+                    break;
+                if (isEcho && netUdpSend(sd, from.ptr, fromPort, buf.ptr, len) < 0)
+                    goto done;
+            }
+        }
+    done:
+        if (udpDropped(sd) > 0)
+            cprintf("%u datagram(s) were lost (queue full)\n", cast(uint)udpDropped(sd));
+        udpClose(sd);
+        netUdpSd = -1;
+        return;
+    }
+
+    if (netMatchWord(args, "send", &rest))
+    {
+        ubyte[4] ip;
+        const(char)* p = netParseIp(rest, ip.ptr);
+        if (p is null || !netParsePort(p, &port, &after))
+        {
+            cmdStatus = 2;
+            cprintf("Usage: udp send IP PORT TEXT\n");
+            return;
+        }
+        while (*after == ' ' || *after == '\t')
+            after++;
+
+        ubyte[UDP_MAX_DGRAM] msg;
+        size_t len = 0;
+        while (after[len] != 0 && len < msg.length - 1)
+        {
+            msg[len] = cast(ubyte)after[len];
+            len++;
+        }
+        msg[len++] = '\n';
+
+        int sd = udpOpen();
+        if (sd < 0)
+        {
+            cmdStatus = 1;
+            cprintf("Cannot send: %s\n", netUdpErrorText(sd));
+            return;
+        }
+        netUdpSd = sd;
+
+        if (netUdpSend(sd, ip.ptr, port, msg.ptr, len) > 0)
+        {
+            cprintf("Sent %u bytes from port %u\n", cast(uint)len, cast(uint)udpLocalPort(sd));
+            int w = diagWaitUntil(2000, &netUdpReady);
+            if (w < 0)
+                cprintf("^C\n");
+            else if (w == 0)
+                cprintf("No reply within 2 s\n");
+            else
+            {
+                ubyte[4] from;
+                ushort fromPort;
+                size_t got;
+                netUdpShow(sd, from.ptr, &fromPort, msg.ptr, msg.length, &got);
+            }
+        }
+        udpClose(sd);
+        netUdpSd = -1;
+        return;
+    }
+
+    cmdStatus = 2;
+    cprintf("Usage: udp listen PORT | udp echo PORT | udp send IP PORT TEXT\n");
 }
 
 /// Implements the shell command "net". `args` is everything after the command name.

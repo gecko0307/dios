@@ -27,9 +27,8 @@ DEALINGS IN THE SOFTWARE.
 */
 
 /*
- * Internet Control Message Protocol.
- * Answers echo requests and tracks the single outstanding echo request
- * of the shell's "ping" command.
+ * ICMP: answers echo requests (so the host can be pinged) and tracks the
+ * single outstanding echo request of the shell's "ping" command.
  */
 module dios.net.icmp;
 
@@ -46,7 +45,7 @@ enum: ubyte
     ICMP_TIME_EXCEEDED = 11
 }
 
-enum ICMP_HDR = 8; // type, code, checksum, id, seq
+enum ICMP_HDR = 8;                                   // type, code, checksum, id, seq
 enum ICMP_MAX_MSG = ETH_MAX_FRAME - ETH_HDR - IPV4_MIN_HDR;
 
 /// State of the ping in flight. Filled in by icmpHandlePacket().
@@ -73,6 +72,7 @@ struct IcmpStats
 }
 
 __gshared IcmpStats icmpStats;
+private __gshared ulong icmpLastErrorMs; // rate limit for the errors we send
 
 private void icmpDrop(const(char)* why) @nogc nothrow
 {
@@ -183,4 +183,34 @@ bool icmpSendEchoRequest(EthDevice* dev, const(ubyte)* dstMac, const(ubyte)* dst
     pingState.seq = seq;
     pingState.sentUs = clockNowUs();
     return ipv4Send(dev, dstMac, dev.ipv4.address.ptr, dstIp, IPV4_PROTO_ICMP, msg.ptr, len);
+}
+
+/// Answers a datagram for a closed UDP port with "destination unreachable / port unreachable",
+/// quoting the offending IP header and the first 8 bytes of its payload. Only for packets
+/// sent to this host's own address (never for broadcasts), at most one per 100 ms.
+void icmpSendPortUnreachable(EthDevice* dev, const(ubyte)* srcMac,
+                             const(ubyte)* ipPkt, size_t ipLen) @nogc nothrow
+{
+    if (dev is null || !dev.ipv4Configured || ipLen < IPV4_MIN_HDR)
+        return;
+    if (memcmp(ipPkt + 16, dev.ipv4.address.ptr, 4) != 0)
+        return;
+
+    ulong now = nowMs();
+    if (icmpLastErrorMs != 0 && now - icmpLastErrorMs < 100)
+        return;
+    icmpLastErrorMs = now;
+
+    size_t hdrLen = cast(size_t)(ipPkt[0] & 0x0F) * 4;
+    size_t quote = hdrLen + 8;
+    if (quote > ipLen)
+        quote = ipLen;
+
+    ubyte[ICMP_HDR + 60 + 8] msg;
+    memset(msg.ptr, 0, ICMP_HDR);
+    msg[0] = ICMP_DEST_UNREACHABLE;
+    msg[1] = 3; // port unreachable
+    memcpy(msg.ptr + ICMP_HDR, ipPkt, quote);
+    netWrite16(msg.ptr + 2, ipv4Checksum(msg.ptr, ICMP_HDR + quote));
+    ipv4Send(dev, srcMac, dev.ipv4.address.ptr, ipPkt + 12, IPV4_PROTO_ICMP, msg.ptr, ICMP_HDR + quote);
 }

@@ -37,6 +37,7 @@ import dios.memory.mem;
 import dios.net.ethernet;
 import dios.net.dhcp;
 import dios.net.icmp;
+import dios.net.udp;
 
 __gshared immutable(ubyte)[4] IPV4_ADDR_ZERO = [0, 0, 0, 0];
 __gshared immutable(ubyte)[4] IPV4_ADDR_BROADCAST = [255, 255, 255, 255];
@@ -163,7 +164,7 @@ bool ipv4Send(EthDevice* dev, const(ubyte)* dstMac,
     return ethSend(dev, dstMac, ETH_TYPE_IPV4, pkt.ptr, total);
 }
 
-/// Sends a UDP datagram. The UDP checksum is left 0 (optional in IPv4).
+/// Sends a UDP datagram (with the checksum).
 bool ipv4SendUdp(EthDevice* dev, const(ubyte)* dstMac,
                  const(ubyte)* srcIp, const(ubyte)* dstIp,
                  ushort srcPort, ushort dstPort,
@@ -181,7 +182,27 @@ bool ipv4SendUdp(EthDevice* dev, const(ubyte)* dstMac,
     if (len > 0)
         memcpy(dgram.ptr + UDP_HDR, data, len);
 
+    ushort sum = udpChecksum(srcIp, dstIp, dgram.ptr, udpLen);
+    netWrite16(dgram.ptr + 6, sum == 0 ? 0xFFFF : sum); // 0 would mean "no checksum"
+
     return ipv4Send(dev, dstMac, srcIp, dstIp, IPV4_PROTO_UDP, dgram.ptr, udpLen);
+}
+
+/// True for 255.255.255.255 and for the directed broadcast address of dev's subnet
+/// (our network bits, all host bits set; e.g. 192.168.1.255 on a /24).
+bool ipv4IsBroadcast(EthDevice* dev, const(ubyte)* ip) @nogc nothrow
+{
+    bool limited = true;
+    bool directed = true;
+    bool hostBits = false; // a /32 has no host bits, so there is no directed broadcast
+    foreach (i; 0..4)
+    {
+        ubyte mask = dev.ipv4.netmask[i];
+        if (ip[i] != 0xFF) limited = false;
+        if (((ip[i] ^ dev.ipv4.address[i]) & mask) != 0 || (ip[i] | mask) != 0xFF) directed = false;
+        if (mask != 0xFF) hostBits = true;
+    }
+    return limited || (directed && hostBits);
 }
 
 /// Picks the interface and next hop for a destination: on-link if some configured
@@ -218,28 +239,43 @@ bool ipv4Route(const(ubyte)* dst, EthDevice** devOut, ubyte* nextHop) @nogc noth
     return false;
 }
 
-/// UDP demultiplexer.
-private void ipv4HandleUdp(EthDevice* dev, const(ubyte)* srcIp, const(ubyte)* dstIp,
+/// UDP demultiplexer. `ipPkt` is the whole IPv4 packet (needed for ICMP errors).
+private void ipv4HandleUdp(EthDevice* dev, const(ubyte)* srcMac,
+                           const(ubyte)* ipPkt, size_t ipLen,
+                           const(ubyte)* srcIp, const(ubyte)* dstIp,
                            const(ubyte)* udp, size_t udpAvail) @nogc nothrow
 {
     if (udpAvail < UDP_HDR)
         return ipv4Drop("UDP datagram too short");
 
+    ushort srcPort = netRead16(udp);
     ushort dstPort = netRead16(udp + 2);
     size_t udpLen = netRead16(udp + 4);
     if (udpLen < UDP_HDR || udpLen > udpAvail)
         return ipv4Drop("bad UDP length");
+
+    // A zero checksum field means the sender did not compute one
+    if (netRead16(udp + 6) != 0 && udpChecksum(srcIp, dstIp, udp, udpLen) != 0)
+    {
+        udpStats.rxBadChecksum++;
+        return ipv4Drop("UDP checksum mismatch");
+    }
     ipv4Stats.rxUdp++;
 
-    switch (dstPort)
+    const(ubyte)* data = udp + UDP_HDR;
+    size_t dataLen = udpLen - UDP_HDR;
+
+    if (dstPort == DHCP_CLIENT_PORT)
     {
-        case DHCP_CLIENT_PORT:
-            dhcpHandlePacket(dev, udp + UDP_HDR, udpLen - UDP_HDR);
-            break;
-        default:
-            ipv4Drop("UDP port has no listener"); // no sockets yet
-            break;
+        dhcpHandlePacket(dev, data, dataLen);
+        return;
     }
+
+    if (udpDeliver(srcIp, srcPort, dstPort, data, dataLen))
+        return;
+
+    ipv4Drop("UDP port has no listener");
+    icmpSendPortUnreachable(dev, srcMac, ipPkt, ipLen);
 }
 
 /// IPv4 packet handler.
@@ -279,23 +315,16 @@ void ipv4HandlePacket(EthDevice* dev,
     // answer to the offered address; only the DHCP client looks at such packets.
     if (dev.ipv4Configured)
     {
-        bool mine = true;
-        bool limitedBcast = true;
-        bool directedBcast = true;
-        foreach (i; 0..4)
-        {
-            if (dstIp[i] != dev.ipv4.address[i]) mine = false;
-            if (dstIp[i] != 0xFF) limitedBcast = false;
-            if ((dstIp[i] | cast(ubyte)~dev.ipv4.netmask[i]) != 0xFF) directedBcast = false;
-        }
-        if (!mine && !limitedBcast && !directedBcast)
+        bool mine = memcmp(dstIp, dev.ipv4.address.ptr, 4) == 0;
+        bool bcast = ipv4IsBroadcast(dev, dstIp);
+        if (!mine && !bcast)
             return ipv4Drop("destination is not this host");
     }
 
     switch (payload[9])
     {
         case IPV4_PROTO_UDP:
-            ipv4HandleUdp(dev, srcIp, dstIp, payload + hdrLen, totalLen - hdrLen);
+            ipv4HandleUdp(dev, srcMac, payload, totalLen, srcIp, dstIp, payload + hdrLen, totalLen - hdrLen);
             break;
         case IPV4_PROTO_ICMP:
             icmpHandlePacket(dev, srcMac, srcIp, dstIp, payload[8], payload + hdrLen, totalLen - hdrLen);
