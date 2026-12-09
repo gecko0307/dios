@@ -22,4 +22,5 @@ These programs are available in `/bin` directory and are recognized as commands 
 - `gterm` - graphical terminal.
 - `image [PATH]` - displays an image (only TGA format is supported currently).
 - `blackboard` - a tiny sketching application.
-- `gs PATH [-- ARGS]` - executes a script in GScript 3 language
+- `gs PATH [-- ARGS]` - executes a script in GScript 3 language.
+- `udpsend X.X.X.X PORT MESSAGE` - sends a plain text message to a given address via UDP.
