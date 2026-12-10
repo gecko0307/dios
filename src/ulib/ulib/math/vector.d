@@ -91,7 +91,7 @@ struct Vector(T, int size)
     * Vector constructor.
     * Supports initializing from vector of arbitrary length and optional scalars
     */
-    this (T2, int size2, Args...)(Vector!(T2, size2) v, Args scalars)
+    this(T2, int size2, Args...)(Vector!(T2, size2) v, Args scalars) nothrow @nogc
         if (Args.length == 0 || allSatisfy!(isNumeric, Args))
     {
         static if (size2 >= size)
@@ -123,7 +123,7 @@ struct Vector(T, int size)
    /**
     * Dynamic array constructor
     */
-    this (A)(A[] arr)
+    this (A)(A[] arr) nothrow @nogc
         if (isNumeric!A)
     {
         if (arr.length >= size)
@@ -141,7 +141,7 @@ struct Vector(T, int size)
    /**
     * Static array constructor
     */
-    this (A, size_t arrSize)(A[arrSize] arr)
+    this (A, size_t arrSize)(A[arrSize] arr) nothrow @nogc
         if (isNumeric!A)
     {
         static if (arrSize >= size)
@@ -159,7 +159,7 @@ struct Vector(T, int size)
    /**
     * Variadic constructor
     */
-    this (Args...)(Args components)
+    this (Args...)(Args components) nothrow @nogc
         if (Args.length == 0 || allSatisfy!(isNumeric, Args))
     {
         static foreach(i; 0..size)
@@ -185,7 +185,7 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) = Vector!(T,size2)
     */
-    void opAssign(T2, int size2)(Vector!(T2,size2) v)
+    void opAssign(T2, int size2)(Vector!(T2,size2) v) nothrow @nogc
     {
         static if (size2 >= size)
         {
@@ -202,7 +202,7 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) = Vector!(T,size2) for enums
     */
-    void opAssign(T2)(T2 ev) if (is(T2 == enum))
+    void opAssign(T2)(T2 ev) nothrow @nogc if (is(T2 == enum))
     {
         opAssign(cast(OriginalType!T2)ev);
     }
@@ -210,7 +210,8 @@ struct Vector(T, int size)
    /**
     * -Vector!(T,size)
     */
-    Vector!(T,size) opUnary(string s) () const if (s == "-")
+    Vector!(T,size) opUnary(string s)() nothrow @nogc const
+        if (s == "-")
     {
         Vector!(T,size) res;
         static foreach(i; 0..size)
@@ -221,7 +222,8 @@ struct Vector(T, int size)
    /**
     * +Vector!(T,size)
     */
-    Vector!(T,size) opUnary(string s) () const if (s == "+")
+    Vector!(T,size) opUnary(string s)() nothrow @nogc const
+        if (s == "+")
     {
         return Vector!(T,size)(this);
     }
@@ -229,7 +231,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) + Vector!(T,size)
     */
-    Vector!(T,size) opBinary(string op)(Vector!(T,size) v) const if (op == "+")
+    Vector!(T,size) opBinary(string op)(Vector!(T,size) v) nothrow @nogc const
+        if (op == "+")
     {
         Vector!(T,size) res;
         static foreach(i; 0..size)
@@ -240,7 +243,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) - Vector!(T,size)
     */
-    Vector!(T,size) opBinary(string op)(Vector!(T,size) v) const if (op == "-")
+    Vector!(T,size) opBinary(string op)(Vector!(T,size) v) nothrow @nogc const
+        if (op == "-")
     {
         Vector!(T,size) res;
         static foreach(i; 0..size)
@@ -251,7 +255,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) * Vector!(T,size)
     */
-    Vector!(T,size) opBinary(string op)(Vector!(T,size) v) const if (op == "*")
+    Vector!(T,size) opBinary(string op)(Vector!(T,size) v) nothrow @nogc const
+        if (op == "*")
     {
         Vector!(T,size) res;
         static foreach(i; 0..size)
@@ -262,7 +267,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) / Vector!(T,size)
     */
-    Vector!(T,size) opBinary(string op)(Vector!(T,size) v) const if (op == "/")
+    Vector!(T,size) opBinary(string op)(Vector!(T,size) v) nothrow @nogc const
+        if (op == "/")
     {
         Vector!(T,size) res;
         static foreach(i; 0..size)
@@ -273,7 +279,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) + T
     */
-    Vector!(T,size) opBinary(string op)(T t) const if (op == "+")
+    Vector!(T,size) opBinary(string op)(T t) nothrow @nogc const
+        if (op == "+")
     {
         Vector!(T,size) res;
         static foreach(i; 0..size)
@@ -284,7 +291,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) - T
     */
-    Vector!(T,size) opBinary(string op)(T t) const if (op == "-")
+    Vector!(T,size) opBinary(string op)(T t) nothrow @nogc const
+        if (op == "-")
     {
         Vector!(T,size) res;
         static foreach(i; 0..size)
@@ -295,7 +303,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) * T
     */
-    Vector!(T,size) opBinary(string op)(T t) const if (op == "*")
+    Vector!(T,size) opBinary(string op)(T t) nothrow @nogc const
+        if (op == "*")
     {
         Vector!(T,size) res;
         static foreach(i; 0..size)
@@ -306,7 +315,7 @@ struct Vector(T, int size)
    /**
     * T * Vector!(T,size)
     */
-    Vector!(T,size) opBinaryRight(string op) (T t) const
+    Vector!(T,size) opBinaryRight(string op) (T t) nothrow @nogc const
         if (op == "*" && isNumeric!T)
     {
         Vector!(T,size) res;
@@ -318,7 +327,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) / T
     */
-    Vector!(T,size) opBinary(string op)(T t) const if (op == "/")
+    Vector!(T,size) opBinary(string op)(T t) nothrow @nogc const
+        if (op == "/")
     {
         Vector!(T,size) res;
         static foreach(i; 0..size)
@@ -329,7 +339,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) % T
     */
-    Vector!(T,size) opBinary(string op, T2) (T2 t) const if (op == "%")
+    Vector!(T,size) opBinary(string op, T2) (T2 t) nothrow @nogc const
+        if (op == "%")
     {
         Vector!(T,size) res;
         static foreach(i; 0..size)
@@ -340,7 +351,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) += Vector!(T,size)
     */
-    Vector!(T,size) opOpAssign(string op)(Vector!(T,size) v) if (op == "+")
+    Vector!(T,size) opOpAssign(string op)(Vector!(T,size) v) nothrow @nogc
+        if (op == "+")
     {
         static foreach(i; 0..size)
             arrayof[i] += v.arrayof[i];
@@ -350,7 +362,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) -= Vector!(T,size)
     */
-    Vector!(T,size) opOpAssign(string op)(Vector!(T,size) v) if (op == "-")
+    Vector!(T,size) opOpAssign(string op)(Vector!(T,size) v) nothrow @nogc
+        if (op == "-")
     {
         static foreach(i; 0..size)
             arrayof[i] -= v.arrayof[i];
@@ -360,7 +373,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) *= Vector!(T,size)
     */
-    Vector!(T,size) opOpAssign(string op)(Vector!(T,size) v) if (op == "*")
+    Vector!(T,size) opOpAssign(string op)(Vector!(T,size) v) nothrow @nogc 
+        if (op == "*")
     {
         static foreach(i; 0..size)
             arrayof[i] *= v.arrayof[i];
@@ -370,7 +384,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) /= Vector!(T,size)
     */
-    Vector!(T,size) opOpAssign(string op)(Vector!(T,size) v) if (op == "/")
+    Vector!(T,size) opOpAssign(string op)(Vector!(T,size) v) nothrow @nogc
+        if (op == "/")
     {
         static foreach(i; 0..size)
             arrayof[i] /= v.arrayof[i];
@@ -380,7 +395,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) += T
     */
-    Vector!(T,size) opOpAssign(string op)(T t) if (op == "+")
+    Vector!(T,size) opOpAssign(string op)(T t) nothrow @nogc
+        if (op == "+")
     {
         static foreach(i; 0..size)
             arrayof[i] += t;
@@ -390,7 +406,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) -= T
     */
-    Vector!(T,size) opOpAssign(string op)(T t) if (op == "-")
+    Vector!(T,size) opOpAssign(string op)(T t) nothrow @nogc
+        if (op == "-")
     {
         static foreach(i; 0..size)
             arrayof[i] -= t;
@@ -400,7 +417,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) *= T
     */
-    Vector!(T,size) opOpAssign(string op)(T t) if (op == "*")
+    Vector!(T,size) opOpAssign(string op)(T t) nothrow @nogc
+        if (op == "*")
     {
         static foreach(i; 0..size)
             arrayof[i] *= t;
@@ -410,7 +428,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) /= T
     */
-    Vector!(T,size) opOpAssign(string op)(T t) if (op == "/")
+    Vector!(T,size) opOpAssign(string op)(T t) nothrow @nogc
+        if (op == "/")
     {
         static foreach(i; 0..size)
             arrayof[i] /= t;
@@ -420,7 +439,8 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size) %= T
     */
-    Vector!(T,size) opOpAssign(string op, T2)(T2 t) if (op == "%")
+    Vector!(T,size) opOpAssign(string op, T2)(T2 t) nothrow @nogc
+        if (op == "%")
     {
         static foreach(i; 0..size)
             arrayof[i] %= t;
@@ -430,7 +450,7 @@ struct Vector(T, int size)
    /**
     * T = Vector!(T,size)[index]
     */
-    auto ref T opIndex(this X)(size_t index)
+    auto ref T opIndex(this X)(size_t index) nothrow @nogc 
     in
     {
         assert ((0 <= index) && (index < size),
@@ -444,7 +464,7 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size)[index] = T
     */
-    void opIndexAssign(T n, size_t index)
+    void opIndexAssign(T n, size_t index) nothrow @nogc 
     in
     {
         assert ((0 <= index) && (index < size),
@@ -458,7 +478,7 @@ struct Vector(T, int size)
    /**
     * T[] = Vector!(T,size)[index1..index2]
     */
-    auto opSlice(this X)(size_t index1, size_t index2)
+    auto opSlice(this X)(size_t index1, size_t index2) nothrow @nogc 
     in
     {
         assert ((0 <= index1) || (index1 < 3) || (0 <= index2) || (index2 < 3) || (index1 < index2),
@@ -472,7 +492,7 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size)[index1..index2] = T
     */
-    T opSliceAssign(T t, size_t index1, size_t index2)
+    T opSliceAssign(T t, size_t index1, size_t index2) nothrow @nogc 
     in
     {
         assert ((0 <= index1) || (index1 < 3) || (0 <= index2) || (index2 < 3) || (index1 < index2),
@@ -487,7 +507,7 @@ struct Vector(T, int size)
    /**
     * T = Vector!(T,size)[]
     */
-    auto opSlice(this X)()
+    auto opSlice(this X)() nothrow @nogc 
     {
         return arrayof[];
     }
@@ -495,7 +515,7 @@ struct Vector(T, int size)
    /**
     * Vector!(T,size)[] = T
     */
-    T opSliceAssign(T t)
+    T opSliceAssign(T t) nothrow @nogc 
     {
         static foreach(i; 0..size)
             arrayof[i] = t;
@@ -505,7 +525,7 @@ struct Vector(T, int size)
     /**
      * Get vector length squared
      */
-    @property T lengthsqr() const
+    @property T lengthsqr() nothrow @nogc const
     {
         T res = 0;
         foreach (component; arrayof)
@@ -516,7 +536,7 @@ struct Vector(T, int size)
     /**
      * Get vector length
      */
-    @property T length() const
+    @property T length() nothrow @nogc const
     {
         static if (isFloatingPoint!T)
         {
@@ -537,7 +557,7 @@ struct Vector(T, int size)
     /**
      * Set vector length to 1
      */
-    void normalize()
+    void normalize() nothrow @nogc 
     {
         static if (isFloatingPoint!T)
         {
@@ -564,7 +584,7 @@ struct Vector(T, int size)
     /**
      * Return normalized copy
      */
-    @property Vector!(T,size) normalized() const
+    @property Vector!(T,size) normalized() nothrow @nogc const
     {
         Vector!(T,size) res = this;
         res.normalize();
@@ -574,7 +594,7 @@ struct Vector(T, int size)
     /**
      * Clamp components to min/max value
      */
-    void clamp(T minv, T maxv)
+    void clamp(T minv, T maxv) nothrow @nogc 
     {
         foreach (ref v; arrayof)
             v = .clamp(v, minv, maxv);
@@ -583,7 +603,7 @@ struct Vector(T, int size)
     /**
      * Return true if all components are zero
      */
-    @property bool isZero() const
+    @property bool isZero() nothrow @nogc const
     {
         static foreach(i; 0..size)
         {
@@ -596,7 +616,7 @@ struct Vector(T, int size)
     /**
      * Printer method for stdout.
      */
-    void print(OutputFileStream stream) @nogc nothrow
+    void print(OutputFileStream stream) nothrow @nogc const
     {
         .print(stream, arrayof);
     }
@@ -651,7 +671,7 @@ struct Vector(T, int size)
                          i2 = i(p[2]),
                          i3 = i(p[3]);
 
-            @property auto ref opDispatch(this X)()
+            @property auto ref opDispatch(this X)() nothrow @nogc
             {
                 static if (s.length == 4)
                     return Vector!(T,4)(arrayof[i0], arrayof[i1], arrayof[i2], arrayof[i3]);
@@ -661,7 +681,7 @@ struct Vector(T, int size)
                     return Vector!(T,2)(arrayof[i0], arrayof[i1]);
             }
 
-            @property void opDispatch(this X, T2, alias n)(Vector!(T2, n) vec)
+            @property void opDispatch(this X, T2, alias n)(Vector!(T2, n) vec) nothrow @nogc
                 if (s.length == n)
             {
                 static if (s.length == 4)
@@ -683,7 +703,7 @@ struct Vector(T, int size)
         }
     }
 
-    private static bool isValidSwizzle(string s)
+    private static bool isValidSwizzle(string s) nothrow @nogc
     {
         if (s.length < 2)
             return false;
@@ -715,7 +735,7 @@ struct Vector(T, int size)
     * Symbolic element access
     */
     pragma(inline, true)
-    private static string elements(string[4] letters) @property
+    private static string elements(string[4] letters) nothrow @property
     do
     {
         string res;
@@ -748,12 +768,11 @@ struct Vector(T, int size)
     }
 }
 
-
 /**
  * Dot product
  */
 pragma(inline, true)
-T dot(T, int size) (Vector!(T,size) a, Vector!(T,size) b)
+T dot(T, int size) (Vector!(T,size) a, Vector!(T,size) b) nothrow @nogc
 do
 {
     static if (size == 1)
@@ -798,7 +817,8 @@ unittest
  * Cross product
  */
 pragma(inline, true)
-Vector!(T,size) cross(T, int size) (Vector!(T,size) a, Vector!(T,size) b) if (size == 3)
+Vector!(T,size) cross(T, int size) (Vector!(T,size) a, Vector!(T,size) b) nothrow @nogc
+    if (size == 3)
 do
 {
     return Vector!(T,size)
@@ -813,7 +833,8 @@ do
  * Cross product for 4-vectors
  */
 pragma(inline, true)
-Vector!(T,size) cross(T, int size) (Vector!(T,size) a, Vector!(T,size) b, Vector!(T,size) c) if (size == 4)
+Vector!(T,size) cross(T, int size) (Vector!(T,size) a, Vector!(T,size) b, Vector!(T,size) c) nothrow @nogc
+    if (size == 4)
 do
 {
     return Vector!(T,size)
@@ -840,7 +861,7 @@ do
 /**
  * Compute normal of a plane from three points
  */
-Vector!(T,3) planeNormal(T) (Vector!(T,3) p1, Vector!(T,3) p2, Vector!(T,3) p3)
+Vector!(T,3) planeNormal(T) (Vector!(T,3) p1, Vector!(T,3) p2, Vector!(T,3) p3) nothrow @nogc
 do
 {
     Vector!(T,3) vec1 = Vector!(T,3)(p1 - p2);
@@ -866,7 +887,7 @@ unittest
 /**
  *
  */
-void rotateAroundAxis(T) (ref Vector!(T,3) V, Vector!(T,3) P, Vector!(T,3) D, T angle)
+void rotateAroundAxis(T) (ref Vector!(T,3) V, Vector!(T,3) P, Vector!(T,3) D, T angle) nothrow @nogc
 {
     T axx,axy,axz,ax1;
     T ayx,ayy,ayz,ay1;
@@ -921,7 +942,8 @@ void rotateAroundAxis(T) (ref Vector!(T,3) V, Vector!(T,3) P, Vector!(T,3) D, T 
 /**
  * Compute distance between two 2D points
  */
-T distance(T) (Vector!(T,2) a, Vector!(T,2) b)
+pragma(inline, true)
+T distance(T) (Vector!(T,2) a, Vector!(T,2) b) nothrow @nogc
 do
 {
     T dx = a.x - b.x;
@@ -932,7 +954,8 @@ do
 /**
  * Compute squared distance between two 2D points
  */
-T distancesqr(T) (Vector!(T,2) a, Vector!(T,2) b)
+pragma(inline, true)
+T distancesqr(T) (Vector!(T,2) a, Vector!(T,2) b) nothrow @nogc
 do
 {
     T dx = a.x - b.x;
@@ -943,7 +966,8 @@ do
 /**
  * Compute distance between two 3D points
  */
-T distance(T) (Vector!(T,3) a, Vector!(T,3) b)
+pragma(inline, true)
+T distance(T) (Vector!(T,3) a, Vector!(T,3) b) nothrow @nogc
 do
 {
     T dx = a.x - b.x;
@@ -955,7 +979,8 @@ do
 /**
  * Compute squared distance between two 3D points
  */
-T distancesqr(T) (Vector!(T,3) a, Vector!(T,3) b)
+pragma(inline, true)
+T distancesqr(T) (Vector!(T,3) a, Vector!(T,3) b) nothrow @nogc
 do
 {
     T dx = a.x - b.x;
@@ -968,7 +993,7 @@ do
 /**
  * Random unit length 2-vector
  */
-Vector!(T,2) randomUnitVector2(T)()
+Vector!(T,2) randomUnitVector2(T)() nothrow @nogc
 {
     // TODO: use dlib.random
     float azimuth = random!T() * 2 * PI;
@@ -978,7 +1003,7 @@ Vector!(T,2) randomUnitVector2(T)()
 /**
  * Random unit length 3-vector
  */
-Vector!(T,3) randomUnitVector3(T)()
+Vector!(T,3) randomUnitVector3(T)() nothrow @nogc
 {
      // TODO: use dlib.random
     float z = (2 * random!T()) - 1;
@@ -990,7 +1015,7 @@ Vector!(T,3) randomUnitVector3(T)()
  * Spherical linear interpolation
  * (simple lerp is in dlib.math.interpolation)
  */
-Vector!(T,3) slerp(T) (Vector!(T,3) a, Vector!(T,3) b, T t)
+Vector!(T,3) slerp(T) (Vector!(T,3) a, Vector!(T,3) b, T t) nothrow @nogc
 {
     T dp = dot(a, b);
     dp = clamp(dp, -1.0, 1.0);
@@ -1003,7 +1028,8 @@ Vector!(T,3) slerp(T) (Vector!(T,3) a, Vector!(T,3) b, T t)
 /**
  * Gradually decrease vector to zero length
  */
-Vector!(T,3) vectorDecreaseToZero(T) (Vector!(T,3) vector, T step)
+pragma(inline, true)
+Vector!(T,3) vectorDecreaseToZero(T) (Vector!(T,3) vector, T step) nothrow @nogc
 {
     foreach (ref component; vector.arrayof)
     {
@@ -1018,7 +1044,8 @@ Vector!(T,3) vectorDecreaseToZero(T) (Vector!(T,3) vector, T step)
 /**
  * Is all elements almost zero
  */
-bool isAlmostZero(Vector3f v)
+pragma(inline, true)
+bool isAlmostZero(Vector3f v) nothrow @nogc
 {
     return (isConsiderZero(v.x) &&
             isConsiderZero(v.y) &&
@@ -1028,7 +1055,8 @@ bool isAlmostZero(Vector3f v)
 /**
  *
  */
-Vector!(T,3) reflect(T)(Vector!(T,3) I, Vector!(T,3) N)
+pragma(inline, true)
+Vector!(T,3) reflect(T)(Vector!(T,3) I, Vector!(T,3) N) nothrow @nogc
 {
     return I - N * dot(N, I) * 2.0;
 }
@@ -1036,7 +1064,8 @@ Vector!(T,3) reflect(T)(Vector!(T,3) I, Vector!(T,3) N)
 /**
  *
  */
-Vector!(T,3) refract(T)(Vector!(T,3) I, Vector!(T,3) N, T r)
+pragma(inline, true)
+Vector!(T,3) refract(T)(Vector!(T,3) I, Vector!(T,3) N, T r) nothrow @nogc
 {
     T d = 1.0 - r * r * (1.0 - dot(N, I) * dot(N, I));
     if (d < 0.0)
@@ -1047,7 +1076,8 @@ Vector!(T,3) refract(T)(Vector!(T,3) I, Vector!(T,3) N, T r)
 /**
  *
  */
-Vector!(T,3) faceforward(T)(Vector!(T,3) N, Vector!(T,3) I, Vector!(T,3) Nref)
+pragma(inline, true)
+Vector!(T,3) faceforward(T)(Vector!(T,3) N, Vector!(T,3) I, Vector!(T,3) Nref) nothrow @nogc
 {
     return dot(Nref, I) < 0.0 ? N : -N;
 }
