@@ -6,7 +6,7 @@ On top of u-functions a partial [RTLD](https://github.com/gecko0307/rtld) port i
 
 ## Feature List
 
-- System calls organized into groups. Group 0 covers process, thread, and memory management; Group 1 handles file system requests; Group 2 manages channels which allow an application to read the standard output of other applications. There is also support for 4 extended sets of system calls, with the first extension reserved for the kernel's graphical protocol.
+- System calls organized into groups. Group 0 covers process, thread, and memory management; Group 1 handles file system requests; Group 2 manages channels which allow an application to read the standard output of other applications; Group 3 manages networking. There is also support for 4 extended sets of system calls, with the first extension reserved for the kernel's graphical protocol.
 - Atomic operations.
 - A thread-safe dynamic memory allocator.
 - A minimal D runtime (`object.d`) that allows to write applications in full-featured D rather than a stripped-down `betterC` subset. It includes support for classes, dynamic casting, `TypeInfo`, and more. The code for `object.d` is taken almost verbatim from RTLD project. The runtime implements a low-level stub that prepares the environment for the standard D entry point, allowing applications to use the familiar `void main(string[] args)` function.
