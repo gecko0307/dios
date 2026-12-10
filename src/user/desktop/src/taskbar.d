@@ -122,7 +122,7 @@ private void drawIcon(Taskbar* bar, Canvas* canvas, const(TaskbarIcon)* icon, in
         uint a = pix >> 24;
         if (a == 0)
             continue;
-        uint color = (a == 255) ? (pix & 0x00FFFFFF) : blendCursorPixel(pix, dst);
+        uint color = (a == 255) ? (pix & 0x00FFFFFF) : blendPixel(pix, dst);
         canvas.setPixel(dstx, dsty, color);
     }
 }
@@ -135,7 +135,7 @@ private uint div255(uint x) @nogc nothrow
     return (x + (x >> 8)) >> 8;
 }
 
-private uint blendCursorPixel(uint src, uint dst) @nogc nothrow
+private uint blendPixel(uint src, uint dst) @nogc nothrow
 {
     uint a = src >> 24;
     uint ia = 255 - a;

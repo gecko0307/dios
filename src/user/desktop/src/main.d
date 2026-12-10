@@ -30,6 +30,7 @@ module main;
  * Work-in-progress.
  */
 
+import ulib.logger;
 import ulib.sys.dios;
 import ulib.gfx;
 import image;
@@ -134,6 +135,10 @@ void applyScreen(
 
 int main(string[] args)
 {
+    setLogFilename("/home/desktop.log");
+    scope(exit)
+        logFinalize();
+    
     if (utaskfind("desktop") != ugetpid())
     {
         uprintf("Desktop manager is already running");

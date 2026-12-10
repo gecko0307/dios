@@ -36,6 +36,7 @@ DEALINGS IN THE SOFTWARE.
 module ulib.text.utils;
 
 import ulib.core.memory;
+import ulib.text.ascii;
 
 /// Make an copy of a string in unmanaged memory
 T[] copy(T)(T[] b)
@@ -98,4 +99,19 @@ bool endsWith(const(char)[] s, const(char)[] suffix) pure nothrow @nogc @safe
         return false;
 
     return s[$ - suffix.length .. $] == suffix;
+}
+
+/// Returns a slice of `s` without leading and trailing whitespace.
+inout(char)[] strip(inout(char)[] s) pure nothrow @nogc
+{
+    size_t start = 0;
+    size_t end = s.length;
+
+    while (start < end && isWhitespace(s[start]))
+        ++start;
+
+    while (end > start && isWhitespace(s[end - 1]))
+        --end;
+
+    return s[start .. end];
 }

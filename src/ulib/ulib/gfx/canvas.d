@@ -28,6 +28,8 @@ DEALINGS IN THE SOFTWARE.
 
 module ulib.gfx.canvas;
 
+import ulib.gfx.image;
+
 /**
  * A Canvas is a view of a rectangle of 32 bit pixels (0x00RRGGBB) in memory: a window's
  * drawable area, the server's back buffer, or a part of either (sub()). It does not own
@@ -38,6 +40,24 @@ module ulib.gfx.canvas;
 uint rgb(uint r, uint g, uint b) @nogc nothrow
 {
     return ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+}
+
+// x / 255 rounded to nearest, without a division. Valid for x up to 255 * 255.
+private uint div255(uint x) @nogc nothrow
+{
+    x += 128;
+    return (x + (x >> 8)) >> 8;
+}
+
+// Alpha blending of an image pixel (0xAARRGGBB, straight alpha) over a screen pixel.
+private uint blendPixel(uint src, uint dst) @nogc nothrow
+{
+    uint a = src >> 24;
+    uint ia = 255 - a;
+    uint r = div255(((src >> 16) & 0xFF) * a + ((dst >> 16) & 0xFF) * ia);
+    uint g = div255(((src >> 8) & 0xFF) * a + ((dst >> 8) & 0xFF) * ia);
+    uint b = div255((src & 0xFF) * a + (dst & 0xFF) * ia);
+    return (r << 16) | (g << 8) | b;
 }
 
 struct Canvas
@@ -188,5 +208,53 @@ struct Canvas
     void blit(const(Canvas)* src, int dx, int dy) @nogc nothrow
     {
         blitRect(src, 0, 0, src.width, src.height, dx, dy);
+    }
+
+    /**
+     * Draws the part sx, sy, w, h of `img` at dx, dy, alpha blended over the existing pixels
+     * (straight alpha). Clipped on both sides. The result keeps the canvas format 0x00RRGGBB.
+     */
+    void blitImageRect(const(ImageBGRA)* img, int sx, int sy, int w, int h, int dx, int dy) @nogc nothrow
+    {
+        if (!valid() || img is null)
+            return;
+        int iw = cast(int)img.width;
+        int ih = cast(int)img.height;
+        if (iw <= 0 || ih <= 0 || img.data.length < cast(size_t)iw * cast(size_t)ih * 4)
+            return;
+        if (sx < 0) { dx -= sx; w += sx; sx = 0; }
+        if (sy < 0) { dy -= sy; h += sy; sy = 0; }
+        if (sx + w > iw) w = iw - sx;
+        if (sy + h > ih) h = ih - sy;
+        if (dx < 0) { sx -= dx; w += dx; dx = 0; }
+        if (dy < 0) { sy -= dy; h += dy; dy = 0; }
+        if (dx + w > width) w = width - dx;
+        if (dy + h > height) h = height - dy;
+        if (w <= 0 || h <= 0)
+            return;
+
+        const(uint)* srcPixels = cast(const(uint)*)img.data.ptr;
+        for (int row = 0; row < h; row++)
+        {
+            const(uint)* s = srcPixels + cast(size_t)(sy + row) * cast(size_t)iw + cast(size_t)sx;
+            uint* d = pixels + cast(size_t)(dy + row) * cast(size_t)stride + cast(size_t)dx;
+            for (int col = 0; col < w; col++)
+            {
+                uint p = s[col];
+                uint a = p >> 24;
+                if (a == 255)
+                    d[col] = p & 0x00FFFFFF;
+                else if (a != 0)
+                    d[col] = blendPixel(p, d[col]);
+            }
+        }
+    }
+
+    /// Draws all of `img` at dx, dy with alpha blending.
+    void blitImage(const(ImageBGRA)* img, int dx, int dy) @nogc nothrow
+    {
+        if (img is null)
+            return;
+        blitImageRect(img, 0, 0, cast(int)img.width, cast(int)img.height, dx, dy);
     }
 }

@@ -38,7 +38,7 @@ import dios.fs.fat32w;
 import dios.fs.fs;
 import dios.fs.ramfs;
 
-enum uint SYSFILE_MAX_OPEN = 8;
+enum uint SYSFILE_MAX_OPEN = 128;
 enum long SYSFILE_EOF_ERR = -1;
 
 // Layouts shared with user programs (see ulib.d)
