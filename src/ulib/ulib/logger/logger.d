@@ -26,7 +26,7 @@ DEALINGS IN THE SOFTWARE.
 */
 
 /**
- * Provides logging facilities.
+ * Logging functions.
  *
  * Copyright: Timur Gafarov 2025-2026
  * License: $(LINK2 https://boost.org/LICENSE_1_0.txt, Boost License 1.0).
@@ -34,6 +34,7 @@ DEALINGS IN THE SOFTWARE.
  */
 module ulib.logger.logger;
 
+import ulib.sys.dios;
 import ulib.core.io;
 import ulib.core.file;
 import ulib.text.str;
@@ -202,13 +203,13 @@ private string levelToString(LogLevel level) @nogc nothrow
 }
 
 pragma(inline, true)
-private void logLine(alias printerFunc, Args...)(string levelStr, string timestampStr, Args args)
+private void logLine(alias printerFunc, Args...)(OutputFileStream stream, string levelStr, string timestampStr, Args args)
 {
     if (_logOutputOptions.printTimestamp)
-        print(timestampStr, " ");
+        print(stream, timestampStr, " ");
     if (levelStr.length)
-        printStr(levelStr);
-    printerFunc(args);
+        printStr(stream, levelStr);
+    printerFunc(stream, args);
 }
 
 private void logImpl(alias printerFunc, Args...)(LogLevel level, Args args)
@@ -223,10 +224,8 @@ private void logImpl(alias printerFunc, Args...)(LogLevel level, Args args)
     string levelStr = _logOutputOptions.printLogLevel ? levelToString(level) : "";
     
     if (_logOutputOptions.printToStdout)
-        logLine!printerFunc(levelStr, timestamp.toString, args);
+        logLine!printerFunc(File(FILE_STDOUT), levelStr, timestamp.toString, args);
     
-    /*
-    // TODO
     if (_logOutputOptions.printToFile && _logFilename.length)
     {
         if (!_logFileInitialized)
@@ -254,7 +253,6 @@ private void logImpl(alias printerFunc, Args...)(LogLevel level, Args args)
             _logFile.flush();
         }
     }
-    */
     
     /*
     // TODO:
