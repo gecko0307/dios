@@ -30,6 +30,57 @@ module ulib.core.conv;
 import ulib.text.ascii;
 import ulib.libc.stdlib;
 import ulib.libc.errno;
+import ulib.sys.dios.syscall;
+
+/// Parses a decimal IPv4 address (X.X.X.X).
+bool parseIpv4(string str, ref UIPv4Addr value) @nogc nothrow
+{
+    if (str.length == 0)
+        return false;
+    
+    size_t j = 0;
+    while(j < str.length && !isPrintable(str[j]))
+        j++;
+    
+    if (j == str.length)
+        // string is fully white
+        return false;
+    
+    if (!isNumeric(str[j]))
+        return false;
+    
+    // s is the start of the address
+    const(char)* s = &str[j];
+    
+    UIPv4Addr ip = [0, 0, 0, 0];
+    
+    while (*s == ' ' || *s == '\t')
+        s++;
+    foreach (i; 0..4)
+    {
+        if (*s < '0' || *s > '9')
+            return false;
+        uint v = 0;
+        uint digits = 0;
+        while (*s >= '0' && *s <= '9')
+        {
+            v = v * 10 + (*s - '0');
+            if (++digits > 3 || v > 255)
+                return false;
+            s++;
+        }
+        ip[i] = cast(ubyte)v;
+        if (i < 3)
+        {
+            if (*s != '.')
+                return false;
+            s++;
+        }
+    }
+    
+    value = ip;
+    return true;
+}
 
 ///
 bool parseLong(string str, ref long value) nothrow @nogc

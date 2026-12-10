@@ -5,36 +5,6 @@ import ulib.core.io;
 import ulib.core.conv;
 import ulib.time.timer;
 
-/// Parses an IPv4 address (X.X.X.X).
-/// Returns the pointer after it, or null.
-const(char)* parseIp(const(char)* s, ubyte* ip) @nogc nothrow
-{
-    while (*s == ' ' || *s == '\t')
-        s++;
-    foreach (i; 0..4)
-    {
-        if (*s < '0' || *s > '9')
-            return null;
-        uint v = 0;
-        uint digits = 0;
-        while (*s >= '0' && *s <= '9')
-        {
-            v = v * 10 + (*s - '0');
-            if (++digits > 3 || v > 255)
-                return null;
-            s++;
-        }
-        ip[i] = cast(ubyte)v;
-        if (i < 3)
-        {
-            if (*s != '.')
-                return null;
-            s++;
-        }
-    }
-    return s;
-}
-
 int main(string[] args)
 {
     if (args.length < 3)
@@ -50,7 +20,7 @@ int main(string[] args)
     
     bool resolveHost = false;
     UIPv4Addr ip = [0, 0, 0, 0];
-    if (parseIp(hostStr.ptr, ip.ptr) is null)
+    if (!parseIpv4(hostStr, ip))
         resolveHost = true;
     
     int port = 0;
