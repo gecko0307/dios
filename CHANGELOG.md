@@ -4,7 +4,8 @@ DIOS 0.20.0 - TBD
   - Removed `programs` command, it is now a user-space program
   - Removed `cat` command, use `file` program instead
 - **ulib**:
-  - `ulib.math.vector` ported from dli
+  - `ulib.core.mutex`
+  - `ulib.math.vector` ported from dlib
   - `ulib.text.lexer`
   - New functions `parseLong`, `parseInt`, `parseIpv4`, `to` in `ulib.core.conv`
   - `ulib.logger.logger`: support logging to a file.
