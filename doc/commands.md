@@ -57,7 +57,6 @@ Filesystem:
 
 Programs:
 
-- `programs` - list the programs in `/bin`
 - `run NAME [ARGS] [&]` - run a program (`&` = run in background). Plain `NAME` works too
 - `ps` - list running programs
 - `kill ID` - stop a program

@@ -407,6 +407,7 @@ extern(C) bool shellProgramsCb(const(ExfatEntry)* e, void* ctx) @nogc nothrow
 }
 
 // The programs of the root file system (/bin), plus any ELF modules the bootloader still hands over.
+/*
 void shellListPrograms() @nogc nothrow
 {
     uint count = 0;
@@ -427,6 +428,7 @@ void shellListPrograms() @nogc nothrow
     if (count == 0)
         cprintf("No programs found.\n");
 }
+*/
 
 // disks and files
 
@@ -2380,7 +2382,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  hexdump [-p] ADDR [LEN]  Dump memory (-p: physical address)\n");
         cprintf("  history             Show recent commands\n");
         cprintf("  sleep SECONDS       Wait (Ctrl+C aborts)\n");
-        cprintf("  programs            List the programs in /bin\n");
         cprintf("  dmesg [N [SKIP]]    Kernel log (last N lines, SKIP lines before the end)\n");
         cprintf("  usb                 List the USB devices (hubs, keyboards, disks...)\n");
         cprintf("  disk [FILTER]       Show disks (USB, SATA) and partitions; FILTER: start of a disk name (sata, usb)\n");
@@ -2584,10 +2585,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     else if (shellEquals(shellLine.ptr, "dmesg"))
     {
         shellDmesg(args);
-    }
-    else if (shellEquals(shellLine.ptr, "programs"))
-    {
-        shellListPrograms();
     }
     else if (shellEquals(shellLine.ptr, "disk"))
     {

@@ -15,6 +15,7 @@ These programs are available in `/bin` directory and are recognized as commands 
 - `write PATH TEXT` - replace file's content by TEXT.
 - `append PATH TEXT` - add a line to the file.
 - `file PATH [OFFSET]` - prints a text file, optionally starting at a byte offset.
+- `programs` - list the programs in `/bin`.
 - `time [-u]` - prints current date and time. `-u` prints time since the system boot.
 - `timer Ns|Nm|Nh` - sets a timer. N - durarion in seconds, minutes, or hours.
 - `timezone` - prints the configured UTC offset; `timezone set MINUTES` writes `/kernel/timezone.txt`: signed minutes east of UTC, range -720 to 840; requires a writable FAT32 root and a reboot to apply.

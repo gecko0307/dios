@@ -1,5 +1,7 @@
 DIOS 0.20.0 - TBD
 -----------------
+- **Kernel**:
+  - Removed `programs` command, it is now a user-space program
 - **ulib**:
   - `ulib.math.vector` ported from dlib.
 
