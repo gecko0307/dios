@@ -34,6 +34,11 @@ public import ulib.math.ieee;
 public import ulib.math.angles;
 
 /**
+ * Very small value
+ */
+enum EPSILON = 0.000001;
+
+/**
  * Axes of Cartesian space
  */
 enum Axis

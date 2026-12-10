@@ -38,6 +38,7 @@ template isInteger(T)
 {
     enum isInteger = is(Unqual!T == int) || is(Unqual!T == uint) ||
                      is(Unqual!T == byte) || is(Unqual!T == ubyte) ||
+                     is(Unqual!T == char) || is(Unqual!T == bool) ||
                      is(Unqual!T == short) || is(Unqual!T == ushort) ||
                      is(Unqual!T == long) || is(Unqual!T == ulong);
 }
@@ -52,6 +53,12 @@ template isFloatingPoint(T)
 template isSingleFloat(T)
 {
     enum isSingleFloat = is(Unqual!T == float);
+}
+
+///
+template isNumeric(T)
+{
+    enum isNumeric = isInteger!T || isFloatingPoint!T;
 }
 
 ///
@@ -142,4 +149,19 @@ template isConvertibleToString(T)
 {
     enum isConvertibleToString =
         __traits(hasMember, T, "toString") && is(typeof(T.init.toString()): const(char)[]);
+}
+
+///
+template allSatisfy(alias pred, T...)
+{
+    enum allSatisfy = ()
+    {
+        bool result = true;
+        static foreach (U; T)
+        {
+            if (!pred!U)
+                result = false;
+        }
+        return result;
+    }();
 }
