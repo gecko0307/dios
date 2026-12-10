@@ -6,7 +6,8 @@ DIOS 0.20.0 - TBD
 - **ulib**:
   - `ulib.math.vector` ported from dli
   - `ulib.text.lexer`
-  - New functions `parseLong`, `parseInt`, `parseIpv4` in `ulib.core.conv`.
+  - New functions `parseLong`, `parseInt`, `parseIpv4` in `ulib.core.conv`
+  - `ulib.logger.logger`: support logging to a file.
 
 DIOS 0.19.0 - 10 Dec, 2026
 --------------------------
