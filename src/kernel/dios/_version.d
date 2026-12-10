@@ -28,7 +28,7 @@ DEALINGS IN THE SOFTWARE.
  * DIOS kernel version and copyright info.
  * It is used by the built-in commands `version` and `about`.
  */
-module dios.core._version;
+module dios._version;
 
 __gshared
 {

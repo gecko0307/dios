@@ -91,12 +91,14 @@ Group 2 - channel control:
 Group 3 - network control:
 
 - `SYS_ETH_NDEV` (300) - 
-- `SYS_ETH_DEVINFO` (301) -
+- `SYS_ETH_DEVINFO` (301) - 
 - `SYS_SOC_OPEN` (320) - 
 - `SYS_SOC_BIND` (321) - 
 - `SYS_SOC_CLOSE` (322) - 
 - `SYS_SOC_SENDTO` (323) - 
 - `SYS_SOC_RECVFROM` (324) - 
+- `SYS_DNS_RESOLVE` (340) - resolves a host name to an IPv4 address. `a0` is the pointer to a name; `a1` is the name length (1-254 byte(s)); `a2` is the pointer to `DnsResult` structure. Blocks the calling thread until there is an answer, up to about 6 seconds. Returns 0 on success, or a negative `DNS_E*` code on error
+- `SYS_DNS_SERVER` (341) - stores the IPv4 address of the DNS server (4 bytes) by the pointer `a0`. Returns 0 on success, or `DNS_ENOSERVER` if no server is configured
 
 Extended Set 1 - the graphics protocol:
 
@@ -215,12 +217,76 @@ enum: int
 }
 ```
 
+Thread status:
+
+```d
+enum: int
+{
+    TS_INVALID  = -1,
+    TS_READY     = 1,
+    TS_SLEEP     = 2,
+    TS_WAIT_KEY  = 3,
+    TS_WAIT_JOIN = 4,
+    TS_ZOMBIE    = 5,
+    TS_WAIT_IPC  = 6
+}
+```
+
+Ethernet constants:
+
+```d
+enum uint ETH_MAX_DEVICES = 8;
+enum uint ETH_MAX_DEVICE_NAME_LEN = 64;
+enum uint ETH_HDR = 14;
+enum uint ETH_CRC = 4;
+enum uint ETH_MIN_FRAME = 60;   // without CRC
+enum uint ETH_MAX_FRAME = 1514; // without CRC
+```
+
+IPv4 constants:
+
+```d
+enum uint IPV4_MIN_HDR = 20;
+enum uint IPV4_PROTO_ICMP = 1;
+enum uint IPV4_PROTO_UDP = 17;
+enum uint IPV4_MAX_PAYLOAD = ETH_MAX_FRAME - ETH_HDR - IPV4_MIN_HDR;
+enum uint UDP_HDR = 8;
+enum uint IPV4_MAX_UDP_PAYLOAD = IPV4_MAX_PAYLOAD - UDP_HDR;
+enum uint UDP_MAX_DGRAM = IPV4_MAX_UDP_PAYLOAD;
+```
+
+Socket API constants:
+
+```
+enum uint SOC_PROTOCOL_UDP = 0;
+enum uint SOC_MAX_PORT = 65535;
+enum uint SOC_UDP_MAX_SOCKETS_PER_PROCESS = 8;
+```
+
+UDP socket error codes:
+
+```d
+enum: int
+{
+    UDP_OK = 0,
+    UDP_EBADF = -1,      // not an open socket
+    UDP_EMSGSIZE = -2,   // datagram too long
+    UDP_ENOROUTE = -3,   // no configured interface / gateway
+    UDP_EARP = -4,       // next hop not resolved yet: ARP request sent, retry
+    UDP_EAGAIN = -5,     // nothing received
+    UDP_EADDRINUSE = -6, // port already bound (or reserved)
+    UDP_ENOSOCKETS = -7, // table full
+    UDP_EINVAL = -8,     // invalid syscall argument
+    UDP_EIO = -9         // the NIC refused the frame
+}
+```
+
 ## Data Types
 
 Used in `SYS_DATETIME`:
 
 ```d
-struct DateTime
+struct UDateTime
 {
     ushort year;
     ubyte month;
@@ -252,5 +318,69 @@ struct UDirent
     uint mtime;
     uint isDir;
     char[256] name;
+}
+```
+
+Thread entry point:
+
+```d
+alias UThreadFunction = extern(C) void function(void*);
+```
+
+IPv4 address:
+
+```
+alias UIPv4Addr = ubyte[4];
+```
+
+IPv4 configuration:
+
+```d
+struct UIPv4Config
+{
+    UIPv4Addr address;
+    UIPv4Addr netmask;
+    UIPv4Addr gateway;
+    UIPv4Addr dns; // primary DNS server (0.0.0.0 if unknown)
+}
+```
+
+Internet address, used in `SYS_SOC_SENDTO`, `SYS_SOC_RECVFROM`:
+
+```d
+struct UInternetAddress
+{
+    UIPv4Addr ipv4;
+    ushort port;
+}
+```
+
+Used in `SYS_SOC_SENDTO`:
+
+```d
+struct UPacketData
+{
+    const(ubyte)* ptr;
+    size_t length;
+}
+```
+
+Used in `SYS_SOC_RECVFROM`:
+
+```d
+struct UPacketBuffer
+{
+    ubyte* ptr;
+    size_t capacity;
+}
+```
+
+Used in `SYS_DNS_RESOLVE`:
+
+```d
+struct UDnsResult
+{
+    UIPv4Addr ipv4;
+    uint ttl;
 }
 ```

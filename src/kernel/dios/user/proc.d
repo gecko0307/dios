@@ -192,6 +192,9 @@ enum ulong SYS_SOC_BIND     = SYS_GROUP3 + 21;
 enum ulong SYS_SOC_CLOSE    = SYS_GROUP3 + 22;
 enum ulong SYS_SOC_SENDTO   = SYS_GROUP3 + 23;
 enum ulong SYS_SOC_RECVFROM = SYS_GROUP3 + 24;
+// SYS_GROUP3 + 25-39 are reserved for sockets
+enum ulong SYS_DNS_RESOLVE  = SYS_GROUP3 + 40;
+enum ulong SYS_DNS_SERVER   = SYS_GROUP3 + 41;
 
 // System calls group 4 (400-499): reserved
 enum ulong SYS_GROUP4   = 400;
@@ -1652,6 +1655,10 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysSocSendTo(a0, a1, a2);
         case SYS_SOC_RECVFROM:
             return sysSocRecvFrom(a0, a1, a2);
+        case SYS_DNS_RESOLVE:
+            return sysDnsResolve(a0, a1, a2);
+        case SYS_DNS_SERVER:
+            return sysDnsServer(a0);
         
         // Extended sets:
         default:

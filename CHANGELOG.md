@@ -1,10 +1,11 @@
 DIOS 0.19.0 - 10 Dec, 2026
 --------------------------
 - **Kernel**:
-  - Initial DHCP, IPv4 and UDP implementation
+  - Initial DHCP, IPv4, UDP and DNS implementation
   - New system calls family (function numbers 300+) for networking and sockets
 - **ulib**:
-  - UDP sockets. New system functions `usocket`, `usbind`, `usclose`, `ussendto`, `usrecvfrom`.
+  - UDP sockets. New system functions `usocket`, `usbind`, `usclose`, `ussendto`, `usrecvfrom`
+  - DNS resolving. New system functions `udnsResolve`, `udnsServer`.
 
 DIOS 0.18.0 - 8 Dec, 2026
 -------------------------

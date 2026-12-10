@@ -2,7 +2,7 @@
 
 IPC is how separate processes on a computer exchange data. DIOS provides a minimal, kernel-mediated message-passing API. Processes send discrete, bounded messages to numbered endpoints; the kernel queues each message in the destination endpoint's inbox.
 
-## The basic model
+## The Basic Model
 
 DIOS follows a "shared nothing" principle. An endpoint is an inbox owned by a process. A process creates one with `ipcEndpointCreate`, then gives its numeric ID to the programs that need to contact it. The ID is not a pointer and cannot be used to read another process's memory.
 
@@ -30,7 +30,7 @@ DIOS also reserves endpoint ID `1` for an optional broker. The first process to 
 `ipcBrokerBegin` owns this endpoint. The broker can be used as a rendezvous point between
 non-privileged processes. The kernel sends it a process-exit notification when a process exits.
 
-## How it compares with other IPC styles
+## How it Compares with Other IPC styles
 
 | IPC style | How it works | Difference from DIOS |
 | --- | --- | --- |
@@ -40,6 +40,10 @@ non-privileged processes. The kernel sends it a process-exit notification when a
 | **Signals / event notifications** | A process receives a small notification that something happened, often with little or no payload. | DIOS messages can carry a small payload and multiple messages can wait in an inbox. |
 | **Message queues / port-based IPC** | Messages are sent to a queue or named/identified port, often with kernel-mediated access checks. | This is the closest conceptual match. DIOS uses fixed-size, bounded inboxes and simple numeric IDs and permissions; it does not provide a general port-capability system, large-message transfer, or a complex message descriptor format. |
 
-## When to IPC
+## When to Use IPC
 
 DIOS IPC is not suited to exchange large data. Use it for small control messages and request/reply protocols between processes. For example, sending notifications or asking a service to do something.
+
+## Functions
+
+TODO

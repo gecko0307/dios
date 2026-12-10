@@ -36,11 +36,14 @@ DEALINGS IN THE SOFTWARE.
  *   net arp clear       Empty the ARP cache
  *   net stats           Packet counters per layer and the last rejection reason (for troubleshooting)
  *
- *   ping [-c N] IP      ICMP echo requests (default 4); Ctrl+C stops
+ *   net dns [clear]    Show the DNS server and the resolver cache / empty the cache
+ *
+ *   ping [-c N] HOST    ICMP echo requests (default 4); Ctrl+C stops. HOST is an IPv4 address or a name
+ *   nslookup HOST       Resolve a host name to an IPv4 address through the DNS server
  *
  *   udp listen PORT     Print the datagrams that arrive on a UDP port; Ctrl+C stops
  *   udp echo PORT       Send every datagram back to its sender; Ctrl+C stops
- *   udp send IP PORT TEXT   Send TEXT (plus a newline) and show a reply if one comes within 2 s
+ *   udp send HOST PORT TEXT   Send TEXT (plus a newline) and show a reply if one comes within 2 s
  */
 module dios.shell.netutil;
 
@@ -52,6 +55,7 @@ import dios.net.arp;
 import dios.net.dhcp;
 import dios.net.icmp;
 import dios.net.udp;
+import dios.net.dns;
 import dios.x86_64.clock;
 import dios.shell.ctrl;
 
@@ -198,6 +202,42 @@ private void netShowArp() @nogc nothrow
     }
 }
 
+private void netShowDns() @nogc nothrow
+{
+    bool any = false;
+    foreach (i; 0..ethNumDevices())
+    {
+        auto dev = ethDevices[i];
+        if (dev.ipv4Configured && (dev.ipv4.dns[0] | dev.ipv4.dns[1] | dev.ipv4.dns[2] | dev.ipv4.dns[3]) != 0)
+        {
+            cprintf("DNS server (eth%u): ", cast(uint)i);
+            netPrintIp(dev.ipv4.dns.ptr);
+            cprintf("\n");
+            any = true;
+        }
+    }
+    if (!any)
+        cprintf("No DNS server configured.\n");
+
+    size_t n = dnsCacheCount();
+    if (n == 0)
+    {
+        cprintf("DNS cache is empty.\n");
+        return;
+    }
+    foreach (i; 0..n)
+    {
+        char[DNS_MAX_NAME + 1] name;
+        ubyte[4] ip;
+        uint ttl;
+        if (!dnsCacheGet(i, name.ptr, ip.ptr, &ttl))
+            break;
+        cprintf("  %s  ", name.ptr);
+        netPrintIp(ip.ptr);
+        cprintf("  TTL %us\n", cast(uint)ttl);
+    }
+}
+
 private void netShowStats() @nogc nothrow
 {
     cprintf("Ethernet: rx %u (ipv4 %u, arp %u, ipv6 %u, other %u)  tx %u, failed %u\n",
@@ -216,6 +256,11 @@ private void netShowStats() @nogc nothrow
     cprintf("UDP:      delivered %u, no listener %u, queue full %u, bad checksum %u, tx %u (failed %u)\n",
         cast(uint)udpStats.rxDelivered, cast(uint)udpStats.rxNoListener, cast(uint)udpStats.rxQueueFull,
         cast(uint)udpStats.rxBadChecksum, cast(uint)udpStats.tx, cast(uint)udpStats.txFailed);
+    cprintf("DNS:      queries %u, cache hits %u, tx %u, rx %u, timeouts %u, dropped %u\n",
+        cast(uint)dnsStats.queries, cast(uint)dnsStats.cacheHits, cast(uint)dnsStats.tx,
+        cast(uint)dnsStats.rx, cast(uint)dnsStats.timeouts, cast(uint)dnsStats.rxDropped);
+    if (dnsStats.lastDrop !is null)
+        cprintf("          last drop: %s\n", dnsStats.lastDrop);
     cprintf("DHCP:     tx %u (failed %u, retransmits %u), rx %u, dropped %u\n",
         cast(uint)dhcpStats.tx, cast(uint)dhcpStats.txFailed, cast(uint)dhcpStats.retransmits,
         cast(uint)dhcpStats.rx, cast(uint)dhcpStats.rxDropped);
@@ -312,18 +357,23 @@ void netPing(const(char)* args) @nogc nothrow
         if (p is null || count < 1 || count > 1000)
         {
             cmdStatus = 2;
-            cprintf("Usage: ping [-c COUNT] IP   (COUNT 1-1000)\n");
+            cprintf("Usage: ping [-c COUNT] HOST   (COUNT 1-1000)\n");
             return;
         }
         args = p;
     }
 
     ubyte[4] ip;
-    const(char)* after = netParseIp(args, ip.ptr);
-    if (after is null || !netAtEnd(after))
+    char[DNS_MAX_NAME + 1] hostName;
+    bool resolved;
+    const(char)* after;
+    int hr = netHostArg(args, ip.ptr, &after, hostName.ptr, &resolved);
+    if (hr < 0)
+        return;
+    if (hr == 0 || !netAtEnd(after))
     {
         cmdStatus = 2;
-        cprintf("Usage: ping [-c COUNT] IP   (e.g. ping 192.168.1.1)\n");
+        cprintf("Usage: ping [-c COUNT] HOST   (e.g. ping 192.168.1.1 or ping example.com)\n");
         return;
     }
 
@@ -343,8 +393,12 @@ void netPing(const(char)* args) @nogc nothrow
         return;
     }
 
-    cprintf("PING %u.%u.%u.%u: %u data bytes\n",
-        cast(uint)ip[0], cast(uint)ip[1], cast(uint)ip[2], cast(uint)ip[3], cast(uint)PAYLOAD);
+    if (resolved)
+        cprintf("PING %s (%u.%u.%u.%u): %u data bytes\n", hostName.ptr,
+            cast(uint)ip[0], cast(uint)ip[1], cast(uint)ip[2], cast(uint)ip[3], cast(uint)PAYLOAD);
+    else
+        cprintf("PING %u.%u.%u.%u: %u data bytes\n",
+            cast(uint)ip[0], cast(uint)ip[1], cast(uint)ip[2], cast(uint)ip[3], cast(uint)PAYLOAD);
 
     ushort id = cast(ushort)(nowMs() ^ 0x5A5A);
     uint sent = 0, received = 0;
@@ -440,6 +494,87 @@ void netPing(const(char)* args) @nogc nothrow
     }
     if (received == 0)
         cmdStatus = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Host names
+
+private __gshared DnsQuery netDnsQuery;
+
+private extern(C) bool netDnsDone() @nogc nothrow
+{
+    return dnsPoll(&netDnsQuery) != DNS_PENDING;
+}
+
+/// Resolves `host` (waiting for the DNS server). Returns 1 = ok, 0 = failed (message printed),
+/// -1 = Ctrl+C. `ttlOut` / `cachedOut` may be null.
+private int netLookup(const(char)* host, ubyte* ip, uint* ttlOut, bool* cachedOut) @nogc nothrow
+{
+    int st = dnsBegin(0, &netDnsQuery, host);
+    if (st == DNS_PENDING)
+    {
+        // Each attempt takes at most DNS_TIMEOUT_MS, so this bound is never the one that ends it
+        int w = diagWaitUntil(cast(ulong)DNS_TIMEOUT_MS * DNS_ATTEMPTS + 3000, &netDnsDone);
+        if (w < 0)
+        {
+            dnsEnd(&netDnsQuery);
+            cprintf("^C\n");
+            return -1;
+        }
+        st = netDnsQuery.status;
+    }
+    if (st == DNS_OK)
+    {
+        memcpy(ip, netDnsQuery.address.ptr, 4);
+        if (ttlOut !is null)
+            *ttlOut = netDnsQuery.ttl;
+        if (cachedOut !is null)
+            *cachedOut = netDnsQuery.fromCache;
+        dnsEnd(&netDnsQuery);
+        return 1;
+    }
+    cmdStatus = 1;
+    cprintf("Cannot resolve %s: %s\n", host, dnsErrorText(st));
+    dnsEnd(&netDnsQuery);
+    return 0;
+}
+
+/// Parses a host argument: a dotted quad or a name to resolve. Skips leading blanks and leaves
+/// `*after` behind the word. `name` (capacity DNS_MAX_NAME + 1) receives the word.
+/// Returns 1 = ok (`ip` filled, `*resolved` tells if DNS was used), 0 = not a valid argument
+/// (nothing printed), -1 = could not be resolved (message printed) or Ctrl+C.
+private int netHostArg(const(char)* s, ubyte* ip, const(char)** after, char* name, bool* resolved) @nogc nothrow
+{
+    while (*s == ' ' || *s == '\t')
+        s++;
+    size_t len = 0;
+    while (s[len] != 0 && s[len] != ' ' && s[len] != '\t')
+    {
+        if (len >= DNS_MAX_NAME)
+            return 0;
+        name[len] = s[len];
+        len++;
+    }
+    name[len] = 0;
+    *after = s + len;
+    *resolved = false;
+    if (len == 0)
+        return 0;
+
+    const(char)* p = netParseIp(name, ip);
+    if (p !is null && *p == 0)
+        return 1;
+
+    // Something made only of digits and dots is a malformed address, not a name
+    bool numeric = true;
+    foreach (i; 0..len)
+        if (!((name[i] >= '0' && name[i] <= '9') || name[i] == '.'))
+            numeric = false;
+    if (numeric)
+        return 0;
+
+    *resolved = true;
+    return netLookup(name, ip, null, null) > 0 ? 1 : -1;
 }
 
 // UDP
@@ -590,11 +725,16 @@ void netUdp(const(char)* args) @nogc nothrow
     if (netMatchWord(args, "send", &rest))
     {
         ubyte[4] ip;
-        const(char)* p = netParseIp(rest, ip.ptr);
-        if (p is null || !netParsePort(p, &port, &after))
+        char[DNS_MAX_NAME + 1] hostName;
+        bool resolved;
+        const(char)* p;
+        int hr = netHostArg(rest, ip.ptr, &p, hostName.ptr, &resolved);
+        if (hr < 0)
+            return;
+        if (hr == 0 || !netParsePort(p, &port, &after))
         {
             cmdStatus = 2;
-            cprintf("Usage: udp send IP PORT TEXT\n");
+            cprintf("Usage: udp send HOST PORT TEXT\n");
             return;
         }
         while (*after == ' ' || *after == '\t')
@@ -640,7 +780,52 @@ void netUdp(const(char)* args) @nogc nothrow
     }
 
     cmdStatus = 2;
-    cprintf("Usage: udp listen PORT | udp echo PORT | udp send IP PORT TEXT\n");
+    cprintf("Usage: udp listen PORT | udp echo PORT | udp send HOST PORT TEXT\n");
+}
+
+/// Implements the shell command "nslookup". `args` is everything after the command name.
+void netNslookup(const(char)* args) @nogc nothrow
+{
+    while (*args == ' ' || *args == '\t')
+        args++;
+    size_t len = 0;
+    char[DNS_MAX_NAME + 2] host;
+    while (args[len] != 0 && args[len] != ' ' && args[len] != '\t' && len < DNS_MAX_NAME + 1)
+    {
+        host[len] = args[len];
+        len++;
+    }
+    host[len] = 0;
+    if (len == 0 || len > DNS_MAX_NAME || !netAtEnd(args + len))
+    {
+        cmdStatus = 2;
+        cprintf("Usage: nslookup HOST   (e.g. nslookup example.com)\n");
+        return;
+    }
+
+    foreach (i; 0..ethNumDevices())
+    {
+        auto dev = ethDevices[i];
+        if (dev.ipv4Configured && (dev.ipv4.dns[0] | dev.ipv4.dns[1] | dev.ipv4.dns[2] | dev.ipv4.dns[3]) != 0)
+        {
+            cprintf("Server:  ");
+            netPrintIp(dev.ipv4.dns.ptr);
+            cprintf("\n");
+            break;
+        }
+    }
+
+    ubyte[4] ip;
+    uint ttl;
+    bool cached;
+    if (netLookup(host.ptr, ip.ptr, &ttl, &cached) > 0)
+    {
+        char[DNS_MAX_NAME + 1] canon;
+        dnsNormalizeName(host.ptr, canon.ptr);
+        cprintf("Name:    %s\nAddress: ", canon.ptr);
+        netPrintIp(ip.ptr);
+        cprintf("  (%s, TTL %us)\n", cached ? "cached".ptr : "from server".ptr, cast(uint)ttl);
+    }
 }
 
 /// Implements the shell command "net". `args` is everything after the command name.
@@ -715,9 +900,25 @@ void netCommand(const(char)* args) @nogc nothrow
             cprintf("Usage: net arp [clear]\n");
         }
     }
+    else if (netMatchWord(args, "dns", &rest))
+    {
+        const(char)* r2;
+        if (netAtEnd(rest))
+            netShowDns();
+        else if (netMatchWord(rest, "clear", &r2) && netAtEnd(r2))
+        {
+            dnsCacheClear();
+            cprintf("DNS cache cleared.\n");
+        }
+        else
+        {
+            cmdStatus = 2;
+            cprintf("Usage: net dns [clear]\n");
+        }
+    }
     else
     {
         cmdStatus = 2;
-        cprintf("Usage: net [status] | net dhcp [N] | net arp [clear] | net stats\n");
+        cprintf("Usage: net [status] | net dhcp [N] | net arp [clear] | net dns [clear] | net stats\n");
     }
 }

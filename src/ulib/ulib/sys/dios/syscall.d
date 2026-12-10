@@ -106,6 +106,9 @@ enum ulong SYS_SOC_BIND     = SYS_GROUP3 + 21;
 enum ulong SYS_SOC_CLOSE    = SYS_GROUP3 + 22;
 enum ulong SYS_SOC_SENDTO   = SYS_GROUP3 + 23;
 enum ulong SYS_SOC_RECVFROM = SYS_GROUP3 + 24;
+// SYS_GROUP3 + 25-39 are reserved for sockets
+enum ulong SYS_DNS_RESOLVE  = SYS_GROUP3 + 40;
+enum ulong SYS_DNS_SERVER   = SYS_GROUP3 + 41;
 
 // System calls group 4 (400-499): reserved
 enum ulong SYS_GROUP4 = 400;
@@ -295,7 +298,7 @@ struct UStat
     uint isDir;
 }
 
-///
+/// Directory entry
 struct UDirent
 {
     ulong size;
@@ -308,15 +311,15 @@ struct UDirent
 alias UThreadFunction = extern(C) void function(void*);
 
 ///
-alias IPv4Addr = ubyte[4];
+alias UIPv4Addr = ubyte[4];
 
 ///
 struct UIPv4Config
 {
-    IPv4Addr address;
-    IPv4Addr netmask;
-    IPv4Addr gateway;
-    IPv4Addr dns; // primary DNS server (0.0.0.0 if unknown)
+    UIPv4Addr address;
+    UIPv4Addr netmask;
+    UIPv4Addr gateway;
+    UIPv4Addr dns; // primary DNS server (0.0.0.0 if unknown)
 }
 
 ///
@@ -334,7 +337,7 @@ align(1) struct UEthDeviceInfo
 ///
 private align(1) struct UInternetAddress
 {
-    IPv4Addr ipv4;
+    UIPv4Addr ipv4;
     ushort port;
 }
 
@@ -350,6 +353,13 @@ private struct UPacketBuffer
 {
     void* ptr;
     size_t capacity;
+}
+
+/// DNS resolution result
+align(1) struct UDnsResult
+{
+    UIPv4Addr ipv4;
+    uint ttl; // number of seconds the answer may be cached
 }
 
 extern(C):
@@ -369,8 +379,8 @@ void uexit(long code) @nogc nothrow
 
 /**
  * Writes to the standard output. Where that is depends on how the program was started:
- * the kernel console (the kernel shell) by default, or a channel read by a terminal
- * program (see uttyCreate / uspawn). Blocks while a channel's buffer is full.
+ * the kernel console (the kernel shell) by default, or a channel read by a terminal emulator.
+ * Blocks while a channel's buffer is full.
  */
 void uwrite(const(char)* s, size_t n) @nogc nothrow
 {
@@ -849,7 +859,7 @@ int usclose(int sd) @nogc nothrow
 }
 
 ///
-int ussendto(int sd, IPv4Addr ip, ushort port, const(void)* payload, size_t length) @nogc nothrow
+int ussendto(int sd, UIPv4Addr ip, ushort port, const(void)* payload, size_t length) @nogc nothrow
 {
     UInternetAddress addr = UInternetAddress(ip, port);
     UPacketData data = UPacketData(payload, length);
@@ -857,7 +867,7 @@ int ussendto(int sd, IPv4Addr ip, ushort port, const(void)* payload, size_t leng
 }
 
 ///
-long usrecvfrom(int sd, void* buffer, size_t capacity, IPv4Addr* outIp, ushort* outPort) @nogc nothrow
+long usrecvfrom(int sd, void* buffer, size_t capacity, UIPv4Addr* outIp, ushort* outPort) @nogc nothrow
 {
     UPacketBuffer buf = UPacketBuffer(buffer, capacity);
     UInternetAddress outAddr;
@@ -870,4 +880,16 @@ long usrecvfrom(int sd, void* buffer, size_t capacity, IPv4Addr* outIp, ushort* 
             *outPort = outAddr.port;
     }
     return res;
+}
+
+///
+int udnsResolve(const(char)* namePtr, size_t nameLen, UDnsResult* outResult)
+{
+    return cast(int)sys_call(SYS_DNS_RESOLVE, cast(ulong)namePtr, nameLen, cast(ulong)outResult);
+}
+
+///
+int udnsServer(UIPv4Addr* outIp)
+{
+    return cast(int)sys_call(SYS_DNS_SERVER, cast(ulong)outIp, 0, 0);
 }

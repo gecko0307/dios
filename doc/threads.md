@@ -1,7 +1,25 @@
 # Threads
 
-Thread is spawned with a `uthreadCreate` ulib function which does the `SYS_THREAD_CREATE` syscall.
+Threads allow to execute functions of a program in parallel, like if they were separate programs. The distinction is that threads belong to a host process and share an address space, heap, current directory, open-file table, I/O channel, and graphics resources with the host process. Each thread gets a separate 64 KiB user stack and kernel stack. A single process can create at most 64 threads.
 
-Threads share their process address space, heap, current directory, open-file table, stdout, and graphics resources. Each gets a separate 64 KiB user stack and kernel stack. A process can create at most 64 additional threads. `SYS_EXIT` and killing a process terminate all its threads; a thread that returns through its supplied return stub exits with code 0. Kernel execution remains single-CPU and non-preemptive.
+Threads are joinable. `uthreadJoin` returns 0 on success and optionally writes the thread's exit code. Calling `uexit` still terminates the whole process, while `uthreadExit` ends only the calling thread. Thread entry functions that return automatically exit with code 0.
 
-Thread-local storage and user-side synchronization primitives are not implemented yet, so applications must avoid simultaneous shared-state access.
+Thread-local storage is not implemented yet, so applications must avoid simultaneous shared global state access.
+
+## Functions
+
+`int uthreadCreate(UThreadFunction entry, void* arg)` - 
+
+`void uthreadExit(long code)` - 
+
+`int uthreadJoin(uint tid, long* result)` - 
+
+`int uthreadCancel(uint tid)` - 
+
+`int uthreadDetach(uint tid)` - 
+
+`int uthreadStatus(uint tid, long* result)` - 
+
+`bool uthreadIsRunning(uint tid)` - 
+
+`uint ugettid()` - 

@@ -36,6 +36,7 @@ import dios.net.arp;
 import dios.net.dhcp;
 import dios.net.icmp;
 import dios.net.udp;
+import dios.net.dns;
 import dios.x86_64.clock;
 import dios.memory.mem;
 import dios.shell.netutil;
@@ -65,8 +66,15 @@ align(1) struct PacketBuffer
     size_t capacity;
 }
 
+align(1) struct DnsResult
+{
+    ubyte[4] ipv4;
+    uint ttl; // number of seconds the answer may be cached
+}
+
 extern(C):
 
+/// `SYS_ETH_NDEV`
 long sysEthNDev() @nogc nothrow
 {
     if (cur.process is null)
@@ -74,6 +82,7 @@ long sysEthNDev() @nogc nothrow
     return ethNumDevices();
 }
 
+/// `SYS_ETH_DEVINFO`
 long sysEthDevInfo(ulong devInd, ulong outDevInfo) @nogc nothrow
 {
     if (cur.process is null || devInd > uint.max)
@@ -86,6 +95,7 @@ long sysEthDevInfo(ulong devInd, ulong outDevInfo) @nogc nothrow
         return SOC_EINVAL;
 }
 
+/// `SYS_SOC_OPEN`
 long sysSocOpen(ulong protocol) @nogc nothrow
 {
     if (cur.process is null || protocol != SOC_PROTOCOL_UDP)
@@ -93,6 +103,7 @@ long sysSocOpen(ulong protocol) @nogc nothrow
     return udpOpen(cur.process.id);
 }
 
+/// `SYS_SOC_BIND`
 long sysSocBind(ulong sd, ulong port) @nogc nothrow
 {
     if (cur.process is null || port > SOC_MAX_PORT || sd > int.max)
@@ -100,6 +111,7 @@ long sysSocBind(ulong sd, ulong port) @nogc nothrow
     return udpBind(cur.process.id, cast(int)sd, cast(ushort)port);
 }
 
+/// `SYS_SOC_CLOSE`
 long sysSocClose(ulong sd) @nogc nothrow
 {
     if (cur.process is null || sd > int.max)
@@ -111,7 +123,7 @@ long sysSocClose(ulong sd) @nogc nothrow
 /// `asked`: the caller has just sent the first ARP request itself, so don't repeat it at once.
 /// Returns true if resolved, false after about 2 s. (Ctrl+C needs no handling here: the main loop
 /// marks the process as exiting and this task is simply never scheduled again.)
-bool sysSocNetResolve(EthDevice* dev, const(ubyte)* ip, ubyte* mac, bool asked) @nogc nothrow
+private bool sysSocNetResolve(EthDevice* dev, const(ubyte)* ip, ubyte* mac, bool asked) @nogc nothrow
 {
     ubyte[4] targetIp;
     memcpy(targetIp.ptr, ip, 4);
@@ -132,6 +144,7 @@ bool sysSocNetResolve(EthDevice* dev, const(ubyte)* ip, ubyte* mac, bool asked) 
     return false;
 }
 
+/// `SYS_SOC_SENDTO`
 long sysSocSendTo(ulong sd, ulong addr, ulong inData) @nogc nothrow
 {
     if (cur.process is null || addr == 0 || inData == 0 || sd > int.max)
@@ -177,6 +190,7 @@ long sysSocSendTo(ulong sd, ulong addr, ulong inData) @nogc nothrow
     return r;
 }
 
+/// `SYS_SOC_RECVFROM`
 long sysSocRecvFrom(ulong sd, ulong buffer, ulong outaddr) @nogc nothrow
 {
     if (cur.process is null || buffer == 0 || sd > int.max)
@@ -202,4 +216,73 @@ long sysSocRecvFrom(ulong sd, ulong buffer, ulong outaddr) @nogc nothrow
     auto outIAddr = cast(InternetAddress*)outaddr;
     
     return udpRecvFrom(cur.process.id, cast(int)sd, buf.ptr, bufMaxCapacity, outIAddr.ipv4.ptr, &outIAddr.port);
+}
+
+/**
+ * `SYS_DNS_RESOLVE`. Resolves a host name to an IPv4 address.
+ * `name` is `nameLength` bytes of text (1-254, no terminating NUL needed), `result` points to a
+ * DnsResult. Blocks the calling thread until there is an answer (up to about 6 s).
+ * Returns 0 on success, else a negative DNS_E* code (dios.net.dns): -1 bad name, -2 no DNS
+ * server, -3 no free socket, -4 timeout, -5 no such host, -6 no IPv4 address, -7 server error,
+ * -8 bad reply, -9 reply truncated, -10 could not send. SOC_EINVAL (-8) is returned for a bad
+ * pointer or length, so check the pointers first if the two must be told apart.
+ */
+long sysDnsResolve(ulong namePtr, ulong nameLen, ulong outResult) @nogc nothrow
+{
+    if (cur.process is null)
+        return SOC_EINVAL;
+    if (nameLen == 0 || nameLen > DNS_MAX_NAME + 1)
+        return SOC_EINVAL;
+    if (!procUserOk(namePtr, nameLen, false) || !procUserOk(outResult, DnsResult.sizeof, true))
+        return SOC_EINVAL;
+
+    // Local copy: waiting yields, and other threads of the process run meanwhile
+    char[DNS_MAX_NAME + 2] name = void;
+    memcpy(name.ptr, cast(const(void)*)namePtr, cast(size_t)nameLen);
+    name[cast(size_t)nameLen] = 0;
+    if (strlen(name.ptr) != nameLen)
+        return DNS_EBADNAME;        // embedded NUL
+
+    DnsQuery q;
+    int st = dnsBegin(cur.process.id, &q, name.ptr);
+    while (st == DNS_PENDING)
+    {
+        // ethPoll() runs in the main loop; dnsPoll() gives up by itself after its retries.
+        // (A killed process is simply never scheduled again; udpCloseAll() frees the socket.)
+        procYield();
+        st = dnsPoll(&q);
+    }
+    ubyte[4] ip = q.address;
+    uint ttl = q.ttl;
+    dnsEnd(&q);
+    if (st != DNS_OK)
+        return st;
+
+    // The program may have unmapped the buffer while we waited
+    if (!procUserOk(outResult, DnsResult.sizeof, true))
+        return SOC_EINVAL;
+    auto res = cast(DnsResult*)outResult;
+    memcpy(res.ipv4.ptr, ip.ptr, 4);
+    res.ttl = ttl;
+    return DNS_OK;
+}
+
+/**
+ * `SYS_DNS_SERVER`. Stores the address (4 bytes) of the DNS server that SYS_DNS_RESOLVE would ask.
+ * Returns 0, or DNS_ENOSERVER (-2) if none is configured.
+ */
+long sysDnsServer(ulong outIp) @nogc nothrow
+{
+    if (cur.process is null || !procUserOk(outIp, 4, true))
+        return SOC_EINVAL;
+    foreach (i; 0 .. ethNumDevices())
+    {
+        auto dev = ethDevices[i];
+        if (dev.ipv4Configured && (dev.ipv4.dns[0] | dev.ipv4.dns[1] | dev.ipv4.dns[2] | dev.ipv4.dns[3]) != 0)
+        {
+            memcpy(cast(void*)outIp, dev.ipv4.dns.ptr, 4);
+            return DNS_OK;
+        }
+    }
+    return DNS_ENOSERVER;
 }

@@ -20,3 +20,45 @@ DIOS implements a virtual filesystem conceptually analogous to Unix filesystem. 
 The initial, in-memory root filesystem (RAM FS) is loaded from a TAR archive (`/boot/rootfs.tar`) provided by the bootloader. You can put any custom files to this archive to make them available to the kernel immediately after the boot, before any storage devices are mounted.
 
 After successfull startup, the kernel finds its own boot volume through Limine and makes it the root. If that fails, the kernel will continue running with the RAM FS. Only a bare minimum of the system will be available in that case.
+
+## Functions
+
+`int uopen(const(char)* path, int flags)`
+
+`long uread(int fd, void* buf, size_t n)`
+
+`long ureadfull(int fd, void* buf, size_t len)`
+
+`long ufwrite(int fd, const(void)* buf, size_t n)`
+
+`int uclose(int fd)`
+
+`long useek(int fd, long offset, int whence)`
+
+`int ustat(const(char)* path, UStat* st)`
+
+`int ufstat(int fd, UStat* st)`
+
+`int ureaddir(int fd, UDirent* e)`
+
+`long ugetcwd(char* buf, size_t n)`
+
+`int uunlink(const(char)* path)`
+
+`int umkdir(const(char)* path)`
+
+`int urmdir(const(char)* path)`
+
+`int urename(const(char)* from, const(char)* to)`
+
+`int uchdir(const(char)* path)`
+
+`long urealpath(const(char)* path, char* buf, size_t n)`
+
+`void utargetpath(const(char)* src, const(char)* dst, char* out_, size_t cap)`
+
+`void usync()`
+
+`const(char)* uerrstr(int err)`
+
+`void uperror(const(char)* what, const(char)* path, int err)`

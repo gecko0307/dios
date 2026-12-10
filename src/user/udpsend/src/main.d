@@ -79,26 +79,23 @@ const(char)* parseIp(const(char)* s, ubyte* ip) @nogc nothrow
     return s;
 }
 
-
 int main(string[] args)
 {
     if (args.length < 3)
     {
         printLn("Usage:");
-        printLn("  udpsend X.X.X.X PORT MESSAGE");
+        printLn("  udpsend HOST PORT MESSAGE");
         return 0;
     }
     
-    string ipStr = args[0];
+    string hostStr = args[0];
     string portStr = args[1];
     string message = args[2];
     
-    IPv4Addr ip = [0, 0, 0, 0];
-    if (parseIp(ipStr.ptr, ip.ptr) is null)
-    {
-        printFmtLn("udpsend: illegal IP address \"{0}\"", ipStr);
-        return 1;
-    }
+    bool resolveHost = false;
+    UIPv4Addr ip = [0, 0, 0, 0];
+    if (parseIp(hostStr.ptr, ip.ptr) is null)
+        resolveHost = true;
     
     ulong port = 0;
     if (parseInteger(portStr.ptr, &port) is null)
@@ -119,18 +116,40 @@ int main(string[] args)
         return 1;
     }
     
-    int sock = usocket(SOC_PROTOCOL_UDP);
-    if (sock < 0)
+    int err = 0;
+    
+    if (resolveHost)
     {
-        printFmtLn("Failed to open a UDP socket (error code {0})", sock);
-        return 1;
+        UDnsResult dnsResult;
+        err = udnsResolve(hostStr.ptr, hostStr.length, &dnsResult);
+        if (err < 0)
+        {
+            printFmtLn("udpsend: failed to resolve \"{0}\" (error code {1})", hostStr, err);
+            return 1;
+        }
+        
+        ip = dnsResult.ipv4;
+        
+        if (dnsResult.ttl == 0)
+        {
+            printFmtLn("udpsend: TTL for \"{0}\" is zero", hostStr);
+            return 1;
+        }
     }
     
-    printFmtLn("Sending data to {0}.{1}.{2}.{3}:{4}...", ip[0], ip[1], ip[2], ip[3], port);
-    int code = ussendto(sock, ip, cast(ushort)port, message.ptr, message.length);
-    if (code < 0)
+    err = usocket(SOC_PROTOCOL_UDP);
+    if (err < 0)
     {
-        printFmtLn("Sending failed (error code {0})", code);
+        printFmtLn("Failed to open a UDP socket (error code {0})", err);
+        return 1;
+    }
+    int sock = err;
+    
+    printFmtLn("Sending data to {0}.{1}.{2}.{3}:{4}...", ip[0], ip[1], ip[2], ip[3], port);
+    err = ussendto(sock, ip, cast(ushort)port, message.ptr, message.length);
+    if (err < 0)
+    {
+        printFmtLn("Sending failed (error code {0})", err);
         return 1;
     }
     
@@ -140,7 +159,7 @@ int main(string[] args)
     sw.start();
     while(1)
     {
-        IPv4Addr srcIp;
+        UIPv4Addr srcIp;
         ushort srcPort;
         long numBytes = usrecvfrom(sock, buf.ptr, buf.length, &srcIp, &srcPort);
         if (numBytes > 0)

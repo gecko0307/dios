@@ -25,7 +25,10 @@ Network:
 - `net` - list network interfaces: link, IPv4 address, DHCP lease
 - `net dhcp [N]` - restart DHCP on interface N (default: all)
 - `net arp [clear]` - show / clear the ARP cache
+- `net stats` - packet counters and last rejection reasons (troubleshooting)
+- `net dns [clear]` - show the DNS server and cache / empty the cache
 - `ping [-c N] IP` - send ICMP echo requests to the given IPv4 address (default N=4)
+- `nslookup HOST` - resolve a host name to an IPv4 address
 - `udp listen PORT` - print UDP datagrams arriving on PORT
 - `udp echo PORT` - send every datagram back to its sender
 - `udp send IP PORT TEXT` - send TEXT in a datagram and show a reply, if any

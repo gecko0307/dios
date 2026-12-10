@@ -56,9 +56,9 @@ import dios._version;
 enum size_t SHELL_LINE_CAPACITY = 128;
 enum size_t SHELL_HISTORY_CAPACITY = 16;
 
-immutable string[57] SHELL_COMMANDS = [
+immutable string[58] SHELL_COMMANDS = [
     "help", "mem", "clock", "irq", "pci", "history", "poweroff", "shutdown",
-    "reboot", "clear", "cpuinfo", "acpi", "irqstat", "net", "ping", "udp",
+    "reboot", "clear", "cpuinfo", "acpi", "irqstat", "net", "ping", "udp", "nslookup",
     "sleep", "hexdump", "crash", "run", "exec", "memmap",
     "programs", "disk", "mount", "cd", "cat", "dmesg", "usb",
     "ps", "kill", "fg", "gfx", "umount",
@@ -2369,10 +2369,12 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  net dhcp [N]        Restart DHCP on interface N (default: all)\n");
         cprintf("  net arp [clear]     Show / empty the ARP cache\n");
         cprintf("  net stats           Packet counters and last rejection reasons (troubleshooting)\n");
-        cprintf("  ping [-c N] IP      Send ICMP echo requests (default N=4)\n");
-        cprintf("  udp listen PORT    Print UDP datagrams arriving on PORT\n");
-        cprintf("  udp echo PORT      Send every datagram back to its sender\n");
-        cprintf("  udp send IP PORT TEXT  Send TEXT in a datagram and show a reply, if any\n");
+        cprintf("  net dns [clear]     Show the DNS server and cache / empty the cache\n");
+        cprintf("  ping [-c N] HOST    Send ICMP echo requests (default N=4); HOST: IP or name\n");
+        cprintf("  nslookup HOST       Resolve a host name to an IPv4 address\n");
+        cprintf("  udp listen PORT     Print UDP datagrams arriving on PORT\n");
+        cprintf("  udp echo PORT       Send every datagram back to its sender\n");
+        cprintf("  udp send HOST PORT TEXT  Send TEXT in a datagram and show a reply, if any\n");
         cprintf("  cpuinfo             CPU identification and features\n");
         cprintf("  acpi                ACPI tables, MADT, FADT summary\n");
         cprintf("  hexdump [-p] ADDR [LEN]  Dump memory (-p: physical address)\n");
@@ -2513,6 +2515,10 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     else if (shellEquals(shellLine.ptr, "udp"))
     {
         netUdp(args);
+    }
+    else if (shellEquals(shellLine.ptr, "nslookup"))
+    {
+        netNslookup(args);
     }
     else if (shellEquals(shellLine.ptr, "reboot"))
     {

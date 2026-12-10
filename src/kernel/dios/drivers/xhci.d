@@ -42,7 +42,7 @@ DEALINGS IN THE SOFTWARE.
  * the controller supports 64-bit addressing. Memory shared with the
  * controller is only touched through volatileLoad/volatileStore.
  */
-module dios.core.xhci;
+module dios.drivers.xhci;
 
 import core.volatile;
 import dios.x86_64.clock;
