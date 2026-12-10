@@ -36,6 +36,7 @@ import ldc.llvmasm;
 import ulib.sys.dios.syscall;
 import ulib.sys.dios.mem;
 import ulib.core.atomic;
+import ulib.core.mutex;
 
 private enum size_t ALIGNMENT = 16;
 private enum size_t HEADER_SIZE = 32;
@@ -190,23 +191,16 @@ private bool extendHeap(size_t size) @nogc nothrow
     return true;
 }
 
-private __gshared
-{
-    shared(uint) _locked = 0;
-}
+private __gshared Mutex _allocMutex;
 
 private void _allocLock() @nogc nothrow
 {
-    while (!atomicCAS(&_locked, 0, 1))
-    {
-        __asm("pause", "");
-        uyield();
-    }
+    _allocMutex.lock();
 }
 
 private void _allocUnlock() @nogc nothrow
 {
-    atomicCAS(&_locked, 1, 0);
+    _allocMutex.unlock();
 }
 
 private void* umallocUnlocked(size_t size) @nogc nothrow

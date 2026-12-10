@@ -55,3 +55,46 @@ bool atomicLoad(const shared(bool)* ptr) @nogc nothrow
 {
     return __asm!bool("movb ($1), $0", "=r,r,~{memory}", ptr);
 }
+
+/// Atomic write (32-bit). Full barrier.
+pragma(inline, true)
+void atomicStore(shared(uint)* ptr, uint val) @nogc nothrow
+{
+    __asm!void("xchg $1, ($0)", "r,r,~{memory}", ptr, val);
+}
+
+/// Atomic read (32-bit).
+pragma(inline, true)
+uint atomicLoad(const shared(uint)* ptr) @nogc nothrow
+{
+    return __asm!uint("movl ($1), $0", "=r,r,~{memory}", ptr);
+}
+
+/// Atomically replaces the value and returns the previous one.
+pragma(inline, true)
+uint atomicExchange(shared(uint)* ptr, uint val) @nogc nothrow
+{
+    return __asm!uint(
+        "xchg $0, ($1)",
+        "=r,r,0,~{memory}",
+        ptr, val
+    );
+}
+
+/// Atomically adds val and returns the previous value.
+pragma(inline, true)
+uint atomicAdd(shared(uint)* ptr, uint val) @nogc nothrow
+{
+    return __asm!uint(
+        "lock; xadd $0, ($1)",
+        "=r,r,0,~{memory},~{cc}",
+        ptr, val
+    );
+}
+
+/// CPU spin-wait hint (PAUSE).
+pragma(inline, true)
+void atomicPause() @nogc nothrow
+{
+    __asm!void("pause", "~{memory}");
+}

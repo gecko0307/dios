@@ -38,6 +38,7 @@ public
     import ulib.core.file;
     import ulib.core.io;
     import ulib.core.memory;
+    import ulib.core.mutex;
     import ulib.core.ownership;
     import ulib.core.process;
     import ulib.core.thread;

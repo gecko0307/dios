@@ -32,6 +32,7 @@ import ulib.libc.string;
 import core.stdc.stdarg;
 import ldc.llvmasm;
 import ulib.core.atomic;
+import ulib.core.mutex;
 
 __gshared uint _stdoutFloatPrecision = 6;
 
@@ -73,20 +74,16 @@ private struct OutBuf
 }
 
 private __gshared OutBuf outBuf;
-private __gshared shared(uint) outLock;
+private __gshared Mutex outMutex;
 
 private void lockOutput() @nogc nothrow
 {
-    while (!atomicCAS(&outLock, 0, 1))
-    {
-        __asm("pause", "");
-        uyield();
-    }
+    outMutex.lock();
 }
 
 private void unlockOutput() @nogc nothrow
 {
-    atomicCAS(&outLock, 1, 0);
+    outMutex.unlock();
 }
 
 extern(C):

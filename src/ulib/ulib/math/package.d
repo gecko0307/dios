@@ -32,4 +32,5 @@ public
     import ulib.math.constants;
     import ulib.math.base;
     import ulib.math.utils;
+    import ulib.math.vector;
 }
