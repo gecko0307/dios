@@ -532,6 +532,7 @@ bool shellResolveProgram(const(char)* name, char* out_) @nogc nothrow
            shellProgramAt("/bin/", name, "", out_) || shellProgramAt("/bin/", name, ".elf", out_);
 }
 
+/*
 void shellCat(const(char)* path) @nogc nothrow
 {
     ExfatEntry e;
@@ -584,6 +585,7 @@ void shellCat(const(char)* path) @nogc nothrow
     if (off < e.size)
         cprintf("[output stopped after %llu of %llu bytes]\n", off, e.size);
 }
+*/
 
 // disk [FILTER]: FILTER (say "sata" or "usb") keeps only the disks whose name starts with it.
 void shellDisk(const(char)* args) @nogc nothrow
@@ -2401,7 +2403,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  (PART: a name like sata0p1 = disk name + p + the partition number on that disk, or the number in brackets in 'disk')\n");
         cprintf("  sync                Flush read-write volumes to the disk\n");
         cprintf("  cd [DIR]            Change the current directory\n");
-        cprintf("  cat PATH            Print a text file\n");
         cprintf("  run NAME [ARGS] [&] Run a program (& = run in background); plain NAME works too\n");
         cprintf("  exec NAME [ARGS]    Execute a script; inside it $1..$9, $#, $* hold the arguments, $0 its name\n");
         cprintf("  echo TEXT           Print text (double quotes are removed)\n");
@@ -2597,10 +2598,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     else if (shellEquals(shellLine.ptr, "umount"))
     {
         shellUmount(args);
-    }
-    else if (shellEquals(shellLine.ptr, "cat"))
-    {
-        shellCat(args);
     }
     else if (shellEquals(shellLine.ptr, "sync"))
     {
