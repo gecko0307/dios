@@ -143,7 +143,7 @@ void free(void* p) nothrow @nogc
 //void srand48(long);
 //void srandom(uint);
 
-private const(char)* skipWhite(const(char)* q)
+private const(char)* skipWhite(const(char)* q) nothrow @nogc
 {
     const(char)* p = q;
     while (isWhitespace(*p))
@@ -155,7 +155,7 @@ private const(char)* skipWhite(const(char)* q)
  * strtod implementation by Yasuhiro Matsumoto
  * License: Public Domain
  */
-double strtod(const(char)* str, char** end)
+double strtod(const(char)* str, char** end) nothrow @nogc
 {
     double d = 0.0;
     int sign;

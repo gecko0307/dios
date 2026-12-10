@@ -2,52 +2,8 @@ module main;
 
 import ulib.sys.dios;
 import ulib.core.io;
+import ulib.core.conv;
 import ulib.time.timer;
-
-/// Parse "0x1F" / "1f"-less decimal. Returns the pointer after the number, or
-/// null if there is no number. Leading blanks are skipped.
-const(char)* parseInteger(const(char)* s, ulong* value) @nogc nothrow
-{
-    while (*s == ' ' || *s == '\t')
-        s++;
-
-    ulong v = 0;
-    uint digits = 0;
-    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
-    {
-        s += 2;
-        for (;;)
-        {
-            char c = *s;
-            uint d;
-            if (c >= '0' && c <= '9')
-                d = c - '0';
-            else if (c >= 'a' && c <= 'f')
-                d = c - 'a' + 10;
-            else if (c >= 'A' && c <= 'F')
-                d = c - 'A' + 10;
-            else
-                break;
-            v = (v << 4) | d;
-            digits++;
-            s++;
-        }
-    }
-    else
-    {
-        while (*s >= '0' && *s <= '9')
-        {
-            v = v * 10 + (*s - '0');
-            digits++;
-            s++;
-        }
-    }
-
-    if (digits == 0)
-        return null;
-    *value = v;
-    return s;
-}
 
 /// Parses an IPv4 address (X.X.X.X).
 /// Returns the pointer after it, or null.
@@ -97,8 +53,8 @@ int main(string[] args)
     if (parseIp(hostStr.ptr, ip.ptr) is null)
         resolveHost = true;
     
-    ulong port = 0;
-    if (parseInteger(portStr.ptr, &port) is null)
+    int port = 0;
+    if (!parseInt(portStr, port) || port < 0)
     {
         printFmtLn("udpsend: illegal port \"{0}\"", portStr);
         return 1;

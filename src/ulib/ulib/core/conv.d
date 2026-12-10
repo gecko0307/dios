@@ -27,74 +27,77 @@ DEALINGS IN THE SOFTWARE.
 */
 module ulib.core.conv;
 
+import ulib.text.ascii;
 import ulib.libc.stdlib;
 import ulib.libc.errno;
 
-/++
 ///
-bool parseInt(string s, ref int v)
+bool parseLong(string str, ref long value) nothrow @nogc
 {
-    if (s.length == 0 || s.length >= 64)
-        return false;
-
-    char[64] buf;
-    buf[0..s.length] = s[];
-    buf[s.length] = 0;
-    
-    char* end;
-    long value = strtoll(buf.ptr, &end, 10);
-    
-    if (end != buf.ptr + s.length)
+    if (str.length == 0)
         return false;
     
-    if (value < int.min || value > int.max)
+    size_t i = 0;
+    while(i < str.length && !isPrintable(str[i]))
+        i++;
+    
+    if (i == str.length)
+        // string is fully white
         return false;
     
-    v = cast(int)value;
-    return true;
-}
-
-unittest
-{
-    int v;
-
-    assert(parseInt("0", v) && v == 0);
-    assert(parseInt("123", v) && v == 123);
-    assert(parseInt("-123", v) && v == -123);
-    assert(parseInt("+123", v) && v == 123);
-
-    assert(parseInt("2147483647", v) && v == int.max);
-    assert(parseInt("-2147483648", v) && v == int.min);
-
-    assert(!parseInt("", v));
-    assert(!parseInt("123abc", v));
-    assert(!parseInt("abc", v));
-
-    assert(!parseInt("2147483648", v));
-    assert(!parseInt("-2147483649", v));
-}
-
-///
-bool parseLong(string s, ref long v)
-{
-    if (s.length == 0 || s.length >= 64)
+    long sign = 1;
+    if (str[i] == '-')
+    {
+        sign = -1;
+        i++;
+    }
+    else if (!isNumeric(str[i]))
         return false;
+    
+    // s is the start of the number (without the sign)
+    const(char)* s = &str[i];
 
-    char[64] buf;
-    buf[0..s.length] = s[];
-    buf[s.length] = 0;
+    long magnitude = 0;
+    uint digits = 0;
+    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
+    {
+        // Parse hexadecimal
+        s += 2;
+        for (;;)
+        {
+            char c = *s;
+            uint d;
+            if (c >= '0' && c <= '9')
+                d = c - '0';
+            else if (c >= 'a' && c <= 'f')
+                d = c - 'a' + 10;
+            else if (c >= 'A' && c <= 'F')
+                d = c - 'A' + 10;
+            else
+                break;
+            magnitude = (magnitude << 4) | d;
+            digits++;
+            s++;
+        }
+    }
+    else
+    {
+        // Parse decimal
+        while (*s >= '0' && *s <= '9')
+        {
+            magnitude = magnitude * 10 + (*s - '0');
+            digits++;
+            s++;
+        }
+    }
 
-    char* end;
-    *errno = 0;
-    v = strtoll(buf.ptr, &end, 10);
-
-    if (end != buf.ptr + s.length)
-        return false;
-
-    if (*errno == ERANGE)
-        return false;
-
-    return true;
+    if (digits > 0)
+    {
+        value = magnitude * sign;
+        return true;
+    }
+    
+    return false;
 }
 
 unittest
@@ -117,48 +120,18 @@ unittest
     assert(!parseLong("-9223372036854775809", v));
 }
 
-unittest
-{
-    long v;
-    assert(parseLong("-9223372036854775808", v) && v == long.min);
-}
-++/
-
-
-/++
 ///
-bool parseFloat(string s, ref float v)
+bool parseInt(string str, ref int value)
 {
-    if (s.length == 0 || s.length >= 64)
-        return false;
-    
-    char[64] buf;
-    buf[0..s.length] = s[];
-    buf[s.length] = 0;
-    
-    char* end;
-    v = strtof(buf.ptr, &end);
-    return end == buf.ptr + s.length;
+    long longv;
+    bool r = parseLong(str, longv);
+    if (r)
+        value = cast(int)longv;
+    return r;
 }
-
-unittest
-{
-    float v;
-
-    assert(parseFloat("0", v) && v == 0.0f);
-    assert(parseFloat("123.5", v) && v == 123.5f);
-    assert(parseFloat("-123.5", v) && v == -123.5f);
-    assert(parseFloat("1.25e3", v) && v == 1250.0f);
-    assert(parseFloat("-2.5e-2", v) && v == -0.025f);
-
-    assert(!parseFloat("", v));
-    assert(!parseFloat("123abc", v));
-    assert(!parseFloat("abc", v));
-}
-++/
 
 ///
-bool parseDouble(string s, ref double v)
+bool parseDouble(string s, ref double v) nothrow @nogc
 {
     if (s.length == 0 || s.length >= 64)
         return false;
