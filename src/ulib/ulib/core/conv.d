@@ -27,6 +27,7 @@ DEALINGS IN THE SOFTWARE.
 */
 module ulib.core.conv;
 
+import ulib.core.traits;
 import ulib.text.ascii;
 import ulib.libc.stdlib;
 import ulib.libc.errno;
@@ -209,4 +210,35 @@ unittest
     assert(!parseDouble("", v));
     assert(!parseDouble("123abc", v));
     assert(!parseDouble("abc", v));
+}
+
+/// String to number converter.
+T2 to(T2, T1)(T1 src) nothrow @nogc
+{
+    static if (isString!T1 && is(Unqual!T2 == bool))
+    {
+        if (src == "true" || src == "TRUE")
+            return true;
+        else if (src == "false" || src == "FALSE")
+            return false;
+        else
+            return cast(boot)to!uint(src);
+    }
+    else static if (isString!T1 && isInteger!T2)
+    {
+        long res;
+        if (parseLong(src, res))
+            return cast(T2)res;
+        else
+            return T2.init;
+    }
+    else static if (isString!T1 && isFloatingPoint!T2)
+    {
+        double res;
+        if (parseDouble(src, res))
+            return cast(T2)res;
+        else
+            return T2.init;
+    }
+    else static assert("Unsupported \"to\" specialization");
 }
