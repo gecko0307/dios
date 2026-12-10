@@ -5,6 +5,7 @@ DIOS 0.20.0 - TBD
   - Removed `cat` command, use `file` program instead
 - **ulib**:
   - `ulib.math.vector` ported from dli
+  - `ulib.text.lexer`
   - New functions `parseLong`, `parseInt`, `parseIpv4` in `ulib.core.conv`.
 
 DIOS 0.19.0 - 10 Dec, 2026

@@ -33,7 +33,7 @@ import ulib.libc.errno;
 import ulib.sys.dios.syscall;
 
 /// Parses a decimal IPv4 address (X.X.X.X).
-bool parseIpv4(string str, ref UIPv4Addr value) @nogc nothrow
+bool parseIpv4(string str, ref UIPv4Addr value) nothrow @nogc
 {
     if (str.length == 0)
         return false;

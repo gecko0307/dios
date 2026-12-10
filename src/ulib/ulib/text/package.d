@@ -33,7 +33,7 @@ public
     import ulib.text.ascii;
     import ulib.text.common;
     import ulib.text.encodings;
-    //import ulib.text.lexer;
+    import ulib.text.lexer;
     import ulib.text.format;
     import ulib.text.str;
     import ulib.text.utf8;
