@@ -90,3 +90,12 @@ unittest
     assert(cat == "hello world");
     Delete(cat);
 }
+
+/// Returns true if `s` ends with `suffix`. An empty suffix always matches.
+bool endsWith(const(char)[] s, const(char)[] suffix) pure nothrow @nogc @safe
+{
+    if (suffix.length > s.length)
+        return false;
+
+    return s[$ - suffix.length .. $] == suffix;
+}

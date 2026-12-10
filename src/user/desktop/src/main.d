@@ -35,6 +35,7 @@ import ulib.gfx;
 import image;
 import config;
 import wallpaper;
+import links;
 import taskbar;
 import menu;
 import toast;
@@ -155,13 +156,13 @@ int main(string[] args)
     Taskbar taskbar;
     taskbarInit(&taskbar, &iconsImg);
 
-    TextFont menuFont;
-    if (!textFontLoad(&menuFont, "/etc/fonts/Inter/Inter-18pt-Medium.ttf".ptr))
+    TextFont uiFont;
+    if (!textFontLoad(&uiFont, "/etc/fonts/Inter/Inter-18pt-Medium.ttf".ptr))
     {
         uputs("Error: could not load /etc/fonts/Inter/Inter-18pt-Medium.ttf\n");
         return 1;
     }
-    scope(exit) textFontDispose(&menuFont);
+    scope(exit) textFontDispose(&uiFont);
     
     ImageBGRA wallpaperImg;
     bool wallpaperPresent = loadImage("/etc/desktop/wallpaper.tga", &wallpaperImg);
@@ -172,6 +173,13 @@ int main(string[] args)
     }
     if (wallpaperPresent)
         wallpaperInit(&wallpaperImg);
+    
+    deskLinksInit(&gfxInfo);
+    scope(exit)
+    {
+        deskLinksRelease();
+    }
+    deskLinksScan("/home/desktop");
     
     Window desktop;
     if (!windowCreateDesktop(&desktop, gfxInfo.width, gfxInfo.height, 0, 0))
@@ -188,6 +196,7 @@ int main(string[] args)
     // The background stays below application windows; a separate top-layer surface keeps the
     // taskbar visible and clickable even when an application covers the bottom of the screen.
     wallpaperDraw(canv);
+    deskLinksDrawCells(canv, &uiFont);
     windowCommit(&desktop);
 
     uint barHeight = taskbarHeight < gfxInfo.height ? taskbarHeight : gfxInfo.height;
@@ -204,7 +213,7 @@ int main(string[] args)
         0, barY);
     if (taskbarOpacity < 255)
         windowSetOpacity(&taskbarWindow, taskbarOpacity);
-    if (!taskbarDraw(&taskbar, &taskbarWindow.canvas, &menuFont))
+    if (!taskbarDraw(&taskbar, &taskbarWindow.canvas, &uiFont))
     {
         uputs("Error: could not rasterize taskbar text\n");
         windowClose(&taskbarWindow);
@@ -317,7 +326,7 @@ int main(string[] args)
         }
         
         if (screenChanged)
-            applyScreen(&desktop, &taskbarWindow, &taskbar, &menuFont, &menu, &toast);
+            applyScreen(&desktop, &taskbarWindow, &taskbar, &uiFont, &menu, &toast);
 
         if (notificationEndpoint != 0)
         {
@@ -363,7 +372,7 @@ int main(string[] args)
                 const(char)* text = cast(const(char)*)(notificationBuffer.ptr + NotifyHeader.sizeof);
                 const(char)[] title = text[0 .. header.titleLength];
                 const(char)[] content = text[header.titleLength .. header.titleLength + header.contentLength];
-                if (!toastShow(&toast, &menuFont, &gfxInfo, title, content))
+                if (!toastShow(&toast, &uiFont, &gfxInfo, title, content))
                     uputs("desktop: could not display notification\n");
             }
         }
@@ -375,7 +384,7 @@ int main(string[] args)
         }
         if (hoverChanged || taskbarChanged)
         {
-            if (!taskbarDraw(&taskbar, &taskbarWindow.canvas, &menuFont))
+            if (!taskbarDraw(&taskbar, &taskbarWindow.canvas, &uiFont))
             {
                 uputs("Error: could not rasterize taskbar text\n");
                 running = false;
@@ -394,7 +403,7 @@ int main(string[] args)
             {
                 if (menuWasOpen)
                     menuClose(&menu);
-                else if (!menuOpen(&menu, &menuFont, gfxInfo.width, gfxInfo.height, 0, barY))
+                else if (!menuOpen(&menu, &uiFont, gfxInfo.width, gfxInfo.height, 0, barY))
                     uprintf("Warning: could not open applications menu\n");
             }
             else if (action == TaskbarAction.terminal)
