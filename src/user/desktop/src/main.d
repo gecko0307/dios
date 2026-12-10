@@ -135,7 +135,8 @@ void applyScreen(
 
 int main(string[] args)
 {
-    setLogFilename("/home/desktop.log");
+    enableLogToStdout(false);
+    setLogFilename("/log/desktop.log");
     scope(exit)
         logFinalize();
     

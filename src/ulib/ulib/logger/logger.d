@@ -159,6 +159,12 @@ void setLogFilename(string filename)
     _logOutputOptions.printToFile = true;
 }
 
+///
+void enableLogToStdout(bool mode)
+{
+    _logOutputOptions.printToStdout = mode;
+}
+
 /**
  * Returns internal log buffer that is used for printing
  * if `logOutputOptions.printToBuffer` is enabled.
