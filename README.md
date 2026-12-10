@@ -47,7 +47,7 @@ Kernel:
 - SATA disk partitioning and FAT32 formatting
 - Built-in VBoxVGA driver with dynamic screen resizing - no need to install VirtualBox Guest Additions
 - Ethernet interface + Realtek RTL8168 and Intel e1000 drivers
-- IPv4, DHCP, ICMP, UDP
+- IPv4, DHCP, ICMP, UDP, DNS
 
 Userland:
 
