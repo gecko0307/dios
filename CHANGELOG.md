@@ -1,5 +1,5 @@
-DIOS 0.19.0 - TBD
------------------
+DIOS 0.19.0 - 10 Dec, 2026
+--------------------------
 - **Kernel**:
   - Initial DHCP, IPv4 and UDP implementation
   - New system calls family (function numbers 300+) for networking and sockets
