@@ -4,7 +4,8 @@ DIOS 0.20.0 - TBD
   - Removed `programs` command, it is now a user-space program
   - Removed `cat` command, use `file` program instead
 - **ulib**:
-  - `ulib.math.vector` ported from dlib.
+  - `ulib.math.vector` ported from dli
+  - New functions `parseLong`, `parseInt`, `parseIpv4` in `ulib.core.conv`.
 
 DIOS 0.19.0 - 10 Dec, 2026
 --------------------------
