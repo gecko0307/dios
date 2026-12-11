@@ -328,6 +328,19 @@ int main(string[] args)
                         menuClose(&menu);
                 }
             }
+            else if (event.surface == desktop.id && event.type == GFX_EV_MOUSE)
+            {
+                mouseX = event.a;
+                mouseY = event.b;
+                if ((event.c & GFX_BTN_LEFT) != 0)
+                    mouseDown = true;
+                else if (mouseDown)
+                {
+                    mouseDown = false;
+                    clicked = true;
+                    clickedSurface = event.surface;
+                }
+            }
             
             got = ugfxPoll(&event, 0);
         }
@@ -426,6 +439,11 @@ int main(string[] args)
                     if (ugfxSend(taskbarWindow.id, &request) != 0)
                         logError("Could not send the taskbar window action to gfxd");
                 }
+            }
+            else if (clickedSurface == desktop.id)
+            {
+                //if (doubleClick)
+                unotify("Desktop", "Desktop clicked!");
             }
         }
         if (selectedAction != MenuAction.none)
