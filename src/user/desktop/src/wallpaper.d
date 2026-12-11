@@ -78,18 +78,39 @@ private void sampleAxis(float src, int size, int* i0, int* i1, float* f)
 
 void wallpaperDraw(Canvas* canvas, WallpaperMode mode = wallpaperMode)
 {
-    uint dstWidth = canvas.width;
-    uint dstHeight = canvas.height;
+    wallpaperDrawRegion(canvas, 0, 0, canvas.width, canvas.height, mode);
+}
+
+/*
+ * Render only a part of the wallpaper.
+ *
+ * `canvas` is the destination, and its pixel (i, j) stands for the screen pixel (originX + i,
+ * originY + j) of a screen that is screenWidth x screenHeight. The whole canvas is filled, so
+ * `canvas` can be the desktop surface itself, or a small scratch buffer holding just the dirty
+ * rectangle. The result is identical, pixel for pixel, to the same area of wallpaperDraw() on
+ * the full-screen canvas: the sampling positions are computed from the screen coordinates, not
+ * from the canvas ones.
+ */
+void wallpaperDrawRegion(Canvas* canvas, int originX, int originY,
+                         uint screenWidth, uint screenHeight,
+                         WallpaperMode mode = wallpaperMode)
+{
+    uint regionWidth = canvas.width;
+    uint regionHeight = canvas.height;
 
     if (_wallpaper.data.length < cast(size_t)_wallpaper.width * _wallpaper.height ||
         _wallpaper.width == 0 ||
         _wallpaper.height == 0 ||
-        dstWidth == 0 || dstHeight == 0 ||
-        dstWidth > MAX_COLUMNS)
+        regionWidth == 0 || regionHeight == 0 ||
+        screenWidth == 0 || screenHeight == 0 ||
+        regionWidth > MAX_COLUMNS)
     {
         canvas.fillRect(0, 0, canvas.width, canvas.height, desktopColor);
         return;
     }
+
+    uint dstWidth = screenWidth;
+    uint dstHeight = screenHeight;
 
     // srcX = (x + 0.5) * scaleX + offX - 0.5, the same for y. Only the four numbers differ per mode.
     float scaleX = cast(float)_wallpaper.width / dstWidth;
@@ -107,20 +128,22 @@ void wallpaperDraw(Canvas* canvas, WallpaperMode mode = wallpaperMode)
         scaleY = scale;
     }
 
-    for (uint x = 0; x < dstWidth; x++)
-        sampleAxis((cast(float)x + 0.5f) * scaleX + offX - 0.5f, cast(int)_wallpaper.width,
+    for (uint x = 0; x < regionWidth; x++)
+        sampleAxis((cast(float)(originX + cast(int)x) + 0.5f) * scaleX + offX - 0.5f,
+                   cast(int)_wallpaper.width,
                    &_colX0[x], &_colX1[x], &_colFx[x]);
 
-    for (uint y = 0; y < dstHeight; y++)
+    for (uint y = 0; y < regionHeight; y++)
     {
         int y0, y1;
         float fy;
-        sampleAxis((cast(float)y + 0.5f) * scaleY + offY - 0.5f, cast(int)_wallpaper.height, &y0, &y1, &fy);
+        sampleAxis((cast(float)(originY + cast(int)y) + 0.5f) * scaleY + offY - 0.5f,
+                   cast(int)_wallpaper.height, &y0, &y1, &fy);
 
         const(uint)* row0 = _wallpaper.data.ptr + cast(size_t)y0 * _wallpaper.width;
         const(uint)* row1 = _wallpaper.data.ptr + cast(size_t)y1 * _wallpaper.width;
 
-        for (uint x = 0; x < dstWidth; x++)
+        for (uint x = 0; x < regionWidth; x++)
         {
             float fx = _colFx[x];
             uint c00 = row0[_colX0[x]];

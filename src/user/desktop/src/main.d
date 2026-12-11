@@ -78,6 +78,19 @@ void launchMenuAction(MenuAction action)
     }
 }
 
+/*
+ * Redraw only the desktop links listed in `dirty` and commit only the rectangles that changed.
+ */
+void redrawDeskLinks(Window* desktop, TextFont* font, ref DeskLinksDirty dirty)
+{
+    deskLinksRedraw(&desktop.canvas, font, dirty);
+    for (uint i = 0; i < dirty.count; i++)
+    {
+        Rect r = dirty.rects[i];
+        windowCommitRect(desktop, r.x, r.y, r.width, r.height);
+    }
+}
+
 __gshared GfxInfo gfxInfo;
 
 __gshared int barY;
@@ -240,7 +253,9 @@ int main(string[] args)
     int mouseX = 0;
     int mouseY = 0;
     bool mouseDown = false;
+    bool doubleClicked = false;
     bool clicked = false;
+    ulong clickTime = uticks();
     bool hoverChanged = false;
     bool taskbarChanged = false;
     bool screenChanged = false;
@@ -261,6 +276,7 @@ int main(string[] args)
     {
         bool menuWasOpen = menuIsOpen(&menu);
         clicked = false;
+        doubleClicked = false;
         hoverChanged = false;
         taskbarChanged = false;
         clickedSurface = 0;
@@ -301,12 +317,24 @@ int main(string[] args)
                 if (taskbarUpdateHover(&taskbar, mouseX, mouseY))
                     hoverChanged = true;
                 if ((event.c & GFX_BTN_LEFT) != 0)
+                {
                     mouseDown = true;
+                    if (!doubleClicked)
+                    {
+                        if (uticks() - clickTime <= 500)
+                        {
+                            mouseDown = false;
+                            doubleClicked = true;
+                            clickedSurface = event.surface;
+                        }
+                    }
+                }
                 else if (mouseDown)
                 {
                     mouseDown = false;
                     clicked = true;
                     clickedSurface = event.surface;
+                    clickTime = uticks();
                 }
             }
             else if (menuIsOpen(&menu) && event.surface == menu.window.id)
@@ -333,12 +361,24 @@ int main(string[] args)
                 mouseX = event.a;
                 mouseY = event.b;
                 if ((event.c & GFX_BTN_LEFT) != 0)
+                {
                     mouseDown = true;
+                    if (!doubleClicked)
+                    {
+                        if (uticks() - clickTime <= 500)
+                        {
+                            mouseDown = false;
+                            doubleClicked = true;
+                            clickedSurface = event.surface;
+                        }
+                    }
+                }
                 else if (mouseDown)
                 {
                     mouseDown = false;
                     clicked = true;
                     clickedSurface = event.surface;
+                    clickTime = uticks();
                 }
             }
             
@@ -413,7 +453,16 @@ int main(string[] args)
                 windowCommit(&taskbarWindow);
         }
         
-        if (clicked)
+        if (doubleClicked)
+        {
+            if (clickedSurface == desktop.id)
+            {
+                DeskLinksDirty dirty;
+                if (deskLinksDoubleClick(mouseX, mouseY, dirty))
+                    redrawDeskLinks(&desktop, &uiFont, dirty);
+            }
+        }
+        else if (clicked)
         {
             TaskbarAction action = clickedSurface == taskbarWindow.id
                 ? taskbarActionAt(&taskbar, mouseX, mouseY) : TaskbarAction.none;
@@ -442,8 +491,9 @@ int main(string[] args)
             }
             else if (clickedSurface == desktop.id)
             {
-                //if (doubleClick)
-                unotify("Desktop", "Desktop clicked!");
+                DeskLinksDirty dirty;
+                if (deskLinksSingleClick(mouseX, mouseY, dirty))
+                    redrawDeskLinks(&desktop, &uiFont, dirty);
             }
         }
         if (selectedAction != MenuAction.none)
