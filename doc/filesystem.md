@@ -10,11 +10,13 @@ DIOS implements a virtual filesystem conceptually analogous to Unix filesystem. 
   - `/etc/gfxd` - data used by the graphics server;
   - `/etc/gterm` - data used by the GTerm terminal.
 - `/home` - user's home folder, contains custom files.
+  - `/home/desktop` - desktop shortcuts (`*.link` files);
   - `/home/scripts` - contains example GScript3 scripts.
 - `/kernel` - contains optional files used by the kernel.
-  - `/kernel/init.ss` script, if exists, is executed automatically at system startup. You can place your own commands here.
+  - `/kernel/init.ss` script, if exists, is executed automatically at system startup. You can place your own commands here;
   - `/kernel/timezone.txt` - a plain text file that defines the system timezone as a signed offset from UTC in minutes. For example, for UTC+3 this file should say `180`. A missing or invalid file defaults to `0`, meaning that the reported local time will be in UTC.
 - `/lib` - contains libraries.
+- `/log` - log files.
 - `/mnt` - contains mount points for disks (e.g. `/mnt/sata0p1`, `/mnt/usb0p1`).
 
 The initial, in-memory root filesystem (RAM FS) is loaded from a TAR archive (`/boot/rootfs.tar`) provided by the bootloader. You can put any custom files to this archive to make them available to the kernel immediately after the boot, before any storage devices are mounted.

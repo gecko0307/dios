@@ -7,9 +7,11 @@ DIOS 0.20.0 - TBD
   - New module `ulib.core.mutex`
   - New module `ulib.math.vector` (ported from [dlib](https://github.com/gecko0307/dlib))
   - New module `ulib.text.lexer` (ported from [RTLD](https://github.com/gecko0307/rtld))
+  - New module `ulib.sys.dios.elf`
   - New `Canvas` methods `blitImage`, `blitImageRect`
   - New functions `parseLong`, `parseInt`, `parseIpv4`, `to` in `ulib.core.conv`
   - New functions `endsWidth`, `strip` in `ulib.text.utils`
+  - New libc functions `abort`, `atexit`
   - `ulib.logger.logger`: support logging to a file
 - **Desktop**:
   - Desktop shortcuts (`*.link` files in `/home/desktop`) that allow to run programs.
