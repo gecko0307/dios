@@ -28,6 +28,12 @@ module user.clock.src.main;
 import ulib.sys.dios;
 import ulib.gfx;
 
+// Icon
+import ldc.attributes: section;
+private enum _iconData = cast(immutable(ubyte)[]) import("icon.tga");
+@(section(".icon"))
+immutable ubyte[_iconData.length] embeddedIcon = _iconData;
+
 enum uint windowWidth = 370;
 enum uint windowHeight = 150;
 enum int digitWidth = 38;
