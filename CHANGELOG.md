@@ -9,6 +9,8 @@ DIOS 0.20.0 - TBD
   - `ulib.text.lexer`
   - New functions `parseLong`, `parseInt`, `parseIpv4`, `to` in `ulib.core.conv`
   - `ulib.logger.logger`: support logging to a file.
+- **Desktop**:
+  - Desktop shortcuts (`*.link` files in `/home/desktop`) that allow to run programs
 
 DIOS 0.19.0 - 10 Dec, 2026
 --------------------------
