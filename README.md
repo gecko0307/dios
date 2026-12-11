@@ -6,7 +6,7 @@ DIOS is an experimental platform for exploring system software architecture. It 
 
 You can use DIOS as a basis for creating your own OS! PRs implementing new features are welcome.
 
-[![Screenshot19](media/screenshot19.jpg?raw=true)](media/screenshot19.jpg?raw=true)
+[![Screenshot20](media/screenshot20.jpg?raw=true)](media/screenshot20.jpg?raw=true)
 
 ## Notes
 
