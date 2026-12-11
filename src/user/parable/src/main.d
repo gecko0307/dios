@@ -31,8 +31,19 @@ import golubev;
 
 int main(string[] args)
 {
-    size_t randomIndex = cast(size_t)randomInRange(0, cast(int)golubevRu.length);
-    string parable = golubevRu[randomIndex];
+    string lang = "en";
+    if (args.length > 0)
+    {
+        if (args[0] == "ru")
+            lang = "ru";
+    }
+    
+    auto parables = golubevEn;
+    if (lang == "ru")
+        parables = golubevRu;
+    
+    size_t randomIndex = cast(size_t)randomInRange(0, cast(int)parables.length);
+    string parable = parables[randomIndex];
     printFmtLn("\n{0}", parable);
     return 0;
 }
