@@ -95,6 +95,8 @@ __gshared GfxInfo gfxInfo;
 
 __gshared int barY;
 
+__gshared TextFont uiFont;
+
 /*
  * Recompute everything that depends on the screen size, in one place.
  */
@@ -122,6 +124,7 @@ void applyScreen(
     if (windowResize(desktop, gfxInfo.width, gfxInfo.height))
     {
         wallpaperDraw(&desktop.canvas);
+        deskLinksDrawCells(&desktop.canvas, &uiFont);
         windowCommit(desktop);
     }
     else
@@ -175,7 +178,6 @@ int main(string[] args)
     Taskbar taskbar;
     taskbarInit(&taskbar, &iconsImg);
 
-    TextFont uiFont;
     string fontPath = "/etc/fonts/Inter/Inter-18pt-Medium.ttf";
     if (!textFontLoad(&uiFont, fontPath.ptr))
     {
