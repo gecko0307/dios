@@ -1,5 +1,5 @@
-DIOS 0.20.0 - TBD
------------------
+DIOS 0.20.0 - 12 Dec, 2026
+--------------------------
 - **Kernel**:
   - Removed `programs` command, it is now a user-space program
   - Removed `cat` command, use `file` program instead
@@ -14,7 +14,7 @@ DIOS 0.20.0 - TBD
   - New libc functions `abort`, `atexit`
   - `ulib.logger.logger`: support logging to a file
 - **Desktop**:
-  - Desktop shortcuts (`*.link` files in `/home/desktop`) that allow to run programs.
+  - Initial desktop shortcuts support. Shortcuts (links) are `*.link` files in `/home/desktop` directory. They are simple text files that specify a path of a binary to launch.
 
 DIOS 0.19.0 - 10 Dec, 2026
 --------------------------
