@@ -4,13 +4,15 @@ DIOS 0.20.0 - TBD
   - Removed `programs` command, it is now a user-space program
   - Removed `cat` command, use `file` program instead
 - **ulib**:
-  - `ulib.core.mutex`
-  - `ulib.math.vector` ported from dlib
-  - `ulib.text.lexer`
+  - New module `ulib.core.mutex`
+  - New module `ulib.math.vector` (ported from [dlib](https://github.com/gecko0307/dlib))
+  - New module `ulib.text.lexer` (ported from [RTLD](https://github.com/gecko0307/rtld))
+  - New `Canvas` methods `blitImage`, `blitImageRect`
   - New functions `parseLong`, `parseInt`, `parseIpv4`, `to` in `ulib.core.conv`
-  - `ulib.logger.logger`: support logging to a file.
+  - New functions `endsWidth`, `strip` in `ulib.text.utils`
+  - `ulib.logger.logger`: support logging to a file
 - **Desktop**:
-  - Desktop shortcuts (`*.link` files in `/home/desktop`) that allow to run programs
+  - Desktop shortcuts (`*.link` files in `/home/desktop`) that allow to run programs.
 
 DIOS 0.19.0 - 10 Dec, 2026
 --------------------------
