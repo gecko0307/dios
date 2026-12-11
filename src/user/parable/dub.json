@@ -1,0 +1,51 @@
+{
+    "name": "parable",
+    "description": "Prints a random short story",
+    "homepage": "",
+    "license": "Unlicense",
+    "authors": [
+        "Timur Gafarov"
+    ],
+    
+    "importPaths": [
+        "src", "../../ulib"
+    ],
+    
+    "sourcePaths": [
+        "src", "../../ulib"
+    ],
+    
+    "buildRequirements": [
+        "allowWarnings"
+    ],
+    
+    "targetType": "executable",
+    "targetName": "parable.elf",
+    
+    "dflags-ldc": [
+        "-mtriple=x86_64-none-elf",
+        "-nodefaultlib",
+        "--boundscheck=off",
+        "--disable-red-zone",
+        "--use-ctors=0",
+        "--fno-exceptions",
+        "--nogc",
+        "-link-internally",
+        "-defaultlib="
+    ],
+
+    "lflags": [
+        "-m", "elf_x86_64",
+        "-T", "linker.ld",
+        "-z", "max-page-size=0x1000",
+        "-static",
+        "--gc-sections",
+        "-u", "_start",
+        "../../../bootdisk/lib/libulib.a"
+    ],
+    
+    "postBuildCommands-windows": [
+        "move /Y parable.elf.exe parable.elf",
+        "copy /Y parable.elf ..\\..\\..\\bootdisk\\bin\\parable.elf"
+    ]
+}
