@@ -27,7 +27,7 @@ For more information, please refer to <https://unlicense.org>
 /*
  * ELF64 section reader
  */
-module elf;
+module ulib.sys.dios.elf;
 
 @nogc nothrow pure @safe:
 
@@ -66,10 +66,10 @@ private align(1) struct Elf64_Shdr
 }
 
 /**
- * Returns a slice of `elfBytes` pointing to the raw contents of `sectionName` (default `".icon"`),
+ * Returns a slice of `elfBytes` pointing to the raw contents of `sectionName`,
  * or `null` if the file is not a valid ELF64 binary or the section does not exist.
  */
-const(ubyte)[] findElf64Section(const(ubyte)[] elfBytes, string sectionName = ".icon")
+const(ubyte)[] findElf64Section(const(ubyte)[] elfBytes, string sectionName)
 {
     if (elfBytes.length < Elf64_Ehdr.sizeof)
         return [];

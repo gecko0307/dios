@@ -32,6 +32,7 @@ import ulib.sys.dios.alloc;
 import ulib.text.ascii;
 import ulib.libc.errno;
 import ulib.libc.math;
+import ulib.core.process;
 
 extern(C):
 
@@ -40,17 +41,24 @@ void _Exit(int code) nothrow @nogc
     uexit(code);
 }
 
-void exit(int code) nothrow @nogc
+void exit(int code)
 {
-    uexit(code);
+    ulib.core.process.exit(code);
 }
 
 // TODO
 // long a64l(const(char)*);
-// void abort();
 
-// TODO
-// int atexit(void function() callback);
+void abort() nothrow @nogc
+{
+    uexit(1);
+}
+
+int atexit(_AtexitCallback callback)
+{
+    _registerExitCallback(callback);
+    return 0;
+}
 
 // TODO
 // double atof(const(char)*);

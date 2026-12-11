@@ -39,6 +39,7 @@ import ulib.core.traits;
 import ulib.core.process;
 import ulib.core.errors;
 import ulib.core.memory;
+import ulib.libc.stdlib;
 import ulib.hash.xxhash64;
 
 version(GNU)
@@ -1057,7 +1058,6 @@ extern(C)
 
     void _d_arraybounds_index(string file, uint line, size_t index, size_t length) @nogc nothrow
     {
-        exit(1);
         arrayIndexError(file, line, index, length);
     }
     
@@ -1092,7 +1092,7 @@ extern(C)
     
     void _Unwind_Resume(void* exception_object) @nogc nothrow
     {
-        exit(1);
+        abort();
     }
 
     void* _memsetFloat(void* p, float value, size_t count)

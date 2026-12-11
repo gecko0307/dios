@@ -28,7 +28,32 @@ DEALINGS IN THE SOFTWARE.
 module ulib.core.process;
 
 import ulib.sys.dios.syscall;
-public import ulib.libc.stdlib: exit;
+import ulib.container.array;
+
+alias _AtexitCallback = extern(C) void function();
+
+__gshared Array!_AtexitCallback _exitCallbacks;
+
+void _registerExitCallback(_AtexitCallback callback)
+{
+    _exitCallbacks.append(callback);
+}
+
+void _executeExitCallbacks()
+{
+    foreach_reverse(cb; _exitCallbacks)
+    {
+        cb();
+    }
+    
+    _exitCallbacks.free();
+}
+
+void exit(int code)
+{
+    _executeExitCallbacks();
+    uexit(code);
+}
 
 pragma(inline, true)
 uint processId() nothrow @nogc

@@ -252,6 +252,8 @@ int main(string[] args)
     
     int mouseX = 0;
     int mouseY = 0;
+    int oldMouseX = 0;
+    int oldMouseY = 0;
     bool mouseDown = false;
     bool doubleClicked = false;
     bool clicked = false;
@@ -321,7 +323,8 @@ int main(string[] args)
                     mouseDown = true;
                     if (!doubleClicked)
                     {
-                        if (uticks() - clickTime <= 500)
+                        if (uticks() - clickTime <= 500 &&
+                            oldMouseX == mouseX && oldMouseY == mouseY)
                         {
                             mouseDown = false;
                             doubleClicked = true;
@@ -335,6 +338,8 @@ int main(string[] args)
                     clicked = true;
                     clickedSurface = event.surface;
                     clickTime = uticks();
+                    oldMouseX = mouseX;
+                    oldMouseY = mouseY;
                 }
             }
             else if (menuIsOpen(&menu) && event.surface == menu.window.id)
@@ -365,7 +370,8 @@ int main(string[] args)
                     mouseDown = true;
                     if (!doubleClicked)
                     {
-                        if (uticks() - clickTime <= 500)
+                        if (uticks() - clickTime <= 500 &&
+                            oldMouseX == mouseX && oldMouseY == mouseY)
                         {
                             mouseDown = false;
                             doubleClicked = true;
@@ -379,6 +385,8 @@ int main(string[] args)
                     clicked = true;
                     clickedSurface = event.surface;
                     clickTime = uticks();
+                    oldMouseX = mouseX;
+                    oldMouseY = mouseY;
                 }
             }
             

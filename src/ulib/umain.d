@@ -30,6 +30,7 @@ module umain;
  * Allocates an arguments array and calls compiler-generated `_Dmain`.
  */
 
+import ulib.core.process;
 import ulib.sys.dios.cpu;
 import ulib.sys.dios.alloc;
 import ulib.sys.dios.io;
@@ -44,7 +45,7 @@ private void skipSpaces(ref const(char)* p) @nogc nothrow
 
 extern(C) int _Dmain(string[] args) @nogc nothrow;
 
-extern(C) int umain(const(char)* rawArgs) @nogc nothrow
+extern(C) int umain(const(char)* rawArgs)
 {
     _getCPUFeatures();
     
@@ -71,47 +72,49 @@ extern(C) int umain(const(char)* rawArgs) @nogc nothrow
         }
     }
 
-    if (argc == 0)
+    string[] argv;
+    void* block = null;
+    if (argc > 0)
     {
-        string[] empty;
-        return _Dmain(empty);
-    }
+        // Allocate descriptors and string data in one block.
+        size_t arraySize = argc * string.sizeof;
+        block = umalloc(arraySize + charsSize);
 
-    // Allocate descriptors and string data in one block.
-    size_t arraySize = argc * string.sizeof;
-    void* block = umalloc(arraySize + charsSize);
+        if (!block)
+            return -1;
 
-    if (!block)
-        return -1;
+        argv = (cast(string*)block)[0..argc];
 
-    string[] argv = (cast(string*)block)[0..argc];
+        char* dst = cast(char*)block + arraySize;
+        p = rawArgs;
 
-    char* dst = cast(char*)block + arraySize;
-    p = rawArgs;
+        // Second pass: populate the array.
+        size_t index = 0;
 
-    // Second pass: populate the array.
-    size_t index = 0;
-
-    while (true)
-    {
-        skipSpaces(p);
-        if (!*p)
-            break;
-        char* start = dst;
-        while (*p && !isWhitespace(*p))
+        while (true)
         {
-            *dst++ = *p++;
+            skipSpaces(p);
+            if (!*p)
+                break;
+            char* start = dst;
+            while (*p && !isWhitespace(*p))
+            {
+                *dst++ = *p++;
+            }
+            size_t len = cast(size_t)(dst - start);
+            *dst++ = '\0';
+            argv[index++] = cast(string)start[0..len];
         }
-        size_t len = cast(size_t)(dst - start);
-        *dst++ = '\0';
-        argv[index++] = cast(string)start[0..len];
     }
 
     int result = _Dmain(argv);
     
+    _executeExitCallbacks();
+    
     uflush_b(); // flush the output
 
-    ufree(block);
+    if (block)
+        ufree(block);
 
     return result;
 }

@@ -31,7 +31,6 @@ import ulib.gfx;
 import ulib.text.str;
 import ulib.text.utils;
 import ulib.container.array;
-import elf;
 import wallpaper;
 
 enum uint DESKLINKS_CELL_WIDTH = 120;
@@ -186,7 +185,7 @@ bool deskLinkGetIconFromElf(string path, int* id)
     if (bytesRead != cast(long)size)
         return false;
     
-    const(ubyte)[] tgaBytes = findElf64Section(buffer[0..size]); // look up ".icon" section by default
+    const(ubyte)[] tgaBytes = findElf64Section(buffer[0..size], ".icon");
     
     ImageBGRA img;
     if (!loadTGA(tgaBytes, &img))
