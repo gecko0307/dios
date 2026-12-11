@@ -236,33 +236,32 @@ bool deskLinkParseLinkFile(string filename, string path)
         return false;
 }
 
+// Enumerate *.link files in the given directory
 void deskLinksScan(string directory)
 {
-    // Enumerate *.link files in the given directory
     UStat st;
-    if (ustat(directory.ptr, &st) == 0)
+    if (ustat(directory.ptr, &st) != 0)
+        return;
+    int d = uopen(directory.ptr, O_RDONLY);
+    UDirent entry;
+    bool scanning = true;
+    while(scanning)
     {
-        int d = uopen(directory.ptr, O_RDONLY);
-        UDirent entry;
-        bool scanning = true;
-        while(scanning)
+        int r = ureaddir(d, &entry);
+        if (r == 0 || r == -1)
+            break;
+        if (entry.isDir || entry.name[0] == 0)
+            continue;
+        auto namePtr = entry.name.ptr;
+        auto len = strlen(namePtr);
+        string name = cast(string)namePtr[0..len];
+        if (name.endsWith(".link"))
         {
-            int r = ureaddir(d, &entry);
-            if (r == 0 || r == -1)
-                break;
-            if (entry.isDir || entry.name[0] == 0)
-                continue;
-            auto namePtr = entry.name.ptr;
-            auto len = strlen(namePtr);
-            string name = cast(string)namePtr[0..len];
-            if (name.endsWith(".link"))
-            {
-                String linkPath = String(directory);
-                linkPath ~= "/";
-                linkPath ~= name;
-                deskLinkParseLinkFile(name, linkPath);
-                linkPath.free();
-            }
+            String linkPath = String(directory);
+            linkPath ~= "/";
+            linkPath ~= name;
+            deskLinkParseLinkFile(name, linkPath);
+            linkPath.free();
         }
     }
 }
@@ -287,7 +286,7 @@ private void deskLinksDrawCell(Canvas* canvas, TextFont* font, ref DeskLinkCell 
     if (cell.iconId >= 0 && cell.iconId < deskLinksGrid.icons.length)
     {
         auto icon = &deskLinksGrid.icons.data[cell.iconId];
-        deskLinkDrawIcon(canvas, icon, iconX, iconY);
+        canvas.blitImage(&icon.image, iconX, iconY);
     }
     else
     {
@@ -300,27 +299,4 @@ private void deskLinksDrawCell(Canvas* canvas, TextFont* font, ref DeskLinkCell 
     uint textY = iconY + 48 + 8;
     textDraw(font, canvas, cell.label, textX + 1, textY + 1, 0x00000000); // shadow
     textDraw(font, canvas, cell.label, textX, textY, 0x00FFFFFF);
-}
-
-private void deskLinkDrawIcon(Canvas* canvas, DeskLinkIcon* icon, int x, int y)
-{
-    canvas.blitImage(&icon.image, x, y);
-}
-
-// Alpha blending of an image pixel (0xAARRGGBB, straight alpha) over a screen pixel.
-// x / 255 rounded to nearest, without a division.
-private uint div255(uint x) @nogc nothrow
-{
-    x += 128;
-    return (x + (x >> 8)) >> 8;
-}
-
-private uint blendPixel(uint src, uint dst) @nogc nothrow
-{
-    uint a = src >> 24;
-    uint ia = 255 - a;
-    uint r = div255(((src >> 16) & 0xFF) * a + ((dst >> 16) & 0xFF) * ia);
-    uint g = div255(((src >> 8) & 0xFF) * a + ((dst >> 8) & 0xFF) * ia);
-    uint b = div255((src & 0xFF) * a + (dst & 0xFF) * ia);
-    return (r << 16) | (g << 8) | b;
 }

@@ -47,7 +47,7 @@ void openTerminal()
     // TODO: make configurable
     int terminalId = uspawn("/bin/gterm.elf", "", STDOUT_INHERIT);
     if (terminalId == -1)
-        uprintf("Warning: failed to run /bin/gterm.elf. GTerm is not installed\n");
+        logError("Failed to run /bin/gterm.elf. GTerm is not installed");
 }
 
 void openBlackboard()
@@ -55,7 +55,7 @@ void openBlackboard()
     // TODO: make configurable
     int blackboardId = uspawn("/bin/blackboard.elf", "", STDOUT_INHERIT);
     if (blackboardId == -1)
-        uprintf("Warning: failed to run /bin/blackboard.elf. Blackboard is not installed\n");
+        logError("Failed to run /bin/blackboard.elf. Blackboard is not installed");
 }
 
 void launchMenuAction(MenuAction action)
@@ -68,13 +68,13 @@ void launchMenuAction(MenuAction action)
     {
         int imageViewerId = uspawn("/bin/image.elf", "/home/lake.tga", STDOUT_INHERIT);
         if (imageViewerId == -1)
-            uprintf("desktop: failed to run /bin/image.elf. Image Viewer is not installed\n");
+            logError("Failed to run /bin/image.elf. Image Viewer is not installed");
     }
     else if (action == MenuAction.clock)
     {
         int clockId = uspawn("/bin/clock.elf", "", STDOUT_INHERIT);
         if (clockId == -1)
-            uprintf("desktop: failed to run /bin/clock.elf. Clock is not installed\n");
+            logError("Failed to run /bin/clock.elf. Clock is not installed");
     }
 }
 
@@ -97,8 +97,8 @@ void applyScreen(
     if (ugfxInfo(&fresh) != 0)
         return;
     if (fresh.width == gfxInfo.width && fresh.height == gfxInfo.height)
-        return;                             // a duplicate of an event we already handled
-    gfxInfo = fresh;                        // toastShow() and menuOpen() read this
+        return; // a duplicate of an event we already handled
+    gfxInfo = fresh; // toastShow() and menuOpen() read this
 
     // Both were placed relative to the old taskbar / corner. Closing them is simpler than moving
     // them, and a toast lives four seconds anyway.
@@ -112,7 +112,7 @@ void applyScreen(
         windowCommit(desktop);
     }
     else
-        uprintf("desktop: could not resize the desktop window\n");
+        logError("Could not resize the desktop window");
 
     // Taskbar: same height, new width, glued to the new bottom edge
     uint barHeight = taskbarHeight < gfxInfo.height ? taskbarHeight : gfxInfo.height;
@@ -130,7 +130,7 @@ void applyScreen(
             windowCommit(taskbarWindow);
     }
     else
-        uprintf("desktop: could not resize the taskbar window\n");
+        logError("Could not resize the taskbar window");
 }
 
 int main(string[] args)
@@ -142,7 +142,7 @@ int main(string[] args)
     
     if (utaskfind("desktop") != ugetpid())
     {
-        uprintf("Desktop manager is already running");
+        logFatalError("Desktop manager is already running");
         return 0;
     }
     
@@ -163,9 +163,10 @@ int main(string[] args)
     taskbarInit(&taskbar, &iconsImg);
 
     TextFont uiFont;
-    if (!textFontLoad(&uiFont, "/etc/fonts/Inter/Inter-18pt-Medium.ttf".ptr))
+    string fontPath = "/etc/fonts/Inter/Inter-18pt-Medium.ttf";
+    if (!textFontLoad(&uiFont, fontPath.ptr))
     {
-        uputs("Error: could not load /etc/fonts/Inter/Inter-18pt-Medium.ttf\n");
+        logFatalError("Could not load font {0}", fontPath);
         return 1;
     }
     scope(exit) textFontDispose(&uiFont);
@@ -190,12 +191,12 @@ int main(string[] args)
     Window desktop;
     if (!windowCreateDesktop(&desktop, gfxInfo.width, gfxInfo.height, 0, 0))
     {
-        uprintf("Error: could not create a desktop window\n");
+        logFatalError("Could not create a desktop window");
         return 1;
     }
 
     if (!desktop.serverRunning)
-        uprintf("Warning: no graphics server running\n");
+        logWarning("No graphics server running");
 
     Canvas* canv = &desktop.canvas;
     
@@ -210,18 +211,17 @@ int main(string[] args)
     Window taskbarWindow;
     if (!windowCreate(&taskbarWindow, gfxInfo.width, barHeight))
     {
-        uprintf("Error: could not create the taskbar window\n");
+        logFatalError("Could not create the taskbar window");
         windowClose(&desktop);
         return 1;
     }
     windowSetHints(&taskbarWindow,
-        GFX_WIN_BORDERLESS | GFX_WIN_FIXED | GFX_WIN_TOP | GFX_WIN_POSITION | GFX_WIN_NOFOCUS,
-        0, barY);
+        GFX_WIN_BORDERLESS | GFX_WIN_FIXED | GFX_WIN_TOP | GFX_WIN_POSITION | GFX_WIN_NOFOCUS, 0, barY);
     if (taskbarOpacity < 255)
         windowSetOpacity(&taskbarWindow, taskbarOpacity);
     if (!taskbarDraw(&taskbar, &taskbarWindow.canvas, &uiFont))
     {
-        uputs("Error: could not rasterize taskbar text\n");
+        logFatalError("Could not rasterize taskbar text");
         windowClose(&taskbarWindow);
         windowClose(&desktop);
         return 1;
@@ -229,9 +229,10 @@ int main(string[] args)
     windowCommit(&taskbarWindow);
     
     // TODO: configurable autorun
-    int imageViewerId = uspawn("/bin/image.elf", "/etc/desktop/splash.tga", STDOUT_INHERIT);
+    string imageViewer = "/bin/image.elf";
+    int imageViewerId = uspawn(imageViewer.ptr, "/etc/desktop/splash.tga", STDOUT_INHERIT);
     if (imageViewerId == -1)
-        uprintf("gfxd: failed to run /bin/image.elf. Image Viewer is not installed\n");
+        logFmt(LogLevel.Warning, "Failed to run {0}. Image Viewer is not installed", imageViewer);
     
     bool running = true;
     AppMenu menu;
@@ -250,7 +251,7 @@ int main(string[] args)
     if (notificationEndpointResult > 0)
         notificationEndpoint = cast(IpcEndpoint)notificationEndpointResult;
     else
-        uprintf("desktop: cannot create notification endpoint (%d)\n", cast(int)notificationEndpointResult);
+        logFmt(LogLevel.Warning, "Cannot create notification endpoint ({0})", cast(int)notificationEndpointResult);
 
     DesktopToast toast;
     ulong nextBrokerRegistration = 0;
@@ -320,7 +321,7 @@ int main(string[] args)
                 {
                     if (!menuHandleMouse(&menu, event.a, event.b, event.c, &selectedAction))
                     {
-                        uputs("Error: could not rasterize applications menu text\n");
+                        logFatalError("Could not rasterize applications menu text");
                         running = false;
                     }
                     if (selectedAction != MenuAction.none)
@@ -348,8 +349,7 @@ int main(string[] args)
                     brokerUnavailableReported = false;
                 else if (!brokerUnavailableReported)
                 {
-                    uprintf("desktop: notification registration failed (%d); will retry\n",
-                        registrationResult);
+                    logFmt(LogLevel.Warning, "Notification registration failed ({0}); will retry", registrationResult);
                     brokerUnavailableReported = true;
                 }
                 nextBrokerRegistration = now + 1000;
@@ -365,7 +365,7 @@ int main(string[] args)
                     break;
                 if (received < 0)
                 {
-                    uprintf("desktop: notification receive failed (%d)\n", received);
+                    logFmt(LogLevel.Warning, "Notification receive failed ({0})", received);
                     ipcEndpointClose(notificationEndpoint);
                     notificationEndpoint = 0;
                     break;
@@ -378,8 +378,9 @@ int main(string[] args)
                 const(char)* text = cast(const(char)*)(notificationBuffer.ptr + NotifyHeader.sizeof);
                 const(char)[] title = text[0 .. header.titleLength];
                 const(char)[] content = text[header.titleLength .. header.titleLength + header.contentLength];
+                logFmt(LogLevel.Info, "[{0}] {1}", title, content);
                 if (!toastShow(&toast, &uiFont, &gfxInfo, title, content))
-                    uputs("desktop: could not display notification\n");
+                    logWarning("Could not display notification");
             }
         }
         toastUpdate(&toast, uticks());
@@ -392,7 +393,7 @@ int main(string[] args)
         {
             if (!taskbarDraw(&taskbar, &taskbarWindow.canvas, &uiFont))
             {
-                uputs("Error: could not rasterize taskbar text\n");
+                logFatalError("Could not rasterize taskbar text");
                 running = false;
             }
             else
@@ -410,7 +411,7 @@ int main(string[] args)
                 if (menuWasOpen)
                     menuClose(&menu);
                 else if (!menuOpen(&menu, &uiFont, gfxInfo.width, gfxInfo.height, 0, barY))
-                    uprintf("Warning: could not open applications menu\n");
+                    logError("Could not open applications menu\n");
             }
             else if (action == TaskbarAction.terminal)
                 openTerminal();
@@ -423,7 +424,7 @@ int main(string[] args)
                     request.type = GFX_EV_WM_TASK_ACTION;
                     request.a = cast(int)taskId;
                     if (ugfxSend(taskbarWindow.id, &request) != 0)
-                        uprintf("desktop: could not send the taskbar window action to gfxd\n");
+                        logError("Could not send the taskbar window action to gfxd");
                 }
             }
         }

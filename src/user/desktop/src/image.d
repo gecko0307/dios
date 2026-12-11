@@ -25,6 +25,7 @@ For more information, please refer to <https://unlicense.org>
 */
 module image;
 
+import ulib.logger;
 import ulib.sys.dios;
 import ulib.gfx;
 
@@ -33,28 +34,28 @@ bool loadImage(string path, ImageBGRA* img)
     UStat st;
     if (ustat(path.ptr, &st) != 0)
     {
-        uprintf("Error: cannot open \"%s\"\n", path.ptr);
+        logError("Cannot open \"{0}\"\n", path);
         return false;
     }
     
     size_t len = st.size;
     if (len < TGAHeader.sizeof)
     {
-        uprintf("Error: \"%s\" is not a TGA file or corrupted\n", path.ptr);
+        logError("\"{0}\" is not a TGA file or corrupted", path);
         return false;
     }
     
     int file = uopen(path.ptr, O_RDONLY);
     if (file < 0)
     {
-        uprintf("Error: cannot open \"%s\"\n", path.ptr);
+        logError("Cannot open \"{0}\"\n", path);
         return false;
     }
     
     ubyte* buf = cast(ubyte*)umalloc(len);
     if (buf is null)
     {
-        uprintf("Error: failed to allocate %d byte(s)\n", len);
+        logError("Failed to allocate {0} byte(s)", len);
         return false;
     }
     
@@ -67,7 +68,7 @@ bool loadImage(string path, ImageBGRA* img)
     long bytesRead = ureadfull(file, buf, len);
     if (bytesRead != cast(long)len)
     {
-        uprintf("Error: failed to read \"%s\", got %d bytes instead of %d\n", path.ptr, bytesRead, len);
+        logError("Failed to read \"{0}\", got {1} bytes instead of {2}", path, bytesRead, len);
         return false;
     }
     
@@ -77,7 +78,7 @@ bool loadImage(string path, ImageBGRA* img)
     
     if (!loadTGA(input, img))
     {
-        uprintf("Error: failed to decode \"%s\"\n", path.ptr);
+        logError("Failed to decode \"{0}\"\n", path);
         return 1;
     }
     
