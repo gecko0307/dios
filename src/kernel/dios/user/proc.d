@@ -585,8 +585,15 @@ void procCwdLeave(int slot) @nogc nothrow
 }
 
 /// Set up SYSCALL/SYSRET and collect the programs the bootloader loaded.
+/// fsSystemWriteGuard: may the running task change system files?
+bool procMaySystemWrite() @nogc nothrow
+{
+    return opAllowed(Op.WriteSystem);
+}
+
 void procInit() @nogc nothrow
 {
+    fsSystemWriteGuard = &procMaySystemWrite;
     // SYSRET64: CS = STAR[63:48] + 16, SS = STAR[63:48] + 8  -> 0x20 / 0x18 (our user selectors)
     // SYSCALL:  CS = STAR[47:32],      SS = STAR[47:32] + 8  -> 0x08 / 0x10
     cpuWriteMsr(MSR_EFER, cpuReadMsr(MSR_EFER) | 1);                 // SCE

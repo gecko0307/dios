@@ -113,7 +113,7 @@ ulib also provides a micro-subset of libc, a bare minimum necessary for RTLD imp
 
 [GFXD](src/user/gfxd) is a graphics server and a window manager that allows other applications to create windows and draw graphics. It is a userspace program that must be present as `/bin/gfxd.elf` in the root filesystem.
 
-When the kernel is started with `gfx` argument (first boot option in the list), GFXD is launched automatically. If you accidently booted the system in shell mode, you can start GFXD by running `gfx start` command. `Ctrl+F1` switches back to the shell, `Ctrl+F2` shows the server, `Ctrl+F3` stops it.
+When the kernel is started with `gfx` argument (first boot option in the list), GFXD is launched automatically. If you accidently booted the system in shell mode, you can start GFXD by running `gfx start` (or `run -l1 gfxd &`) command. `Ctrl+F1` switches back to the shell, `Ctrl+F2` shows the server, `Ctrl+F3` stops it.
 
 ## "Hello, World" application in D
 

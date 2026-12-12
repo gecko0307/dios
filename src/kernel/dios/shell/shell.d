@@ -2234,6 +2234,15 @@ void shellRunFile(const(char)* path, const(char)* args, bool background, ubyte l
         return;
     }
 
+    // A program that runs above level 0 must come from a place that level 0 programs cannot write to,
+    // or any of them could put a file there and have the next `run -l1` start it with service rights.
+    if (level > LEVEL_USER && !fsPathIsSystem(path))
+    {
+        cmdStatus = 1;
+        cprintf("%s: programs above level 0 must be in the system part of the root volume (not /home, not another volume)\n", path);
+        return;
+    }
+
     enum ulong MAX_IMAGE = 4UL * 1024 * 1024;
     if (e.size == 0 || e.size > MAX_IMAGE)
     {
