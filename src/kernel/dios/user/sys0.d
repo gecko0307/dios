@@ -492,14 +492,13 @@ long sysTaskFind(ulong namePtr) @nogc nothrow
     return cast(long)best;
 }
 
-// `SYS_TASK_KILL`. End a process whose output goes to a channel that the caller reads.
+// `SYS_TASK_KILL`. End a process, if the caller's level allows it (procMayKill in proc.d).
 long sysTaskKill(ulong id) @nogc nothrow
 {
-    if (id == 0 || id > 0xFFFFFFFF)
+    if (id == 0 || id > 0xFFFFFFFF || cur.process is null)
         return -1;
     Task* t = procFindId(cast(uint)id);
-    if (t is null || t.process is cur.process || t.process.stdoutId == TTY_CONSOLE ||
-        !ttyIsReader(t.process.stdoutId, cur.id))
+    if (t is null || t.process is null || t.process is cur.process || !procMayKill(cur.process, t.process))
         return -1;
     taskKill(t, 130); // procPoll() frees what it had
     return 0;

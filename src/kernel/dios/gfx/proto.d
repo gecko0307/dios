@@ -734,6 +734,8 @@ long sysGfxInfo(ulong out_) @nogc nothrow
 
 long sysGfxServerBegin() @nogc nothrow
 {
+    if (!opAllowed(Op.GfxServerBegin))
+        return -1;                      // it would see every key and mouse event
     if (gsrv.taskId != 0)
         return -1;                      // one server at a time
     gsrv.taskId = cur.id;

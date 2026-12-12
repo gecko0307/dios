@@ -497,6 +497,8 @@ long sysIpcWait(ulong idsPtr, ulong count, long timeoutMs) @nogc nothrow
 
 long sysIpcBrokerBegin() @nogc nothrow
 {
+    if (!opAllowed(Op.BrokerBegin))
+        return IPC_ERR_PERMISSION;
     uint pid = cur.process.id;
     if (inboxFind(IPC_BROKER_ENDPOINT) !is null)
         return IPC_ERR_EXISTS;

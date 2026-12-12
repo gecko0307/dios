@@ -251,9 +251,9 @@ void shellShowPci() @nogc nothrow
 }
 
 // Start program `index` and report how it ended.
-void shellRunProgram(uint index, const(char)* args, bool background) @nogc nothrow
+void shellRunProgram(uint index, const(char)* args, bool background, ubyte level = LEVEL_USER) @nogc nothrow
 {
-    uint id = procLaunch(index, args, !background);
+    uint id = procLaunch(index, args, !background, level);
     if (id == 0)
     {
         cmdStatus = 1;
@@ -278,6 +278,42 @@ bool shellTakeAmp(const(char)* args) @nogc nothrow
     while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t'))
         n--;
     s[n] = 0;
+    return true;
+}
+
+/**
+ * `run -lN NAME ...`: start the program at privilege level N. Advances `*p` past the option.
+ * Returns false (after printing why) if the option is malformed or the level is not allowed.
+ *
+ * The kernel shell is the only place that can start a program above level 0; nothing a program
+ * does can raise its own level. Level 1 (services: graphics server, IPC broker) is allowed here
+ * because init scripts need it. Level 2 will need the administrator password, which does not
+ * exist yet, so it is refused rather than given away.
+ */
+bool shellTakeLevel(const(char)** p, ubyte* level) @nogc nothrow
+{
+    const(char)* s = *p;
+    *level = LEVEL_USER;
+    if (s[0] != '-' || s[1] != 'l')
+        return true;
+    if (s[2] < '0' || s[2] > '9' || (s[3] != 0 && s[3] != ' ' && s[3] != '\t'))
+    {
+        cmdStatus = 2;
+        cprintf("Usage: run [-l0|-l1] NAME [ARGS] [&]\n");
+        return false;
+    }
+    uint n = cast(uint)(s[2] - '0');
+    if (n > LEVEL_SERVICE)
+    {
+        cmdStatus = 1;
+        cprintf("run: level %u needs the administrator password, which is not implemented yet.\n", n);
+        return false;
+    }
+    *level = cast(ubyte)n;
+    s += 3;
+    while (*s == ' ' || *s == '\t')
+        s++;
+    *p = s;
     return true;
 }
 
@@ -318,7 +354,7 @@ void shellGfx(const(char)* args) @nogc nothrow
 
         int index = procFind(name.ptr);
         if (index >= 0)
-            shellRunProgram(cast(uint)index, "".ptr, true);
+            shellRunProgram(cast(uint)index, "".ptr, true, LEVEL_SERVICE);
         else
         {
             char[FS_PATH_MAX] file;
@@ -328,7 +364,7 @@ void shellGfx(const(char)* args) @nogc nothrow
                 cprintf("No such program: %s\n", name.ptr);
                 return;
             }
-            shellRunFile(file.ptr, "".ptr, true);
+            shellRunFile(file.ptr, "".ptr, true, LEVEL_SERVICE);
         }
         cprintf("It takes the screen as soon as it is up. Ctrl+F1: back to this shell.\n");
     }
@@ -2169,7 +2205,7 @@ bool shellRunScript(const(char)* path, const(char)** args = null, uint argc = 0)
 }
 
 // Run an ELF file from the mounted volume. Tries `path`, then `path.elf`.
-void shellRunFile(const(char)* path, const(char)* args, bool background) @nogc nothrow
+void shellRunFile(const(char)* path, const(char)* args, bool background, ubyte level = LEVEL_USER) @nogc nothrow
 {
     ExfatEntry e;
     int slot;
@@ -2239,7 +2275,7 @@ void shellRunFile(const(char)* path, const(char)* args, bool background) @nogc n
     {
         char[PROC_NAME_MAX] name;
         procMakeName(path, name.ptr);
-        uint id = procLaunchImage(name.ptr, path, image, e.size, args, !background);
+        uint id = procLaunchImage(name.ptr, path, image, e.size, args, !background, level);
         if (id == 0)
         {
             cmdStatus = 1;
@@ -2403,7 +2439,7 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  (PART: a name like sata0p1 = disk name + p + the partition number on that disk, or the number in brackets in 'disk')\n");
         cprintf("  sync                Flush read-write volumes to the disk\n");
         cprintf("  cd [DIR]            Change the current directory\n");
-        cprintf("  run NAME [ARGS] [&] Run a program (& = run in background); plain NAME works too\n");
+        cprintf("  run [-l1] NAME [ARGS] [&]  Run a program (& = background); plain NAME works too. -l1: service level\n");
         cprintf("  exec NAME [ARGS]    Execute a script; inside it $1..$9, $#, $* hold the arguments, $0 its name\n");
         cprintf("  echo TEXT           Print text (double quotes are removed)\n");
         cprintf("  set [NAME=VALUE]    Set a variable (no argument: list them); scripts use $NAME, ${NAME:-default}, $? (status)\n");
@@ -2634,10 +2670,13 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     }
     else if (shellEquals(shellLine.ptr, "run"))
     {
-        // First word of the arguments is the program name, the rest is passed on.
+        // Optional -lN, then the program name; the rest is passed on.
         char[FS_PATH_MAX] name;
         uint n = 0;
+        ubyte level;
         const(char)* p = args;
+        if (!shellTakeLevel(&p, &level))
+            return;
         while (*p != 0 && *p != ' ' && *p != '\t' && n + 1 < FS_PATH_MAX)
             name[n++] = *p++;
         name[n] = 0;
@@ -2654,12 +2693,12 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         {
             int index = procFind(name.ptr);
             if (index >= 0)
-                shellRunProgram(cast(uint)index, p, bg);
+                shellRunProgram(cast(uint)index, p, bg, level);
             else
             {
                 char[FS_PATH_MAX] file;
                 if (shellResolveProgram(name.ptr, file.ptr))
-                    shellRunFile(file.ptr, p, bg); // /bin/NAME, or a path on any mounted volume
+                    shellRunFile(file.ptr, p, bg, level); // /bin/NAME, or a path on any mounted volume
                 else
                 {
                     cmdStatus = 127;

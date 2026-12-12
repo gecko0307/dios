@@ -292,10 +292,52 @@ enum TaskState: ubyte
     WaitIpc = 6   // until an endpoint it waits on has a message (or until wakeNs, if that is set), see ipc_wait
 }
 
+/*
+ * Privilege levels. A process has exactly one, fixed when it is started or granted by the kernel.
+ * Levels are never inherited: a spawned process always starts at LEVEL_USER (see sysSpawn).
+ * Only task 0 (the kernel shell) can start a program above level 0.
+ *
+ *   LEVEL_USER     ordinary program
+ *   LEVEL_SERVICE  system services (graphics server, IPC broker): may kill user programs, reboot, mount
+ *   LEVEL_ADMIN    administrator: block devices, whole file system, may kill services
+ *
+ * What each operation needs is decided in one place, opMinLevel, so moving an operation between levels is a
+ * one-line change. Operations whose rule depends on the target (kill) use their own function.
+ */
+enum ubyte LEVEL_USER    = 0;
+enum ubyte LEVEL_SERVICE = 1;
+enum ubyte LEVEL_ADMIN   = 2;
+
+enum Op : ubyte
+{
+    Reboot,             // reboot, poweroff
+    Mount,              // mount, umount of non-root volumes
+    Rmount,             // change the root, unmount the root, remount read-write
+    BrokerBegin,        // become the IPC broker
+    GfxServerBegin,     // become the graphics server
+    BlockRaw,           // raw block device access, partitioning, formatting
+    WriteSystem,        // write to the system part of the file system
+    PeekMem,            // read kernel or physical memory
+    count
+}
+
+immutable ubyte[Op.count] opMinLevel = [
+    Op.Reboot:         LEVEL_SERVICE,
+    Op.Mount:          LEVEL_SERVICE,
+    Op.Rmount:         LEVEL_ADMIN,      // replacing the root replaces /bin and /kernel: as good as admin
+    Op.BrokerBegin:    LEVEL_SERVICE,
+    Op.GfxServerBegin: LEVEL_SERVICE,
+    Op.BlockRaw:       LEVEL_ADMIN,
+    Op.WriteSystem:    LEVEL_ADMIN,
+    Op.PeekMem:        LEVEL_ADMIN,
+];
+
 struct Process
 {
     uint ownerSlot;             // stable task-table slot used by process-owned resources
     uint id;                    // process id (the initial thread's id)
+    uint parentId;              // id of the process that spawned it (0: the kernel shell); ids are never reused
+    ubyte level;                // LEVEL_*
     ulong allocPhys;            // backing allocation for this structure
     ulong allocPages;
     ulong pml4Phys;
@@ -374,6 +416,33 @@ __gshared TaskIpcReadyHook taskIpcReady;
 extern(C):
 
 // Task pool
+
+
+/// May the running task do `op`? Task 0 is the kernel and may do everything.
+bool opAllowed(Op op) @nogc nothrow
+{
+    return cur is null || cur.process is null || cur.process.level >= opMinLevel[op];
+}
+
+/**
+ * May `caller` kill `target`? (Callers never kill themselves; the caller checks that.)
+ *   level 0: its own children, and programs whose output channel it reads (a terminal and what runs in it);
+ *            only level 0 targets
+ *   level 1: any level 0 program
+ *   level 2: anything
+ */
+bool procMayKill(const(Process)* caller, const(Process)* target) @nogc nothrow
+{
+    if (caller.level >= LEVEL_ADMIN)
+        return true;
+    if (caller.level >= LEVEL_SERVICE)
+        return target.level == LEVEL_USER;
+    if (target.level != LEVEL_USER)
+        return false;
+    if (target.parentId == caller.id)
+        return true;
+    return target.stdoutId != TTY_CONSOLE && ttyIsReader(target.stdoutId, caller.id);
+}
 
 /// The task in `slot`, null if the pool has not grown that far.
 Task* taskAt(uint slot) @nogc nothrow
@@ -1271,7 +1340,7 @@ uint procForeground(uint id) @nogc nothrow
 
 void procPrintTasks() @nogc nothrow
 {
-    cprintf("  ID  STATE   TIME  THREADS  NAME\n");
+    cprintf("  ID  STATE   TIME  THREADS  LVL  NAME\n");
     ulong nowMs = clockNowNs() / 1_000_000UL;
     for (uint i = 1; i < taskSlots; i++)
     {
@@ -1294,8 +1363,8 @@ void procPrintTasks() @nogc nothrow
                     state = "ipc".ptr;
             }
         }
-        cprintf("%c %u  %s  %llu s  %u  %s", (fgTask is taskAt(i)) ? '*' : ' ',
-            p.id, state, (nowMs - p.startMs) / 1000, threads, p.name.ptr);
+        cprintf("%c %u  %s  %llu s  %u  %u  %s", (fgTask is taskAt(i)) ? '*' : ' ',
+            p.id, state, (nowMs - p.startMs) / 1000, threads, cast(uint)p.level, p.name.ptr);
         if (p.stdoutId != TTY_CONSOLE)
             cprintf("  (stdout: tty %u)", p.stdoutId);
         cprintf("\n");
@@ -1341,7 +1410,7 @@ Process* procAlloc(uint ownerSlot) @nogc nothrow
 /// Create a task for `prog`: address space, kernel stack, ready to run. 0 on failure.
 /// The image only has to stay around until this returns (it is copied).
 /// `stdoutId` is where its write() output goes: TTY_CONSOLE, or an open channel of tty.d.
-uint procSpawn(Program* prog, const(char)* args, bool foreground, uint stdoutId) @nogc nothrow
+uint procSpawn(Program* prog, const(char)* args, bool foreground, uint stdoutId, ubyte level = LEVEL_USER) @nogc nothrow
 {
     Task* t = taskAllocSlot();
     if (t is null)
@@ -1385,6 +1454,8 @@ uint procSpawn(Program* prog, const(char)* args, bool foreground, uint stdoutId)
     p.id = nextTaskId++;
     t.id = p.id;
     t.tid = p.id;
+    p.parentId = (cur !is null && cur.process !is null) ? cur.process.id : 0;
+    p.level = (cur !is null && cur.process !is null) ? LEVEL_USER : level;     // only the kernel shell may start above 0
     p.startMs = clockNowNs() / 1_000_000UL;
     p.stdoutId = ttyExists(stdoutId) ? stdoutId : TTY_CONSOLE;
     ttyAddWriter(p.stdoutId);
@@ -1400,29 +1471,30 @@ uint procSpawn(Program* prog, const(char)* args, bool foreground, uint stdoutId)
 }
 
 /// Start boot module `index`. Returns its task id, 0 if it could not be started.
-uint procLaunch(uint index, const(char)* args, bool foreground) @nogc nothrow
+uint procLaunch(uint index, const(char)* args, bool foreground, ubyte level = LEVEL_USER) @nogc nothrow
 {
     if (index >= programCount)
         return 0;
-    return procSpawn(&programs[index], args, foreground, TTY_CONSOLE);
+    return procSpawn(&programs[index], args, foreground, TTY_CONSOLE, level);
 }
 
 /// Start an ELF image that is already in memory (for example read from a disk).
-uint procLaunchImage(const(char)* name, const(char)* path, const(ubyte)* image, ulong size, const(char)* args, bool foreground) @nogc nothrow
+uint procLaunchImage(const(char)* name, const(char)* path, const(ubyte)* image, ulong size, const(char)* args, bool foreground,
+    ubyte level = LEVEL_USER) @nogc nothrow
 {
-    return procLaunchImageOut(name, path, image, size, args, foreground, TTY_CONSOLE);
+    return procLaunchImageOut(name, path, image, size, args, foreground, TTY_CONSOLE, level);
 }
 
 /// Same, with a chosen stdout target (TTY_CONSOLE or a channel id).
 uint procLaunchImageOut(const(char)* name, const(char)* path, const(ubyte)* image, ulong size, const(char)* args,
-    bool foreground, uint stdoutId) @nogc nothrow
+    bool foreground, uint stdoutId, ubyte level = LEVEL_USER) @nogc nothrow
 {
     Program p;
     procCopyName(p.name.ptr, name);
     procMakePath(path, p.path.ptr);
     p.image = image;
     p.size = size;
-    return procSpawn(&p, args, foreground, stdoutId);
+    return procSpawn(&p, args, foreground, stdoutId, level);
 }
 
 // System calls
