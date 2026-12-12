@@ -14,7 +14,7 @@ GFXD and the System Broker need level 1.
 
 `run -l2 NAME` in the kernel shell starts a program at level 2.
 
-If any process wants to raise its privilege level, or spawn a process with a non-zero privilege level, the kernel shell will be displayed with an Administrator password prompt.
+If any process wants to raise its privilege level, or spawn a process with a non-zero privilege level, the kernel shell will be displayed with an administrator password prompt.
 
 To run any program with a given privilege level from the user-space terminal, `admin` command is used (similar to `sudo` in Unix). For example:
 
@@ -23,3 +23,5 @@ admin -2 write /etc/something.txt Hello
 ```
 
 `admin` itself is a user-space program `/bin/admin.elf`.
+
+Most user tasks don't require server/administrator rights. Use `admin` carefully, and only when it is necessary.
