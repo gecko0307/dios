@@ -111,7 +111,7 @@ enum ulong SYS_SOC_RECVFROM = SYS_GROUP3 + 24;
 enum ulong SYS_DNS_RESOLVE  = SYS_GROUP3 + 40;
 enum ulong SYS_DNS_SERVER   = SYS_GROUP3 + 41;
 
-// System calls group 4 (400-499): privilege levels
+// System calls group 4 (400-499): administrative tasks and privilege level control
 enum ulong SYS_GROUP4      = 400;
 enum ulong SYS_UPRIV_WAIT  = SYS_GROUP4 + 0;
 enum ulong SYS_UPRIV_GET   = SYS_GROUP4 + 1;
