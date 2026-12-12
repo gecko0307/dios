@@ -3,9 +3,11 @@ DIOS 0.21.0 - TBD
 - **Kernel**:
   - Privilege levels for processes
   - New system calls family (function numbers 400+) for raising privileges
+  - New system call `SYS_INT`
   - Administrator password management (`passwd` command)
+  - Removed `mem` command, it is now a user-space program
 - **ulib**:
-  - New system functions `uprivWait`, `uprivGet`, `uprivDrop`, `uprivSpawn`
+  - New system functions `usysint`, `uprivWait`, `uprivGet`, `uprivDrop`, `uprivSpawn`
   - New module `ulib.data.base64`
   - New libc function `a64l`.
 - **admin**:
