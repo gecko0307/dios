@@ -50,18 +50,19 @@ import dios.io.klog;
 import dios.shell.ctrl;
 import dios.shell.diskutil;
 import dios.shell.netutil;
+import dios.shell.auth;
 import dios._version;
 
 /// Fixed-size input and history storage: the kernel shell must not allocate.
 enum size_t SHELL_LINE_CAPACITY = 128;
 enum size_t SHELL_HISTORY_CAPACITY = 16;
 
-immutable string[58] SHELL_COMMANDS = [
+immutable string[59] SHELL_COMMANDS = [
     "help", "mem", "clock", "irq", "pci", "history", "poweroff", "shutdown",
     "reboot", "clear", "cpuinfo", "acpi", "irqstat", "net", "ping", "udp", "nslookup",
     "sleep", "hexdump", "crash", "run", "exec", "memmap",
     "programs", "disk", "mount", "cd", "cat", "dmesg", "usb",
-    "ps", "kill", "fg", "gfx", "umount",
+    "ps", "kill", "fg", "gfx", "umount", "passwd",
     "sync", "remount", "rmount",
     "ptable", "padd", "pdel", "mkfs", "makebootable", "ramcopy", "copytree",
     "echo", "set", "unset", "read", "confirm", "shift", "exit", "if",
@@ -287,8 +288,7 @@ bool shellTakeAmp(const(char)* args) @nogc nothrow
  *
  * The kernel shell is the only place that can start a program above level 0; nothing a program
  * does can raise its own level. Level 1 (services: graphics server, IPC broker) is allowed here
- * because init scripts need it. Level 2 will need the administrator password, which does not
- * exist yet, so it is refused rather than given away.
+ * because init scripts need it. Level 2 asks for the administrator password, every time.
  */
 bool shellTakeLevel(const(char)** p, ubyte* level) @nogc nothrow
 {
@@ -299,14 +299,19 @@ bool shellTakeLevel(const(char)** p, ubyte* level) @nogc nothrow
     if (s[2] < '0' || s[2] > '9' || (s[3] != 0 && s[3] != ' ' && s[3] != '\t'))
     {
         cmdStatus = 2;
-        cprintf("Usage: run [-l0|-l1] NAME [ARGS] [&]\n");
+        cprintf("Usage: run [-l0|-l1|-l2] NAME [ARGS] [&]\n");
         return false;
     }
     uint n = cast(uint)(s[2] - '0');
-    if (n > LEVEL_SERVICE)
+    if (n > LEVEL_ADMIN)
+    {
+        cmdStatus = 2;
+        cprintf("run: there is no level %u (0, 1 or 2).\n", n);
+        return false;
+    }
+    if (n == LEVEL_ADMIN && !authConfirmShell("Starting a program at level 2"))
     {
         cmdStatus = 1;
-        cprintf("run: level %u needs the administrator password, which is not implemented yet.\n", n);
         return false;
     }
     *level = cast(ubyte)n;
@@ -1377,6 +1382,7 @@ void shellIdle() @nogc nothrow
     if (gfxsrvVisible())
         gfxsrvPumpInput();
     procPoll();                 // finished programs, Ctrl+C for a foreground program
+    uprivPoll();                // a program is asking for a higher privilege level (does nothing inside a prompt)
 
     // The blinking cursor, as in the main loop (every 100 ms)
     ulong now = clockNowNs() / 1_000_000UL;
@@ -1395,12 +1401,15 @@ void shellIdle() @nogc nothrow
 // Read a line from the keyboard into buf (NUL-terminated, at most cap - 1 characters), with
 // Backspace, Ctrl+U / Esc (clear) and Enter. echo == false shows nothing (passwords).
 // Returns false if the user pressed Ctrl+C.
-bool shellReadLine(char* buf, size_t cap, bool echo) @nogc nothrow
+// timeoutMs != 0: also false (after a message) when that much time has passed.
+// abortOnGfx: also false when the screen is switched to the graphics server (Ctrl+F2).
+bool shellReadLine(char* buf, size_t cap, bool echo, ulong timeoutMs = 0, bool abortOnGfx = false) @nogc nothrow
 {
     // A program in the foreground owns the keyboard: wait until it is done.
     while (procHasForeground())
         shellIdle();
 
+    ulong deadline = timeoutMs != 0 ? clockNowNs() / 1_000_000UL + timeoutMs : 0;
     size_t len = 0;
     buf[0] = 0;
     for (;;)
@@ -1408,6 +1417,14 @@ bool shellReadLine(char* buf, size_t cap, bool echo) @nogc nothrow
         KeyEvent ev;
         if (gfxsrvVisible() || procHasForeground() || !keyPopEvent(&ev))
         {
+            if (abortOnGfx && gfxsrvVisible())
+                return false;
+            if (deadline != 0 && clockNowNs() / 1_000_000UL >= deadline)
+            {
+                consolePrintString("(timed out)");
+                consoleNewline();
+                return false;
+            }
             shellIdle();
             continue;
         }
@@ -2448,7 +2465,7 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  (PART: a name like sata0p1 = disk name + p + the partition number on that disk, or the number in brackets in 'disk')\n");
         cprintf("  sync                Flush read-write volumes to the disk\n");
         cprintf("  cd [DIR]            Change the current directory\n");
-        cprintf("  run [-l1] NAME [ARGS] [&]  Run a program (& = background); plain NAME works too. -l1: service level\n");
+        cprintf("  run [-l1] NAME [ARGS] [&]  Run a program (& = background); plain NAME works too. -l1/-l2: service/admin level\n");
         cprintf("  exec NAME [ARGS]    Execute a script; inside it $1..$9, $#, $* hold the arguments, $0 its name\n");
         cprintf("  echo TEXT           Print text (double quotes are removed)\n");
         cprintf("  set [NAME=VALUE]    Set a variable (no argument: list them); scripts use $NAME, ${NAME:-default}, $? (status)\n");
@@ -2463,7 +2480,8 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  break, continue     Leave the innermost loop / go to its next round (e.g. if \"$X\" == q break)\n");
         cprintf("  shift [N]           Drop the first N script arguments\n");
         cprintf("  exit [CODE]         Stop the running script; CODE (default 0) is its exit status\n");
-        cprintf("  ps                  List running programs\n");
+        cprintf("  ps                  List running programs (LVL = privilege level)\n");
+        cprintf("  passwd [-d]         Set, change or remove (-d) the administrator password\n");
         cprintf("  kill ID             Kill a program\n");
         cprintf("  fg [ID]             Bring a background program to the foreground\n");
         cprintf("  gfx [CMD]           Graphics server: status, start [NAME], stop, show, hide\n");
@@ -2772,6 +2790,10 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     else if (shellEquals(shellLine.ptr, "ps"))
     {
         procPrintTasks();
+    }
+    else if (shellEquals(shellLine.ptr, "passwd"))
+    {
+        authPasswd(args);
     }
     else if (shellEquals(shellLine.ptr, "kill"))
     {

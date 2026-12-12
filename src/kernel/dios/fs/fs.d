@@ -86,10 +86,11 @@ struct Mount
     ExfatVolume vol;
 }
 
-/// May the running task change the system part of the root volume (see fsPathIsSystem)? Set by procInit();
-/// until then only the kernel runs, so a missing hook allows everything.
-alias FsSystemWriteGuard = extern(C) bool function() @nogc nothrow;
-__gshared FsSystemWriteGuard fsSystemWriteGuard;
+/// Is the running task allowed to change the system part of the root volume (see fsPathIsSystem) and to read
+/// the secret files (fsPathIsSecret)? Set by procInit(); until then only the kernel runs, so a missing hook
+/// allows everything.
+alias FsAdminGuard = extern(C) bool function() @nogc nothrow;
+__gshared FsAdminGuard fsAdminGuard;
 
 __gshared Mount[FS_MAX_MOUNTS] mounts;
 // What "/" is: FS_ROOT = the initial RAM file system (ramfs.d), otherwise the mount slot of the
@@ -875,6 +876,28 @@ bool fsFullPathIsSystem(const(char)* full) @nogc nothrow
     return slot == fsRootSlot && !fsPathInHome(full);
 }
 
+/// Files that only administrators may even read: the password record. The root volume only, case-insensitive.
+bool fsPathIsSecret(const(char)* path) @nogc nothrow
+{
+    char[FS_PATH_MAX] full;
+    if (!fsResolve(path, full.ptr))
+        return true;
+    const(char)* s = "/kernel/admin.pw";
+    uint i = 0;
+    for (; s[i] != 0; i++)
+    {
+        char c = full[i];
+        if (c >= 'A' && c <= 'Z')
+            c += 32;
+        if (c != s[i])
+            return false;
+    }
+    if (full[i] != 0)
+        return false;
+    const(char)* rest;
+    return fsLocate(full.ptr, &rest) == fsRootSlot;
+}
+
 /// `fsFullPathIsSystem` for a path as a program gives it (relative paths start at the current directory).
 bool fsPathIsSystem(const(char)* path) @nogc nothrow
 {
@@ -935,7 +958,7 @@ int fsPrepare(const(char)* path, int* slotOut, uint* parentFirst, char* leaf) @n
     // The root volume is writable, but its system part (everything outside /home) only for administrators
     // and the kernel shell. Every way of changing a file passes through here: create, unlink, rmdir, rename
     // (both ends) and open for writing. `full` is canonical, so /mnt/ROOTNAME/bin/x is /bin/x.
-    if (slot == fsRootSlot && !fsPathInHome(full.ptr) && fsSystemWriteGuard !is null && !fsSystemWriteGuard())
+    if (slot == fsRootSlot && !fsPathInHome(full.ptr) && fsAdminGuard !is null && !fsAdminGuard())
         return FW_ERR_PERM;
 
     uint len = 0;

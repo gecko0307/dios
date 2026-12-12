@@ -97,10 +97,11 @@ enum ulong SYS_CH_CLOSE  = SYS_GROUP2 + 3;
 enum ulong SYS_CH_WRITE  = SYS_GROUP2 + 4;
 
 // System calls group 3 (300-399): network and sockets control
-enum ulong SYS_GROUP3 = 300;
+enum ulong SYS_GROUP3      = 300;
 enum ulong SYS_ETH_NDEV    = SYS_GROUP3 + 0;
 enum ulong SYS_ETH_DEVINFO = SYS_GROUP3 + 1;
-// SYS_GROUP3 + 2-19 are reserved for Ethernet-related calls (virtual controller management, custom protocol handlers, VPN...)
+// SYS_GROUP3 + 2-19 are reserved for Ethernet-related calls
+// (virtual controller management, custom protocol handlers, VPN...)
 enum ulong SYS_SOC_OPEN     = SYS_GROUP3 + 20;
 enum ulong SYS_SOC_BIND     = SYS_GROUP3 + 21;
 enum ulong SYS_SOC_CLOSE    = SYS_GROUP3 + 22;
@@ -110,8 +111,11 @@ enum ulong SYS_SOC_RECVFROM = SYS_GROUP3 + 24;
 enum ulong SYS_DNS_RESOLVE  = SYS_GROUP3 + 40;
 enum ulong SYS_DNS_SERVER   = SYS_GROUP3 + 41;
 
-// System calls group 4 (400-499): reserved
-enum ulong SYS_GROUP4 = 400;
+// System calls group 4 (400-499): privilege levels
+enum ulong SYS_GROUP4     = 400;
+enum ulong SYS_UPRIV_WAIT = SYS_GROUP4 + 0;
+enum ulong SYS_UPRIV_GET  = SYS_GROUP4 + 1;
+enum ulong SYS_UPRIV_DROP = SYS_GROUP4 + 2;
 
 // System calls group 5 (500-599): reserved
 enum ulong SYS_GROUP5 = 500;
@@ -184,7 +188,8 @@ enum: int
     UERR_IS_DIR = -7,
     UERR_NOT_DIR = -8,
     UERR_READ_ONLY = -9,
-    UERR_INVALID = -10
+    UERR_INVALID = -10,
+    UERR_NOT_PERMITTED = -11
 }
 
 /**
@@ -262,6 +267,14 @@ enum uint UDP_MAX_DGRAM = IPV4_MAX_UDP_PAYLOAD;
 enum uint SOC_PROTOCOL_UDP = 0;
 enum uint SOC_MAX_PORT = 65535;
 enum uint SOC_UDP_MAX_SOCKETS_PER_PROCESS = 8;
+
+// Privilege levels
+enum: uint
+{
+    PRIV_DEFAULT = 0,
+    PRIV_SERVER  = 1,
+    PRIV_ADMIN   = 2
+}
 
 /// UDP socket error codes
 enum: int
@@ -783,6 +796,7 @@ const(char)* uerrstr(int err) @nogc nothrow
         case UERR_IS_DIR: return "is a directory";
         case UERR_NOT_DIR: return "not a directory";
         case UERR_READ_ONLY: return "read-only (only /home and FAT32 volumes mounted with 'rw' can be changed)";
+        case UERR_NOT_PERMITTED:  return "operation not permitted";
         default: return "invalid operation";
     }
 }
@@ -883,13 +897,34 @@ long usrecvfrom(int sd, void* buffer, size_t capacity, UIPv4Addr* outIp, ushort*
 }
 
 ///
-int udnsResolve(const(char)* namePtr, size_t nameLen, UDnsResult* outResult)
+int udnsResolve(const(char)* namePtr, size_t nameLen, UDnsResult* outResult) @nogc nothrow
 {
     return cast(int)sys_call(SYS_DNS_RESOLVE, cast(ulong)namePtr, nameLen, cast(ulong)outResult);
 }
 
 ///
-int udnsServer(UIPv4Addr* outIp)
+int udnsServer(UIPv4Addr* outIp) @nogc nothrow
 {
     return cast(int)sys_call(SYS_DNS_SERVER, cast(ulong)outIp, 0, 0);
+}
+
+/**
+ * Ask for a privilege level (`PRIV_*`) and wait up to `timeoutMs` (<0: forever, 0: just poll).
+ * Returns 1 if granted, 0 if declined, -1 if undecided yet, -2 on error.
+ */
+int uprivWait(uint level, long timeoutMs) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_UPRIV_WAIT, level, cast(ulong)timeoutMs, 0);
+}
+
+/// Returns the privilege level of the current process.
+uint uprivGet() @nogc nothrow
+{
+    return cast(uint)sys_call(SYS_UPRIV_GET, 0, 0, 0);
+}
+
+/// Lower the privilege level of the current process. Raising it again takes a new `uprivWait` request.
+int uprivDrop(uint level) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_UPRIV_DROP, level, 0, 0);
 }

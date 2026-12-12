@@ -64,6 +64,7 @@ import dios.rng.csprng;
 import dios.io.stdio;
 import dios.io.error;
 import dios.shell.shell;
+import dios.shell.auth;
 import dios._version;
 
 struct BootInfo
@@ -416,6 +417,9 @@ void run() @nogc nothrow
     // Initialize interprocess communication
     // (chains the task death hook of the graphics server)
     ipcInit();
+
+    // Privilege requests from programs (reads /kernel/admin.pw)
+    uprivInit();
     
     // Finally, start the kernel shell + run the init script.
     // The kernel arguments from the bootloader go the init script ($1, $2, ...)
@@ -461,6 +465,9 @@ void run() @nogc nothrow
 
         // Finished programs, Ctrl+C for the foreground program
         procPoll();
+
+        // A program asking for a higher privilege level: the kernel asks the person
+        uprivPoll();
 
         // Every key press, in order (Shift state was captured when it went down).
         // While a program runs in the foreground the keys stay queued for it

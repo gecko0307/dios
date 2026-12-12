@@ -103,6 +103,7 @@ public
     import dios.user.sys1;
     import dios.user.sys2;
     import dios.user.sys3;
+    import dios.user.sys4;
 }
 
 // Limits
@@ -196,8 +197,11 @@ enum ulong SYS_SOC_RECVFROM = SYS_GROUP3 + 24;
 enum ulong SYS_DNS_RESOLVE  = SYS_GROUP3 + 40;
 enum ulong SYS_DNS_SERVER   = SYS_GROUP3 + 41;
 
-// System calls group 4 (400-499): reserved
+// System calls group 4 (400-499): privilege levels
 enum ulong SYS_GROUP4   = 400;
+enum ulong SYS_UPRIV_WAIT = SYS_GROUP4 + 0;     // (level 1|2, timeoutMs) -> 1 granted, 0 declined, -1 undecided
+enum ulong SYS_UPRIV_GET  = SYS_GROUP4 + 1;     // () -> the caller's level
+enum ulong SYS_UPRIV_DROP = SYS_GROUP4 + 2;     // (level) -> 0, or -1 if that is not lower than the current level
 
 // System calls group 5 (500-599): reserved
 enum ulong SYS_GROUP5   = 500;
@@ -399,6 +403,7 @@ __gshared Task*[TASK_CHUNKS_MAX] taskChunks;
 __gshared uint taskSlots;               // slots in the pool so far (a multiple of TASK_CHUNK_SIZE)
 __gshared Task* cur;                    // the running task
 __gshared Task* fgTask;                 // owns the keyboard (null: the shell does)
+__gshared bool consoleSecure;           // the kernel is showing an administrator prompt: programs' console output is dropped
 __gshared char[FS_PATH_MAX] kernelCwd;
 __gshared OpenFile[SYSFILE_MAX_OPEN] kernelFiles;
 __gshared uint nextTaskId = 1;
@@ -585,15 +590,15 @@ void procCwdLeave(int slot) @nogc nothrow
 }
 
 /// Set up SYSCALL/SYSRET and collect the programs the bootloader loaded.
-/// fsSystemWriteGuard: may the running task change system files?
-bool procMaySystemWrite() @nogc nothrow
+/// fsAdminGuard: is the running task an administrator (or the kernel)?
+bool procIsAdmin() @nogc nothrow
 {
     return opAllowed(Op.WriteSystem);
 }
 
 void procInit() @nogc nothrow
 {
-    fsSystemWriteGuard = &procMaySystemWrite;
+    fsAdminGuard = &procIsAdmin;
     // SYSRET64: CS = STAR[63:48] + 16, SS = STAR[63:48] + 8  -> 0x20 / 0x18 (our user selectors)
     // SYSCALL:  CS = STAR[47:32],      SS = STAR[47:32] + 8  -> 0x08 / 0x10
     cpuWriteMsr(MSR_EFER, cpuReadMsr(MSR_EFER) | 1);                 // SCE
@@ -1738,6 +1743,14 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysDnsResolve(a0, a1, a2);
         case SYS_DNS_SERVER:
             return sysDnsServer(a0);
+
+        // Group 4:
+        case SYS_UPRIV_WAIT:
+            return sysUprivWait(a0, cast(long)a1);
+        case SYS_UPRIV_GET:
+            return sysUprivGet();
+        case SYS_UPRIV_DROP:
+            return sysUprivDrop(a0);
         
         // Extended sets:
         default:

@@ -81,6 +81,10 @@ long sysWrite(ulong buf, ulong len) @nogc nothrow
     if (stdoutId != TTY_CONSOLE)
         return sysChannelWrite(stdoutId, cast(const(ubyte)*)buf, len);
 
+    // While the kernel asks the person for the administrator password nothing else may appear on the screen.
+    if (consoleSecure && cur.process !is null)
+        return cast(long)len;
+
     // A background task prints while the shell is waiting at its prompt: get the input
     // line out of the way first and bring it back afterwards.
     bool foreground = cur.process !is null && fgTask !is null &&
@@ -261,6 +265,8 @@ long sysClear() @nogc nothrow
         ubyte ff = 12;
         return sysChannelWrite(cur.process.stdoutId, &ff, 1);
     }
+    if (consoleSecure && cur.process !is null)
+        return 0;
     consoleClear();
     gfxPresent();
     return 0;

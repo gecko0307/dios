@@ -145,8 +145,13 @@ long sysfileOpen(const(char)* path, uint flags) @nogc nothrow
         f.writable = true;
         f.append = (flags & FS_O_APPEND) != 0;
     }
-    else if (!fsStat(path, &f.entry, &slot))
-        return FW_ERR_NOT_FOUND;
+    else
+    {
+        if (fsPathIsSecret(path) && fsAdminGuard !is null && !fsAdminGuard())
+            return FW_ERR_PERM;         // the password record: readable only by administrators
+        if (!fsStat(path, &f.entry, &slot))
+            return FW_ERR_NOT_FOUND;
+    }
     f.isDir = f.entry.isDir;
     f.pos = 0;
     if (!f.isDir && !exfatOpen(&f.file, &f.entry))
