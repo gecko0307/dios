@@ -6,6 +6,7 @@ DIOS 0.21.0 - TBD
   - New system call `SYS_INT`
   - Administrator password management (`passwd` command)
   - Removed `mem` command, it is now a user-space program
+  - Removed `cpuinfo` command, it is now a user-space program
   - Removed `clock` command, because it conflicts with the `clock` program
 - **ulib**:
   - New system functions `usysint`, `uprivWait`, `uprivGet`, `uprivDrop`, `uprivSpawn`
