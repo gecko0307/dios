@@ -33,6 +33,7 @@ import ulib.text.ascii;
 import ulib.libc.errno;
 import ulib.libc.math;
 import ulib.core.process;
+import ulib.data.base64;
 
 extern(C):
 
@@ -46,8 +47,38 @@ void exit(int code)
     ulib.core.process.exit(code);
 }
 
-// TODO
-// long a64l(const(char)*);
+long a64l(const(char)* s) nothrow @nogc
+{
+    if (s is null || s[0] == 0)
+        return 0;
+    
+    uint value = 0;
+    int shift = 0;
+
+    for (int i = 0; i < 6 && s[i] != '\0'; i++)
+    {
+        uint digit;
+        char c = s[i];
+
+        if (c == '.')
+            digit = 0;
+        else if (c == '/')
+            digit = 1;
+        else if (c >= '0' && c <= '9')
+            digit = c - '0' + 2;
+        else if (c >= 'A' && c <= 'Z')
+            digit = c - 'A' + 12;
+        else if (c >= 'a' && c <= 'z')
+            digit = c - 'a' + 38;
+        else
+            break;
+
+        value |= (digit << shift);
+        shift += 6;
+    }
+
+    return cast(long)cast(int)value;
+}
 
 void abort() nothrow @nogc
 {

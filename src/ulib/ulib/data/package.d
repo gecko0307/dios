@@ -29,6 +29,7 @@ module ulib.data;
 
 public
 {
+    import ulib.data.base64;
     import ulib.data.json;
     import ulib.data.varint;
 }
