@@ -85,14 +85,14 @@ In the graphics mode, you can open a terminal window by pressing a launcher butt
 
 Full list of built-in programs is [here](doc/programs.md).
 
-The repo also contains a number of simple examples of what can be done in DIOS userland. They are included in the prebuilt ISO image:
+The repo also contains a number of simple examples of what can be done in DIOS userland:
 
 - `hello` - "Hello, World!" program that prints its arguments
 - `memtest` - dynamic memory allocation test
 - `math` - floating-point math functions test
 - `random` - random number generator test.
 
-Applications are also written in D, but they actually can be written in any language that can make platform-independent ELF64 binaries.
+Applications are written in D, but they actually can be written in any language that can make platform-independent ELF64 binaries.
 
 ## Code Structure
 
