@@ -6,10 +6,20 @@ DIOS kernel implements a right management system known as privilege levels. Beca
 - **Level 1** - elevated/server privileges. Can kill any level-0 processes, shutdown/reboot, become an IPC broker or a graphics server. Still doesn't have full access to the filesystem. GFXD and the System Broker work on this level.
 - **Level 2** - administrator privileges. Includes everything from Level 1 + full access to the filesystem. Can kill level 1 processes.
 
-`uspawn` always starts children at level 0. Currently only the kernel shell can start something above 0.
+`uspawn` always launches a new process at level 0. To launch at a higher level, use `uprivSpawn`.
 
 GFXD and the System Broker need level 1.
 
 `run -l1 NAME` in the kernel shell starts a program at level 1.
 
-Level 2 is temporarily refused because the kernel password management is now implemented yet. Until the password prompt exists, the only writers to `/bin` and `/kernel` are the kernel shell commands (`copytree`, `ramcopy`).
+`run -l2 NAME` in the kernel shell starts a program at level 2.
+
+If any process wants to raise its privilege level, or spawn a process with a non-zero privilege level, the kernel shell will be displayed with an Administrator password prompt.
+
+To run any program with a given privilege level from the user-space terminal, `admin` command is used (similar to `sudo` in Unix). For example:
+
+```
+admin -2 write /etc/something.txt Hello
+```
+
+`admin` itself is a user-space program `/bin/admin.elf`.

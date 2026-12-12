@@ -2,6 +2,7 @@
 
 These programs are available in `/bin` directory and are recognized as commands by the kernel shell and the graphical terminal.
 
+- `admin LEVEL PROGRAM [ARGS]` - executes a program with a raised privilege level. `LEVEL` can be `-1` or `-2` (see [privilege_levels.md](privilege_levels.md) for details)
 - `echo TEXT` - prints TEXT.
 - `about` - prints information about the operating system.
 - `pwd` - prints the current directory.
