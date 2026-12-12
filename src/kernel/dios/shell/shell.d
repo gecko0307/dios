@@ -573,61 +573,6 @@ bool shellResolveProgram(const(char)* name, char* out_) @nogc nothrow
            shellProgramAt("/bin/", name, "", out_) || shellProgramAt("/bin/", name, ".elf", out_);
 }
 
-/*
-void shellCat(const(char)* path) @nogc nothrow
-{
-    ExfatEntry e;
-    int slot;
-    if (path[0] == 0)
-    {
-        cmdStatus = 2;
-        cprintf("Usage: cat FILE\n");
-        return;
-    }
-    if (!fsStat(path, &e, &slot) || e.isDir)
-    {
-        cmdStatus = 1;
-        cprintf("Not a file: %s\n", path);
-        return;
-    }
-
-    enum ulong LIMIT = 65536;
-    ExfatFile f;
-    exfatOpen(&f, &e);
-    ulong off = 0;
-    while (off < e.size && off < LIMIT)
-    {
-        ulong want = e.size - off;
-        if (want > shellIo.length)
-            want = shellIo.length;
-        if (off + want > LIMIT)
-            want = LIMIT - off;
-        ulong got = fsRead(slot, &f, off, shellIo.ptr, want);
-        if (got == 0)
-        {
-            cmdStatus = 1;
-            cprintf("\n[read error]\n");
-            return;
-        }
-        for (ulong i = 0; i < got; i++)
-        {
-            ubyte c = shellIo[i];
-            if (c == '\n' || (c >= 32 && c < 127))
-                consolePrintChar(cast(char)c);
-            else if (c == '\t')
-                consolePrintString("    ");
-            else if (c != '\r')
-                consolePrintChar('.');
-        }
-        off += got;
-    }
-    if (console.print_x != 0)
-        consoleNewline();
-    if (off < e.size)
-        cprintf("[output stopped after %llu of %llu bytes]\n", off, e.size);
-}
-*/
-
 // disk [FILTER]: FILTER (say "sata" or "usb") keeps only the disks whose name starts with it.
 void shellDisk(const(char)* args) @nogc nothrow
 {
@@ -1521,7 +1466,7 @@ void shellJoinWords(const(char)** words, int from, int count, char* out_, size_t
     out_[n] = 0;
 }
 
-// ---- the commands
+// commands
 
 // set [NAME=VALUE]
 void shellSet(const(char)* args) @nogc nothrow
@@ -1872,7 +1817,7 @@ void shellLoopControl(bool isBreak) @nogc nothrow
     scriptFrames[scriptDepth - 1].jump = isBreak ? SCRIPT_JUMP_BREAK : SCRIPT_JUMP_CONTINUE;
 }
 
-// ---- loops
+// loops
 //
 //     for NAME in WORDS            while A OP B
 //         commands                     commands

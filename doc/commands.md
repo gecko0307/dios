@@ -3,11 +3,8 @@
 System information:
 
 - `help` - show the command list
-- `cpuinfo` - CPU identification and features
-- `mem` - physical memory statistics
 - `memmap` - show the memory map
 - `hexdump [-p] ADDR [LEN]` - dump memory (-p: physical address)
-- `clock` - clock source and timer status
 - `irq` - interrupt controller status
 - `irqstat` - interrupt counts per vector
 - `pci` - enumerate PCI functions
@@ -56,7 +53,7 @@ Filesystem:
 
 Programs:
 
-- `run NAME [ARGS] [&]` - run a program (`&` = run in background). Plain `NAME` works too
+- `run [-l1] NAME [ARGS] [&]` - run a program (`&` = run in background). Plain `NAME` works too. `-l1`/`-l2`: service/admin level
 - `ps` - list running programs
 - `kill ID` - stop a program
 - `fg [ID]` - bring a background program to the foreground
@@ -64,6 +61,10 @@ Programs:
 Graphics server:
 
 - `gfx [CMD]` - manage graphics server. CMD can be `status`, `start [NAME]`, `stop`, `show`, `hide`. Requires `gfxd.elf`
+
+Administration:
+
+- `passwd [-d]` - set, change or remove (`-d`) the administrator password
 
 Shell control:
 
