@@ -112,10 +112,11 @@ enum ulong SYS_DNS_RESOLVE  = SYS_GROUP3 + 40;
 enum ulong SYS_DNS_SERVER   = SYS_GROUP3 + 41;
 
 // System calls group 4 (400-499): privilege levels
-enum ulong SYS_GROUP4     = 400;
-enum ulong SYS_UPRIV_WAIT = SYS_GROUP4 + 0;
-enum ulong SYS_UPRIV_GET  = SYS_GROUP4 + 1;
-enum ulong SYS_UPRIV_DROP = SYS_GROUP4 + 2;
+enum ulong SYS_GROUP4      = 400;
+enum ulong SYS_UPRIV_WAIT  = SYS_GROUP4 + 0;
+enum ulong SYS_UPRIV_GET   = SYS_GROUP4 + 1;
+enum ulong SYS_UPRIV_DROP  = SYS_GROUP4 + 2;
+enum ulong SYS_UPRIV_SPAWN = SYS_GROUP4 + 3;
 
 // System calls group 5 (500-599): reserved
 enum ulong SYS_GROUP5 = 500;
@@ -274,6 +275,18 @@ enum: uint
     PRIV_DEFAULT = 0,
     PRIV_SERVER  = 1,
     PRIV_ADMIN   = 2
+}
+
+/// The new program writes where sudo writes (the terminal)
+enum SPAWN_INHERIT = 0xFFFFFFFF;
+
+///
+struct UPrivSpawnArgs
+{
+    const(char)* path;
+    const(char)* args;
+    uint stdoutTarget;
+    uint privLevel;
 }
 
 /// UDP socket error codes
@@ -927,4 +940,16 @@ uint uprivGet() @nogc nothrow
 int uprivDrop(uint level) @nogc nothrow
 {
     return cast(int)sys_call(SYS_UPRIV_DROP, level, 0, 0);
+}
+
+/**
+ * Spawns new process with the given privilege level.
+ * Spawn arguments are stored in a UPrivSpawnArgs structure.
+ * Returns the task ID, or 0 if declined, or -1 if undecided yet, or -2 on error, or -3 if the program could not be started.
+ */
+long uprivSpawn(UPrivSpawnArgs* a, long timeoutMs) @nogc nothrow
+{
+    if (a is null)
+        return -2;
+    return sys_call(SYS_UPRIV_SPAWN, cast(ulong)a, cast(ulong)timeoutMs, 0);
 }

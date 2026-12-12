@@ -330,15 +330,8 @@ long sysSpawn(ulong path, ulong args, ulong stdoutArg) @nogc nothrow
     if (cur.process is null)
         return -1;
 
-    Process* process = cur.process;
-    uint target = cast(uint)stdoutArg;
-    if (stdoutArg == SPAWN_INHERIT)
-        target = process.stdoutId;
-    else if (stdoutArg > SPAWN_INHERIT)
-        return -1;
-    else if (target != TTY_CONSOLE && !ttyIsReader(target, cur.id) && target != process.stdoutId)
-        return -1;
-    if (target != TTY_CONSOLE && !ttyExists(target))
+    uint target;
+    if (!spawnResolveTarget(stdoutArg, &target))
         return -1;
 
     if (!procCopyPath(path, spawnPath.ptr, spawnPath.length))
@@ -347,8 +340,36 @@ long sysSpawn(ulong path, ulong args, ulong stdoutArg) @nogc nothrow
     if (args != 0 && !procCopyPath(args, spawnArgs.ptr, spawnArgs.length))
         return -1;
 
+    return spawnImage(spawnPath.ptr, spawnArgs.ptr, target, LEVEL_USER);
+}
+
+/// The `stdoutArg` of a spawn request as seen from the running process: console, its own stdout, or a
+/// channel it may use. False if it may not.
+bool spawnResolveTarget(ulong stdoutArg, uint* targetOut) @nogc nothrow
+{
+    Process* process = cur.process;
+    uint target = cast(uint)stdoutArg;
+    if (stdoutArg == SPAWN_INHERIT)
+        target = process.stdoutId;
+    else if (stdoutArg > SPAWN_INHERIT)
+        return false;
+    else if (target != TTY_CONSOLE && !ttyIsReader(target, cur.id) && target != process.stdoutId)
+        return false;
+    if (target != TTY_CONSOLE && !ttyExists(target))
+        return false;
+    *targetOut = target;
+    return true;
+}
+
+/**
+ * Load the program at `path` (kernel memory) and start it with output to `target`, at privilege level
+ * `level` (procSpawn never gives a program more than its spawner has; the kernel shell and task 0 have all).
+ * Returns the new task id, or -1. Uses the shared spawn buffers for the file, not for the two strings.
+ */
+long spawnImage(const(char)* path, const(char)* args, uint target, ubyte level) @nogc nothrow
+{
     int slot;
-    if (!fsStat(spawnPath.ptr, &spawnEntry, &slot) || spawnEntry.isDir)
+    if (!fsStat(path, &spawnEntry, &slot) || spawnEntry.isDir)
         return -1;
     enum ulong MAX_IMAGE = 4UL * 1024 * 1024;
     if (spawnEntry.size == 0 || spawnEntry.size > MAX_IMAGE)
@@ -378,8 +399,8 @@ long sysSpawn(ulong path, ulong args, ulong stdoutArg) @nogc nothrow
     if (off == size)
     {
         char[PROC_NAME_MAX] name;
-        procMakeName(spawnPath.ptr, name.ptr);
-        id = procLaunchImageOut(name.ptr, spawnPath.ptr, image, size, spawnArgs.ptr, false, target);
+        procMakeName(path, name.ptr);
+        id = procLaunchImageOut(name.ptr, path, image, size, args, false, target, level);
     }
     pmmFreePages(phys, pages);
     return (id != 0) ? cast(long)id : -1;

@@ -202,6 +202,7 @@ enum ulong SYS_GROUP4   = 400;
 enum ulong SYS_UPRIV_WAIT = SYS_GROUP4 + 0;     // (level 1|2, timeoutMs) -> 1 granted, 0 declined, -1 undecided
 enum ulong SYS_UPRIV_GET  = SYS_GROUP4 + 1;     // () -> the caller's level
 enum ulong SYS_UPRIV_DROP = SYS_GROUP4 + 2;     // (level) -> 0, or -1 if that is not lower than the current level
+enum ulong SYS_UPRIV_SPAWN = SYS_GROUP4 + 3;    // (UprivSpawnArgs*, timeoutMs) -> child id, 0 declined, -1 undecided, -2/-3 error
 
 // System calls group 5 (500-599): reserved
 enum ulong SYS_GROUP5   = 500;
@@ -1467,7 +1468,8 @@ uint procSpawn(Program* prog, const(char)* args, bool foreground, uint stdoutId,
     t.id = p.id;
     t.tid = p.id;
     p.parentId = (cur !is null && cur.process !is null) ? cur.process.id : 0;
-    p.level = (cur !is null && cur.process !is null) ? LEVEL_USER : level;     // only the kernel shell may start above 0
+    // never more than the spawner has: sysSpawn asks for 0, the kernel (task 0) may give any level
+    p.level = (cur !is null && cur.process !is null && level > cur.process.level) ? cur.process.level : level;
     p.startMs = clockNowNs() / 1_000_000UL;
     p.stdoutId = ttyExists(stdoutId) ? stdoutId : TTY_CONSOLE;
     ttyAddWriter(p.stdoutId);
@@ -1744,13 +1746,14 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
         case SYS_DNS_SERVER:
             return sysDnsServer(a0);
 
-        // Group 4:
         case SYS_UPRIV_WAIT:
             return sysUprivWait(a0, cast(long)a1);
         case SYS_UPRIV_GET:
             return sysUprivGet();
         case SYS_UPRIV_DROP:
             return sysUprivDrop(a0);
+        case SYS_UPRIV_SPAWN:
+            return sysUprivSpawn(a0, cast(long)a1);
         
         // Extended sets:
         default:

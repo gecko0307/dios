@@ -35,9 +35,17 @@ module dios.user.sys4;
  *                   > 0 waits that long, < 0 waits without limit.
  *   SYS_UPRIV_GET   ()                  the caller's level
  *   SYS_UPRIV_DROP  (level)             lower the caller's level
+ *   SYS_UPRIV_SPAWN (UprivSpawnArgs*, timeoutMs)
+ *                   start a program at level 1 or 2 (what `sudo` does). The kernel asks the person, and the
+ *                   prompt names the program that will be started, not the one asking. Same timeout rules
+ *                   as SYS_UPRIV_WAIT. Returns the new task id (> 0), 0 = declined, -1 = no decision yet,
+ *                   -2 = bad argument, -3 = it could not be started. The caller keeps its own level.
+ *                   A caller that already has the level starts the program without a prompt.
  */
 
 import dios.user.proc;
+import dios.fs.fs;
+import dios.fs.exfat;
 import dios.x86_64.clock;
 
 enum uint UPRIV_MAX_REQUESTS = 16;
@@ -54,6 +62,33 @@ struct UprivRequest
 }
 
 __gshared UprivRequest[UPRIV_MAX_REQUESTS] requests;
+
+/// Layout shared with user programs (see ulib.d)
+struct UprivSpawnArgs
+{
+    ulong path;        // null-terminated string
+    ulong args;        // null-terminated string, or 0
+    uint stdoutArg;    // as for SYS_SPAWN: TTY_CONSOLE, SPAWN_INHERIT or a channel id
+    uint level;        // 1 or 2
+}
+
+enum uint UPRIV_MAX_SPAWNS = 8;
+
+/// A request to start a program. The strings are copied when it is made, so what the person approves is
+/// what runs, whatever the caller does with its own memory afterwards.
+struct UprivSpawn
+{
+    ubyte state;                        // RQ_*; RQ_GRANTED: `child` has the result
+    ubyte level;
+    uint requester;                     // process id of the caller
+    uint target;                        // stdout of the new program
+    uint child;                         // the new task id, 0 if it could not be started
+    ulong until;
+    char[FS_PATH_MAX] path;
+    char[USER_ARGS_MAX] args;
+}
+
+__gshared UprivSpawn[UPRIV_MAX_SPAWNS] spawns;
 
 extern(C):
 
@@ -162,4 +197,111 @@ long sysUprivDrop(ulong level) @nogc nothrow
         return -1;
     p.level = cast(ubyte)level;
     return 0;
+}
+
+UprivSpawn* findSpawn(uint pid) @nogc nothrow
+{
+    for (uint i = 0; i < UPRIV_MAX_SPAWNS; i++)
+        if (spawns[i].state != RQ_FREE && spawns[i].requester == pid)
+            return &spawns[i];
+    return null;
+}
+
+/// `SYS_UPRIV_SPAWN`.
+long sysUprivSpawn(ulong argsPtr, long timeoutMs) @nogc nothrow
+{
+    Process* p = cur.process;
+    if (p is null)
+        return -2;
+    ulong now = uprivNowMs();
+    UprivSpawn* r = findSpawn(p.id);
+
+    if (r !is null)
+    {
+        if (r.state == RQ_COOLDOWN)
+        {
+            if (now < r.until)
+                return 0;
+            r.state = RQ_FREE;
+            r = null;
+        }
+        else if (r.state == RQ_DECLINED)
+        {
+            r.state = RQ_COOLDOWN;
+            r.until = now + UPRIV_COOLDOWN_MS;
+            return 0;
+        }
+        else if (r.state == RQ_GRANTED)
+        {
+            uint id = r.child;
+            r.state = RQ_FREE;
+            return id != 0 ? cast(long)id : -3;
+        }
+        // RQ_PENDING: the same request is still waiting; the arguments of this call are ignored
+    }
+
+    if (r is null)
+    {
+        UprivSpawnArgs a;
+        if (!procUserOk(argsPtr, UprivSpawnArgs.sizeof, false))
+            return -2;
+        a = *cast(const(UprivSpawnArgs)*)argsPtr;
+        if (a.level < LEVEL_SERVICE || a.level > LEVEL_ADMIN)
+            return -2;
+
+        UprivSpawn* n = null;
+        for (uint i = 0; i < UPRIV_MAX_SPAWNS && n is null; i++)
+            if (spawns[i].state == RQ_FREE)
+                n = &spawns[i];
+        if (n is null)
+            return 0;                           // table full: refuse
+
+        uint target;
+        bool copied = procCopyPath(a.path, n.path.ptr, n.path.length);
+        n.args[0] = 0;
+        if (copied && a.args != 0)
+            copied = procCopyPath(a.args, n.args.ptr, n.args.length);
+        if (!copied || !spawnResolveTarget(a.stdoutArg, &target))
+            return -2;
+        ExfatEntry e;
+        if (!fsStat(n.path.ptr, &e, null) || e.isDir || e.size == 0)
+            return -3;
+
+        if (p.level >= a.level)                 // it could do this itself anyway: no prompt
+        {
+            long id = spawnImage(n.path.ptr, n.args.ptr, target, cast(ubyte)a.level);
+            return id > 0 ? id : -3;
+        }
+        n.state = RQ_PENDING;
+        n.level = cast(ubyte)a.level;
+        n.requester = p.id;
+        n.target = target;
+        n.child = 0;
+        r = n;
+    }
+
+    if (timeoutMs == 0)
+        return -1;
+    ulong deadline = timeoutMs > 0 ? now + cast(ulong)timeoutMs : ulong.max;
+    for (;;)
+    {
+        sysSleep(10);
+        r = findSpawn(p.id);
+        if (r is null)
+            return 0;
+        if (r.state == RQ_GRANTED)
+        {
+            uint id = r.child;
+            r.state = RQ_FREE;
+            return id != 0 ? cast(long)id : -3;
+        }
+        if (r.state == RQ_DECLINED)
+        {
+            r.state = RQ_COOLDOWN;
+            r.until = uprivNowMs() + UPRIV_COOLDOWN_MS;
+            return 0;
+        }
+        if (uprivNowMs() >= deadline || p.exiting)
+            return -1;
+    }
 }

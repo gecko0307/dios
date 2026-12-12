@@ -56,6 +56,7 @@ import dios.io.stdio;
 import dios.rng.csprng;
 import dios.user.proc;
 import dios.user.sys4;
+import dios.user.tty;
 import dios.shell.shell;
 import dios.auth.password;
 
@@ -213,7 +214,58 @@ void authSafeCopy(char* dst, size_t cap, const(char)* src) @nogc nothrow
     dst[n] = 0;
 }
 
-/// Show the prompt for one request, and record the answer. Runs in task 0.
+/// What was on screen before a prompt, to put back afterwards.
+struct PromptScreen
+{
+    bool gfxWas;
+    bool park;
+    uint savedFgId;
+}
+
+/**
+ * Take the screen and the keyboard. The graphics server is hidden (it gets no keys and its pictures are not
+ * shown), the foreground program is set aside, and programs' console output is dropped until promptEnd().
+ */
+void promptBegin(ref PromptScreen s) @nogc nothrow
+{
+    s.gfxWas = gfxsrvVisible();
+    if (s.gfxWas)
+        gfxsrvHide();
+    Task* savedFg = fgTask;
+    s.savedFgId = (savedFg !is null && savedFg.process !is null) ? savedFg.process.id : 0;
+    s.park = savedFg is null && taskOutBegin !is null;      // the shell is at its prompt: move below its line
+    fgTask = null;
+    if (s.park)
+        taskOutBegin();
+    keyQueueClear();
+    consoleSecure = true;
+}
+
+void promptEnd(ref PromptScreen s) @nogc nothrow
+{
+    consoleSecure = false;
+    if (s.park)
+        taskOutEnd();
+    if (s.savedFgId != 0)
+    {
+        Task* f = procFindId(s.savedFgId);
+        if (f !is null)
+            fgTask = f;
+    }
+    keyQueueClear();                            // nothing typed during the prompt is for anyone else
+    if (s.gfxWas && gfxsrvRunning() && !gfxsrvVisible())
+        gfxsrvShow();
+}
+
+void promptWanted(ubyte level) @nogc nothrow
+{
+    if (level >= LEVEL_ADMIN)
+        cprintf("  Level   : 2 - administrator: all files, disks and services\n");
+    else
+        cprintf("  Level   : 1 - service: kill programs, reboot, mount, graphics/IPC server\n");
+}
+
+/// Show the prompt for one request to raise a running program's own level, and record the answer.
 void uprivPrompt(UprivRequest* r) @nogc nothrow
 {
     Task* t = procFindId(r.pid);
@@ -222,59 +274,73 @@ void uprivPrompt(UprivRequest* r) @nogc nothrow
         r.state = RQ_FREE;
         return;
     }
-    Process* p = t.process;
     ubyte wanted = r.level;
     uint pid = r.pid;
     char[72] path;
-    authSafeCopy(path.ptr, path.length, p.path.ptr);
+    authSafeCopy(path.ptr, path.length, t.process.path.ptr);
 
-    // Take the screen and the keyboard. The graphics server is hidden (it gets no keys and its pictures
-    // are not shown), the foreground program is set aside, and programs' console output is dropped.
-    bool gfxWas = gfxsrvVisible();
-    if (gfxWas)
-        gfxsrvHide();
-    Task* savedFg = fgTask;
-    uint savedFgId = (savedFg !is null && savedFg.process !is null) ? savedFg.process.id : 0;
-    bool park = savedFg is null && taskOutBegin !is null;   // the shell is at its prompt: move below its line
-    fgTask = null;
-    if (park)
-        taskOutBegin();
-    keyQueueClear();
-    consoleSecure = true;
-
+    PromptScreen screen;
+    promptBegin(screen);
     cprintf("================================================================\n");
     cprintf("  ADMINISTRATOR APPROVAL  (asked by the kernel, not by a program)\n");
     cprintf("  Program : %s  (process %u)\n", path.ptr, pid);
-    if (wanted >= LEVEL_ADMIN)
-        cprintf("  Wants   : level 2 - administrator: all files, disks and services\n");
-    else
-        cprintf("  Wants   : level 1 - service: kill programs, reboot, mount, graphics/IPC server\n");
+    cprintf("  Wants   : to run at a higher level\n");
+    promptWanted(wanted);
     cprintf("================================================================\n");
 
-    AuthResult res = authAsk(true);
-    bool granted = res == AuthResult.Ok;
-
+    bool granted = authAsk(true) == AuthResult.Ok;
     cprintf(granted ? "Approved.\n" : "Denied.\n");
-    consoleSecure = false;
 
-    // The answer. The process may have gone while the prompt was up: ids are never reused, so look it up again.
+    // The process may have gone while the prompt was up: ids are never reused, so look it up again.
     Task* now = procFindId(pid);
     if (granted && now !is null && now.process.level < wanted)
         now.process.level = wanted;
     r.state = granted ? RQ_GRANTED : RQ_DECLINED;
+    promptEnd(screen);
+}
 
-    // Give everything back.
-    if (park)
-        taskOutEnd();
-    if (savedFgId != 0)
+/// The prompt for a request to start a program at a higher level: it names what will be started.
+void spawnPrompt(UprivSpawn* r) @nogc nothrow
+{
+    Task* t = procFindId(r.requester);
+    if (t is null)
     {
-        Task* f = procFindId(savedFgId);
-        if (f !is null)
-            fgTask = f;
+        r.state = RQ_FREE;
+        return;
     }
-    keyQueueClear();                            // nothing typed during the prompt is for anyone else
-    if (gfxWas && gfxsrvRunning() && !gfxsrvVisible())
-        gfxsrvShow();
+    char[72] asker;
+    authSafeCopy(asker.ptr, asker.length, t.process.path.ptr);
+    char[FS_PATH_MAX] path;
+    char[USER_ARGS_MAX] args;
+    authSafeCopy(path.ptr, path.length, r.path.ptr);
+    authSafeCopy(args.ptr, args.length, r.args.ptr);
+
+    PromptScreen screen;
+    promptBegin(screen);
+    cprintf("================================================================\n");
+    cprintf("  ADMINISTRATOR APPROVAL  (asked by the kernel, not by a program)\n");
+    cprintf("  Start   : %s %s\n", path.ptr, args.ptr);
+    promptWanted(r.level);
+    cprintf("  Asked by: %s  (process %u)\n", asker.ptr, r.requester);
+    cprintf("================================================================\n");
+
+    bool granted = authAsk(true) == AuthResult.Ok;
+    cprintf(granted ? "Approved.\n" : "Denied.\n");
+
+    r.child = 0;
+    if (granted)
+    {
+        // Started here, in task 0: the kernel may give any level.
+        // (The requester may be gone by now. The program is started anyway: the person approved it.)
+        if (r.target == TTY_CONSOLE || ttyExists(r.target))
+        {
+            long id = spawnImage(r.path.ptr, r.args.ptr, r.target, r.level);
+            if (id > 0)
+                r.child = cast(uint)id;
+        }
+    }
+    r.state = granted ? RQ_GRANTED : RQ_DECLINED;
+    promptEnd(screen);
 }
 
 /// Called from the main loop and from shellIdle() (task 0 only): serve the oldest pending request.
@@ -283,6 +349,7 @@ void uprivPoll() @nogc nothrow
     if (pollBusy || cur is null || cur.process !is null)
         return;
     UprivRequest* next = null;
+    UprivSpawn* nextSpawn = null;
     ulong nowMs = authNowMs();
     for (uint i = 0; i < UPRIV_MAX_REQUESTS; i++)
     {
@@ -298,10 +365,27 @@ void uprivPoll() @nogc nothrow
         if (r.state == RQ_PENDING && next is null)
             next = r;
     }
-    if (next is null)
+    for (uint i = 0; i < UPRIV_MAX_SPAWNS; i++)
+    {
+        UprivSpawn* r = &spawns[i];
+        if (r.state == RQ_FREE)
+            continue;
+        if (procFindId(r.requester) is null ||
+            (r.state == RQ_COOLDOWN && nowMs >= r.until))
+        {
+            r.state = RQ_FREE;
+            continue;
+        }
+        if (r.state == RQ_PENDING && nextSpawn is null)
+            nextSpawn = r;
+    }
+    if (next is null && nextSpawn is null)
         return;
     pollBusy = true;
-    uprivPrompt(next);
+    if (next !is null)
+        uprivPrompt(next);
+    else
+        spawnPrompt(nextSpawn);
     pollBusy = false;
 }
 
