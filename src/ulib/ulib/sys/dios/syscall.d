@@ -444,16 +444,13 @@ void usleep(ulong ms) @nogc nothrow
 }
 
 /**
- * What the processor can do, as a mask of SIMD_* and CPU_* (a bit that is not known to the kernel
- * is not set). It does not change while the system runs: ask once, for example at startup, and
- * choose the implementation of a function, as in
- *
- *     __gshared bool haveFma = (ucpuFeatures() & SIMD_FMA3) != 0;
+ * Returns what the processor can do, as a mask of SIMD_* and CPU_*.
+ * A bit that is not known to the kernel is not set.
  */
 uint ucpuFeatures() @nogc nothrow
 {
     long r = sys_call(SYS_CPUFEATURES, 0, 0, 0);
-    return (r < 0) ? 0 : cast(uint)r; // -1: a kernel that does not have this call
+    return (r < 0) ? 0 : cast(uint)r;
 }
 
 /// Returns the number of milliseconds since the system start.

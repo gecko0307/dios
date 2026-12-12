@@ -2417,7 +2417,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("DIOS kernel shell\n");
         cprintf("  help                Show this command list\n");
         cprintf("  memmap              Show the physical memory map\n");
-        cprintf("  clock               Clock source and timer status\n");
         cprintf("  irq                 Interrupt controller status\n");
         cprintf("  irqstat             Interrupt counts per vector\n");
         cprintf("  pci                 Enumerate PCI functions\n");
@@ -2431,11 +2430,9 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  udp listen PORT     Print UDP datagrams arriving on PORT\n");
         cprintf("  udp echo PORT       Send every datagram back to its sender\n");
         cprintf("  udp send HOST PORT TEXT  Send TEXT in a datagram and show a reply, if any\n");
-        cprintf("  cpuinfo             CPU identification and features\n");
         cprintf("  acpi                ACPI tables, MADT, FADT summary\n");
         cprintf("  hexdump [-p] ADDR [LEN]  Dump memory (-p: physical address)\n");
         cprintf("  history             Show recent commands\n");
-        cprintf("  sleep SECONDS       Wait (Ctrl+C aborts)\n");
         cprintf("  dmesg [N [SKIP]]    Kernel log (last N lines, SKIP lines before the end)\n");
         cprintf("  usb                 List the USB devices (hubs, keyboards, disks...)\n");
         cprintf("  disk [FILTER]       Show disks (USB, SATA) and partitions; FILTER: start of a disk name (sata, usb)\n");
@@ -2492,15 +2489,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         if (memMapTruncated)
             cprintf("  (map truncated at %u entries)\n", cast(uint)MEMMAP_MAX_ENTRIES);
     }
-    else if (shellEquals(shellLine.ptr, "clock"))
-    {
-        cprintf("Clock source: %s\n", clockHasHpet() ? "HPET".ptr : "PIT".ptr);
-        if (clockHasHpet())
-            cprintf("  HPET frequency: %llu Hz\n", hpetFreq);
-        cprintf("  LAPIC tick: %s\n", clockTickActive() ? "active".ptr : "inactive".ptr);
-        if (clockTickActive())
-            cprintf("  Tick count: %llu\n", clockTickMs());
-    }
     else if (shellEquals(shellLine.ptr, "irq"))
     {
         interruptsPrintStatus();
@@ -2521,10 +2509,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     else if (shellEquals(shellLine.ptr, "clear"))
     {
         consoleClear();
-    }
-    else if (shellEquals(shellLine.ptr, "cpuinfo"))
-    {
-        diagCpuInfo();
     }
     else if (shellEquals(shellLine.ptr, "acpi"))
     {
@@ -2553,19 +2537,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     else if (shellEquals(shellLine.ptr, "reboot"))
     {
         systemReboot();
-    }
-    else if (shellEquals(shellLine.ptr, "sleep"))
-    {
-        ulong secs;
-        if (diagParseNumber(args, &secs) is null || secs > 3600)
-        {
-            cmdStatus = 2;
-            cprintf("Usage: sleep SECONDS (0-3600)\n");
-        }
-        else if (!diagSleep(secs * 1000))
-        {
-            cprintf("^C\n");
-        }
     }
     else if (shellEquals(shellLine.ptr, "hexdump"))
     {
