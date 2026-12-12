@@ -282,9 +282,9 @@ void uprivPrompt(UprivRequest* r) @nogc nothrow
     PromptScreen screen;
     promptBegin(screen);
     cprintf("================================================================\n");
-    cprintf("  ADMINISTRATOR APPROVAL  (asked by the kernel, not by a program)\n");
-    cprintf("  Program : %s  (process %u)\n", path.ptr, pid);
-    cprintf("  Wants   : to run at a higher level\n");
+    cprintf("  ADMINISTRATOR APPROVAL\n");
+    cprintf("  Program: %s  (process %u)\n", path.ptr, pid);
+    cprintf("  Wants:   to run at a higher level\n");
     promptWanted(wanted);
     cprintf("================================================================\n");
 
@@ -318,7 +318,7 @@ void spawnPrompt(UprivSpawn* r) @nogc nothrow
     PromptScreen screen;
     promptBegin(screen);
     cprintf("================================================================\n");
-    cprintf("  ADMINISTRATOR APPROVAL  (asked by the kernel, not by a program)\n");
+    cprintf("  ADMINISTRATOR APPROVAL\n");
     cprintf("  Start   : %s %s\n", path.ptr, args.ptr);
     promptWanted(r.level);
     cprintf("  Asked by: %s  (process %u)\n", asker.ptr, r.requester);

@@ -95,12 +95,13 @@ int main(string[] argv)
         printLn("Program not found: {0}", argv[i]);
         return 1;
     }
+    i++;
     
     String argsStr;
-    foreach(arg; argv)
+    foreach(arg; argv[i..$])
     {
         argsStr.append(" ");
-        argsStr.append(argv);
+        argsStr.append(arg);
     }
     const(char)* pArgsStr = (argsStr.length > 0)? argsStr.ptr : null;
     scope(exit)
@@ -112,8 +113,8 @@ int main(string[] argv)
     if (r == -2) { printLn("admin: bad argument"); return 1; }
     if (r < 0)   { printLn("admin: could not start the program"); return 1; }
 
-    //while (utaskAlive(cast(uint)r)) // SYS_TASK_ALIVE; sleep a little between checks
-    //    sleepMs(50);
+    while (utaskalive(cast(uint)r))
+        usleep(50);
     
     return 0;
 }
