@@ -5,9 +5,11 @@ DIOS 0.21.0 - TBD
   - New system calls family (function numbers 400+) for raising privileges
   - Administrator password management (`passwd` command)
 - **ulib**:
-  - New system functions `uprivWait`, `uprivGet`, `uprivDrop`
+  - New system functions `uprivWait`, `uprivGet`, `uprivDrop`, `uprivSpawn`
   - New module `ulib.data.base64`
   - New libc function `a64l`.
+- **admin**:
+  - New program `admin` to run tasks with raised privilege level.
 
 DIOS 0.20.0 - 12 Dec, 2026
 --------------------------

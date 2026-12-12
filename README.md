@@ -40,6 +40,7 @@ Kernel:
 - PS/2 keyboard and mouse
 - A shell with built-in kernel commands; shell scripts
 - Basic multi-tasking userspace in Ring 3; multithreading; system calls; spawning processes from other processes
+- Process privileges management
 - Standard output channels
 - Inter-process communication
 - Virtual filesystem; multiple mount points; any detected volume can be mounted as the filesystem root
@@ -65,6 +66,7 @@ Userland:
 ## Major Architectural Quirks
 
 - DIOS does not support dynamic linking and probably [never will](https://harmful.cat-v.org/software/dynamic-linking/).
+- DIOS is designed as a purely single-user system, so there is no distinction between a normal user and a superuser, like in Unix. Rights are granted manually, per-process, using administrator password prompt.
 - `args[0]` of the process entry point is **not** the executable name! `args` contain only command line arguments. To get the process name, use `uprocName`. To get the full executable path of the process, use `uprocPath`.
 
 ## User Interface
