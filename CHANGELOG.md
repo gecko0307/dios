@@ -1,7 +1,10 @@
 DIOS 0.21.0 - TBD
 -----------------
 - **Kernel**:
-  - 
+  - Privilege levels for processes
+- **ulib**:
+  - New module `ulib.data.base64`
+  - New libc function `a64l`.
 
 DIOS 0.20.0 - 12 Dec, 2026
 --------------------------
