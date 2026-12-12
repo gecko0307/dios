@@ -68,6 +68,7 @@ enum ulong SYS_THREAD_CANCEL = SYS_GROUP0 + 22;
 enum ulong SYS_THREAD_DETACH = SYS_GROUP0 + 23;
 enum ulong SYS_TICKS_NS      = SYS_GROUP0 + 24;
 enum ulong SYS_GETSCANCODE   = SYS_GROUP0 + 25;
+enum ulong SYS_INT           = SYS_GROUP0 + 26;
 
 // System calls group 1 (100..199): filesystem
 enum ulong SYS_GROUP1   = 100;
@@ -153,6 +154,17 @@ enum: uint
     
     /// The executable path of the current process.
     SYS_STR_PROCPATH = 3
+}
+
+/// Recognized by SYS_INT.
+enum: uint
+{
+    SYS_INT_VERSION_MAJOR = 0,
+    SYS_INT_VERSION_MINOR = 1,
+    SYS_INT_VERSION_PATCH = 2,
+    SYS_INT_RAM_SIZE = 3,
+    SYS_INT_RAM_USED = 4,
+    SYS_INT_RAM_FREE = 5
 }
 
 /// Standard output targets for uspawn().
@@ -747,6 +759,15 @@ int utaskfind(const(char)* name) @nogc nothrow
 long usysstr(char* buffer, size_t size, uint strid) @nogc nothrow
 {
     return sys_call(SYS_STR, cast(ulong)buffer, size, strid);
+}
+
+/**
+ * Retrieves a system integer.
+ * Returns -1 on invalid `intid`.
+ */
+long usysint(uint intid) @nogc nothrow
+{
+    return sys_call(SYS_INT, intid, 0, 0);
 }
 
 /// Deletes a file. Returns 0 or a negative UERR_* code.

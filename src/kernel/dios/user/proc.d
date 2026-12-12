@@ -153,6 +153,7 @@ enum ulong SYS_THREAD_CANCEL = SYS_GROUP0 + 22;
 enum ulong SYS_THREAD_DETACH = SYS_GROUP0 + 23;
 enum ulong SYS_TICKS_NS      = SYS_GROUP0 + 24;
 enum ulong SYS_GETSCANCODE   = SYS_GROUP0 + 25;
+enum ulong SYS_INT           = SYS_GROUP0 + 26;
 
 enum uint SPAWN_INHERIT = 0xFFFFFFFF; // SYS_SPAWN: use the caller's own stdout
 
@@ -1680,6 +1681,8 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysThreadDetach(a0);
         case SYS_TICKS_NS:
             return cast(long)(clockNowNs());
+        case SYS_INT:
+            return sysInt(a0);
         
         // Group 1:
         case SYS_OPEN:

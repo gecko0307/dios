@@ -2416,7 +2416,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     {
         cprintf("DIOS kernel shell\n");
         cprintf("  help                Show this command list\n");
-        cprintf("  mem                 Physical memory statistics\n");
         cprintf("  memmap              Show the physical memory map\n");
         cprintf("  clock               Clock source and timer status\n");
         cprintf("  irq                 Interrupt controller status\n");
@@ -2459,19 +2458,7 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  run [-l1] NAME [ARGS] [&]  Run a program (& = background); plain NAME works too. -l1/-l2: service/admin level\n");
         cprintf("  exec NAME [ARGS]    Execute a script; inside it $1..$9, $#, $* hold the arguments, $0 its name\n");
         cprintf("  echo TEXT           Print text (double quotes are removed)\n");
-        cprintf("  set [NAME=VALUE]    Set a variable (no argument: list them); scripts use $NAME, ${NAME:-default}, $? (status)\n");
-        cprintf("  set -e | set +e     A script stops at the first failing command / does not (the default)\n");
-        cprintf("  unset NAME          Remove a variable\n");
-        cprintf("  read [-s] [-d DEFAULT] NAME [PROMPT]  Ask the user; the answer goes into $NAME (-s: do not echo)\n");
-        cprintf("  confirm [-d y|n] [PROMPT]  Ask yes/no; \"no\" or Ctrl+C stops the script\n");
-        cprintf("  if A OP B COMMAND   Run COMMAND if the test holds; OP: == != startswith contains (and !startswith !contains)\n");
-        cprintf("                      quote the operands: if \"$X\" == \"y\" ...; contains: B is a word of A, e.g. if \"$*\" contains gfx ...\n");
-        cprintf("  for NAME in WORDS   Script loop: the lines up to 'done' run once per word, with $NAME set to it\n");
-        cprintf("  while A OP B        Script loop: the lines up to 'done' run while the test holds (same tests as 'if')\n");
-        cprintf("  break, continue     Leave the innermost loop / go to its next round (e.g. if \"$X\" == q break)\n");
-        cprintf("  shift [N]           Drop the first N script arguments\n");
-        cprintf("  exit [CODE]         Stop the running script; CODE (default 0) is its exit status\n");
-        cprintf("  ps                  List running programs (LVL = privilege level)\n");
+        cprintf("  ps                  List running programs\n");
         cprintf("  passwd [-d]         Set, change or remove (-d) the administrator password\n");
         cprintf("  kill ID             Kill a program\n");
         cprintf("  fg [ID]             Bring a background program to the foreground\n");
@@ -2483,19 +2470,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("Keys: arrows/Home/End/Del edit, Up/Down history, Tab completes,\n");
         cprintf("      Ctrl+A/E start/end, Ctrl+U clear line, Ctrl+L redraw, Ctrl+C cancel\n");
         cprintf("      Ctrl+F1 shows the shell, Ctrl+F2 shows the graphics server, Ctrl+F3 stops the graphics server\n");
-    }
-    else if (shellEquals(shellLine.ptr, "mem"))
-    {
-        ulong freePages = pmmFreeCount();
-        ulong totalPages = pmmTotalCount();
-        ulong usedPages = totalPages - freePages;
-        cprintf("Physical memory (4 KiB pages):\n");
-        cprintf("  Total: %llu MiB (%llu pages)\n",
-            totalPages * MEM_PAGE_SIZE / (1024 * 1024), totalPages);
-        cprintf("  Used:  %llu MiB (%llu pages)\n",
-            usedPages * MEM_PAGE_SIZE / (1024 * 1024), usedPages);
-        cprintf("  Free:  %llu MiB (%llu pages)\n",
-            freePages * MEM_PAGE_SIZE / (1024 * 1024), freePages);
     }
     else if (shellEquals(shellLine.ptr, "memmap"))
     {

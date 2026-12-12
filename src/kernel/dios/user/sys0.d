@@ -51,6 +51,14 @@ enum uint SYS_STR_ABOUT    = 1;
 enum uint SYS_STR_PROCNAME = 2;
 enum uint SYS_STR_PROCPATH = 3;
 
+// Recognized by SYS_INT
+enum uint SYS_INT_VERSION_MAJOR = 0;
+enum uint SYS_INT_VERSION_MINOR = 1;
+enum uint SYS_INT_VERSION_PATCH = 2;
+enum uint SYS_INT_RAM_SIZE = 3;
+enum uint SYS_INT_RAM_USED = 4;
+enum uint SYS_INT_RAM_FREE = 5;
+
 /*
  * Buffers of spawn(). Static, like sysPathA: a system call runs with interrupts off and the
  * file system layer never switches tasks, so nobody else can use them in the meantime.
@@ -494,6 +502,27 @@ long sysString(void* buffer, size_t size, uint strnum) @nogc nothrow
     
     return srcLen;
 }
+
+/**
+ * `SYS_INT`. Retrieves a system integer.
+ * Returns -1 on invalid intId.
+ */
+long sysInt(ulong intId) @nogc nothrow
+{
+    switch(intId)
+    {
+        case SYS_INT_VERSION_MAJOR: return diosVersionMajor;
+        case SYS_INT_VERSION_MINOR: return diosVersionMinor;
+        case SYS_INT_VERSION_PATCH: return diosVersionPatch;
+        
+        case SYS_INT_RAM_SIZE: return pmmTotalCount() * MEM_PAGE_SIZE;
+        case SYS_INT_RAM_USED: return (pmmTotalCount() - pmmFreeCount()) * MEM_PAGE_SIZE;
+        case SYS_INT_RAM_FREE: return pmmFreeCount() * MEM_PAGE_SIZE;
+        
+        default: break;
+    }
+    return -1;
+} 
 
 /**
  * `SYS_TASK_FIND`. Returns the oldest (lowest id) running task
