@@ -31,6 +31,8 @@ import config;
 enum MenuAction
 {
     none,
+    shutdown,
+    reboot,
     terminal,
     blackboard,
     imageViewer,
@@ -43,8 +45,10 @@ private struct MenuEntry
     MenuAction action;
 }
 
-private immutable MenuEntry[] entries =
+private __gshared immutable(MenuEntry)[] entries =
 [
+    MenuEntry("Shutdown", MenuAction.shutdown),
+    MenuEntry("Reboot", MenuAction.reboot),
     MenuEntry("Terminal", MenuAction.terminal),
     MenuEntry("Blackboard", MenuAction.blackboard),
     MenuEntry("Image Viewer", MenuAction.imageViewer),

@@ -41,6 +41,7 @@ import taskbar;
 import menu;
 import toast;
 import ulib.sys.dios.notification;
+import ulib.sys.dios.powerctl;
 
 void openTerminal()
 {
@@ -60,7 +61,11 @@ void openBlackboard()
 
 void launchMenuAction(MenuAction action)
 {
-    if (action == MenuAction.terminal)
+    if (action == MenuAction.shutdown)
+        upowerAction(ACTION_PC_SHUTDOWN, 0);
+    else if (action == MenuAction.reboot)
+        upowerAction(ACTION_PC_REBOOT, 0);
+    else if (action == MenuAction.terminal)
         openTerminal();
     else if (action == MenuAction.blackboard)
         openBlackboard();
