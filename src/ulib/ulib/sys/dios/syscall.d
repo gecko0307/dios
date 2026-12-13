@@ -748,8 +748,8 @@ int uspawn(const(char)* path, const(char)* args, uint stdoutTarget) @nogc nothro
 }
 
 /**
- * Ends a program that was started with a channel you read as its output (see chCreate()): what
- * Ctrl+C does in a terminal. Returns 0, or -1 if there is no such program or it is not one of those.
+ * Ends a process. Requires privilege level > 0 if the process was started with an output channel you don't own.
+ * Returns 0, or -1 on error.
  * The program is gone when utaskalive() says so; it gets no chance to clean up.
  */
 int utaskkill(int id) @nogc nothrow
@@ -757,7 +757,7 @@ int utaskkill(int id) @nogc nothrow
     return cast(int)sys_call(SYS_TASK_KILL, cast(ulong)id, 0, 0);
 }
 
-/// Is the program with this task id (from uspawn(), or as shown by `ps`) still running? Task ids are never reused.
+/// Is the process with this task id (from uspawn(), or as shown by `ps`) still running? Task ids are never reused.
 bool utaskalive(int id) @nogc nothrow
 {
     return id > 0 && sys_call(SYS_TASK_ALIVE, cast(ulong)id, 0, 0) == 1;
