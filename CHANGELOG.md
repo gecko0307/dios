@@ -2,8 +2,8 @@ DIOS 0.21.0 - TBD
 -----------------
 - **Kernel**:
   - Privilege levels for processes
-  - New system calls family (function numbers 400+) for raising privileges
-  - New system calls `SYS_INT`, `SYS_POWERCTL`
+  - New system calls group (function numbers 400+) for raising privileges
+  - New Group 0 system calls `SYS_INT`, `SYS_POWERCTL`
   - Administrator password management (`passwd` command)
   - Removed `mem` command, it is now a user-space program
   - Removed `cpuinfo` command, it is now a user-space program
@@ -46,7 +46,7 @@ DIOS 0.19.0 - 10 Dec, 2026
 --------------------------
 - **Kernel**:
   - Initial DHCP, IPv4, UDP and DNS implementation
-  - New system calls family (function numbers 300+) for networking and sockets
+  - New system calls group (function numbers 300+) for networking and sockets
 - **ulib**:
   - UDP sockets. New system functions `usocket`, `usbind`, `usclose`, `ussendto`, `usrecvfrom`
   - DNS resolving. New system functions `udnsResolve`, `udnsServer`.
