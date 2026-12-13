@@ -60,6 +60,10 @@ Group 0 - process control, memory control, system info:
 - `SYS_THREAD_STAT` (21) - returns thread status (`TS_INVALID` on invalid thread ID). `a0` is the thread ID. If the status is `TS_ZOMBIE`, stores thread's exit code by `a1` address (if it is non-null).
 - `SYS_THREAD_CANCEL` (22) - immediately stops a thread in the calling process. `a0` is the thread ID. Returns 0 on success or -1 on error; a later join reports exit code -1
 - `SYS_THREAD_DETACH` (23) - makes a thread in the calling process unjoinable and automatically reclaims its resources after exit. `a0` is the thread ID. Returns 0 on success or -1 if invalid, already joined, or currently being joined
+- `SYS_TICKS_NS` (24) - 
+- `SYS_GETSCANCODE` (25) - 
+- `SYS_INT` (26) - 
+- `SYS_POWERCTL` (27) - 
 
 Group 1 - filesystem control:
 
@@ -79,6 +83,13 @@ Group 1 - filesystem control:
 - `SYS_CHDIR` (113) - changes the current directory. Returns 0 on success or a negative error code: `UERR_NOT_FOUND` or `UERR_NOT_DIR`
 - `SYS_REALPATH` (114) - creates the absolute, normalized form of a given path. `a0` is a null-terminated input path, `a1` is a pointer to an output buffer, `a2` is the buffer size in bytes. Returns the resulting path's length, -1 if it does not fit or a pointer is invalid
 - `SYS_FSTAT` (115) - retrieves file stats by descriptor. `a0` is the file descriptor, `a1` is the pointer to an output `UStat` structure. Returns 0 on success, -1 if the descriptor is invalid
+- `SYS_PART_INFO` (116) - 
+- `SYS_MOUNT_INFO` (117) - 
+- `SYS_MOUNT` (118) - 
+- `SYS_UMOUNT` (119) - 
+- `SYS_REMOUNT` (120) - 
+- `SYS_SETROOT` (121) - 
+- `SYS_PART_FIND` (122) - 
 
 Group 2 - channel control:
 
@@ -100,6 +111,13 @@ Group 3 - network control:
 - `SYS_DNS_RESOLVE` (340) - resolves a host name to an IPv4 address. `a0` is the pointer to a name; `a1` is the name length (1-254 byte(s)); `a2` is the pointer to `DnsResult` structure. Blocks the calling thread until there is an answer, up to about 6 seconds. Returns 0 on success, or a negative `DNS_E*` code on error
 - `SYS_DNS_SERVER` (341) - stores the IPv4 address of the DNS server (4 bytes) by the pointer `a0`. Returns 0 on success, or `DNS_ENOSERVER` if no server is configured
 
+Group 4 - administrative tasks and privilege level control:
+
+- `SYS_UPRIV_WAIT` (400) - 
+- `SYS_UPRIV_GET` (401) - 
+- `SYS_UPRIV_DROP` (402) - 
+- `SYS_UPRIV_SPAWN` (403) - 
+
 Extended Set 1 - the graphics protocol:
 
 - `SYS_GFX_INFO` (`SYS_EXT1 + 0`) - retrieves the graphics information. `a0` is a pointer to `GfxInfo` structure. Returns 0 on success
@@ -113,6 +131,16 @@ Extended Set 1 - the graphics protocol:
 - `SYS_GFX_SURFACE_DESTROY` (`SYS_EXT1 + 8`) - gives the surface back to the server. Its pixels are no longer yours. `a0` is the ID of a surface
 - `SYS_GFX_SEND` (`SYS_EXT1 + 9`) - sends an event. `a0` is the ID of a surface. `a1` is a pointer to an outgoing `GfxEvent` structure. When sent from a client to the server, `type` must be >= `GFX_EV_USER`; `surface` is one of yours or 0. Returns 0 on success
 - `SYS_GFX_POLL` (`SYS_EXT1 + 10`) - polls for the next event for this process. `a0` is a pointer to an incoming `GfxEvent` structure. `a1` is wait time in milliseconds (0 = don't wait, negative value = wait for as long as it takes). Returns 1 if the event was receoved, 0 on timeout, -1 on error.
+
+Extended Set 2 - the IPC protocol:
+
+- `SYS_IPC_ENDPOINT_CREATE` (`SYS_EXT2 + 0`) - 
+- `SYS_IPC_ENDPOINT_CLOSE` (`SYS_EXT2 + 1`) - 
+- `SYS_IPC_ENDPOINT_GRANT` (`SYS_EXT2 + 2`) - 
+- `SYS_IPC_SEND` (`SYS_EXT2 + 3`) - 
+- `SYS_IPC_TRY_RECEIVE` (`SYS_EXT2 + 4`) - 
+- `SYS_IPC_WAIT` (`SYS_EXT2 + 5`) - 
+- `SYS_IPC_BROKER_BEGIN` (`SYS_EXT2 + 6`) - 
 
 ## Bit Masks and Constants
 
