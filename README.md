@@ -67,6 +67,7 @@ Userland:
 
 - DIOS does not support dynamic linking and probably [never will](https://harmful.cat-v.org/software/dynamic-linking/).
 - DIOS is designed as a purely single-user system, so there is no distinction between a normal user and a superuser, like in Unix. Rights are granted manually, per-process, using administrator password prompt.
+- There are no device files like in Unix. Block devices and partitions are managed separately from the virtual filesystem and available under symbolic names such as `sata0p2` or `usb0p1`. However, they should be mounted to the filesystem for access from applications, and the mounting process is analogous to Unix.
 - `args[0]` of the process entry point is **not** the executable name! `args` contain only command line arguments. To get the process name, use `uprocName`. To get the full executable path of the process, use `uprocPath`.
 
 ## User Interface

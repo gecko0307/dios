@@ -23,6 +23,20 @@ The initial, in-memory root filesystem (RAM FS) is loaded from a TAR archive (`/
 
 After successfull startup, the kernel finds its own boot volume through Limine and makes it the root. If that fails, the kernel will continue running with the RAM FS. Only a bare minimum of the system will be available in that case.
 
+## Partitions, Volumes and Mount Points
+
+For versatility reasons, all computer storage media such as hard drives and solid-state drives are treated by the operating system as a set of regions called partitions. Partition is an isolated part of the disk that can have its own file system. DIOS recognizes GPT and MBR partition tables which are the most common on PC. GPT is a modern UEFI standard, and MBR is a legacy BIOS standard.
+
+A "volume" is a logical representation of a physical partition in the system. For example, the first partition on a SATA disk at port 0 is a volume `sata0p1`. Currently supported interface names are `sata` and `usb`.
+
+Unlike Unix, DIOS doesn't represent disks as device files: volumes known to the kernel are not part of the filesystem.
+
+For a volume to be accessed, it must be mounted. Mounting means creating a virtual directory (a mount point) under `/mnt` that becomes a root of a given partition. For example, the following command mounts `sata0p1` as `/mnt/satadisk1` with read-write access:
+
+```
+admin mount sata0p1 satadisk1 rw
+```
+
 ## Functions
 
 `int uopen(const(char)* path, int flags)`

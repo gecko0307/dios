@@ -1,5 +1,5 @@
-DIOS 0.21.0 - TBD
------------------
+DIOS 0.21.0 - 14 Dec, 2026
+--------------------------
 - **Kernel**:
   - Privilege levels for processes
   - New system calls group (function numbers 400+) for raising privileges
@@ -22,6 +22,8 @@ DIOS 0.21.0 - TBD
   - New program `shutdown` that turns the computer off
 - **reboot**:
   - New program `reboot` that reboots the system
+- **mount**, **umount**:
+  - New programs `mount` and `umount` for mounting and unmounting partitions
 - **System Broker**:
   - System Broker now supports shutdown/reboot requests
 - **Desktop**:
