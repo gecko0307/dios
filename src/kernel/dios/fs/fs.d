@@ -37,7 +37,7 @@ import dios.fs.ramfs;
 import dios.io.stdio;
 
 enum uint FS_PATH_MAX = 256;
-enum uint FS_MAX_MOUNTS = 8;
+enum uint FS_MAX_MOUNTS = 32;
 enum uint FS_NAME_MAX = 32;
 
 enum int FS_ROOT = -1;                  // "mount index" of files in the initial RAM file system (ramfs)

@@ -421,3 +421,11 @@ long sysSetRoot(ulong slot) @nogc nothrow
         return MNT_EINVAL;
     return fsSetRoot(cast(int)s);
 }
+
+/// `SYS_PART_FIND`. Gets partition by name.
+long sysPartFind(ulong name) @nogc nothrow
+{
+    if (name == 0)
+        return -1;
+    return fsFindPartitionByName(cast(const(char)*)name);
+}

@@ -483,7 +483,7 @@ extern(C) bool shellListCb(const(ExfatEntry)* e, void* ctx) @nogc nothrow
     uint t = e.mtime;
     if (t == 0)
     {
-        consolePrintString("                ");       // no timestamp (mount points)
+        consolePrintString("                "); // no timestamp (mount points)
     }
     else
     {
@@ -660,7 +660,7 @@ void shellMount(const(char)* args) @nogc nothrow
     if (!good)
     {
         cmdStatus = 2;
-        cprintf("Usage: mount [PART [NAME] [rw]]   (PART: a name like sata0p1, or the number in brackets in 'disk')\n");
+        cprintf("Usage: mount [PART [NAME] [rw]]\n");
         return;
     }
 

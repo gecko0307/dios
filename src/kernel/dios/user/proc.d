@@ -182,6 +182,7 @@ enum ulong SYS_MOUNT      = SYS_GROUP1 + 18;
 enum ulong SYS_UMOUNT     = SYS_GROUP1 + 19;
 enum ulong SYS_REMOUNT    = SYS_GROUP1 + 20;
 enum ulong SYS_SETROOT    = SYS_GROUP1 + 21;
+enum ulong SYS_PART_FIND  = SYS_GROUP1 + 22;
 // SYS_GROUP1 + 22-31 are reserved for further disk and volume administration (partitioning, formatting...)
 
 // System calls group 2 (200-299): channel control
@@ -1740,6 +1741,8 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysRemount(a0, a1);
         case SYS_SETROOT:
             return sysSetRoot(a0);
+        case SYS_PART_FIND:
+            return sysPartFind(a0);
         
         // Group 2:
         case SYS_CH_CREATE:

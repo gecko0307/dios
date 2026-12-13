@@ -29,7 +29,7 @@ For more information, please refer to <https://unlicense.org>
  */
 module ulib.sys.dios.elf;
 
-@nogc nothrow pure @safe:
+@nogc nothrow pure:
 
 private enum uint SHT_NOBITS = 8;
 
@@ -130,7 +130,7 @@ const(ubyte)[] findElf64Section(const(ubyte)[] elfBytes, string sectionName)
     return [];
 }
 
-private T readStruct(T)(const(ubyte)[] buf, size_t offset) @trusted
+private T readStruct(T)(const(ubyte)[] buf, size_t offset)
 {
     T result = void;
     auto dst = (cast(ubyte*) &result)[0 .. T.sizeof];

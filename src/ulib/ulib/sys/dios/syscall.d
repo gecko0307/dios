@@ -36,6 +36,7 @@ import ulib.sys.dios.io;
 // System limits
 enum uint FS_PATH_MAX = 256;
 enum uint FS_NAME_MAX = 32;
+enum uint FS_MAX_MOUNTS = 32;
 enum uint PROC_NAME_MAX = 64;
 enum uint PROC_PATH_MAX = FS_PATH_MAX;
 enum ulong PROC_ARGS_MAX = 256;
@@ -95,6 +96,7 @@ enum ulong SYS_MOUNT      = SYS_GROUP1 + 18;
 enum ulong SYS_UMOUNT     = SYS_GROUP1 + 19;
 enum ulong SYS_REMOUNT    = SYS_GROUP1 + 20;
 enum ulong SYS_SETROOT    = SYS_GROUP1 + 21;
+enum ulong SYS_PART_FIND  = SYS_GROUP1 + 22;
 
 // System calls group 2 (200-299): stdout/channel control
 enum ulong SYS_GROUP2    = 200;
@@ -1017,7 +1019,7 @@ int upartMount(uint part, const(char)* name, ulong flags)
  * Open files die, and tasks whose current directory is inside the slot are sent back to the root ("/").
  * Returns 0 on success, or `FS_ERR_NOT_MOUNTED`/`MNT_EBUSY` if it is the root, or `MNT_EPERM` / `MNT_EINVAL`.
  */
-int upartUnmount(uint slot)
+int upartUnmount(int slot)
 {
     return cast(int)sys_call(SYS_UMOUNT, slot, 0, 0);
 }
@@ -1026,7 +1028,7 @@ int upartUnmount(uint slot)
  * Remounts a given mount slot with new flags. Requires privilege level 2.
  * Returns the slot index, or `FS_ERR_NOT_MOUNTED` / `FS_ERR_NO_WRITE` / `FS_ERR_IO` / `MNT_EPERM` / `MNT_EINVAL`.
  */
-int upartRemount(uint slot, ulong flags)
+int upartRemount(int slot, ulong flags)
 {
     return cast(int)sys_call(SYS_REMOUNT, slot, flags, 0);
 }
@@ -1036,9 +1038,15 @@ int upartRemount(uint slot, ulong flags)
  * Open files stay open; every task's current directory goes back to "/".
  * Returns the slot index (or `SETROOT_RAMFS`) / `FS_ERR_NOT_MOUNTED` / `MNT_EPERM` / `MNT_EINVAL`.
  */
-int upartSetRoot(uint slot)
+int upartSetRoot(int slot)
 {
     return cast(int)sys_call(SYS_SETROOT, slot, 0, 0);
+}
+
+/// Finds partition index by name. Returns -1 if there is no partition with such name.
+int upartFind(const(char)* name)
+{
+    return cast(int)sys_call(SYS_PART_FIND, cast(ulong)name, 0, 0);
 }
 
 /// Returns the number of registered Ethernet controllers.
