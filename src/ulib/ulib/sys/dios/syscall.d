@@ -69,6 +69,7 @@ enum ulong SYS_THREAD_DETACH = SYS_GROUP0 + 23;
 enum ulong SYS_TICKS_NS      = SYS_GROUP0 + 24;
 enum ulong SYS_GETSCANCODE   = SYS_GROUP0 + 25;
 enum ulong SYS_INT           = SYS_GROUP0 + 26;
+enum ulong SYS_POWERCTL      = SYS_GROUP0 + 27;
 
 // System calls group 1 (100..199): filesystem
 enum ulong SYS_GROUP1   = 100;
@@ -301,10 +302,26 @@ struct UPrivSpawnArgs
     uint privLevel;
 }
 
+/// Power control constants
+enum: uint
+{
+    PC_SHUTDOWN = 0,
+    PC_REBOOT   = 1
+}
+
+/// Administrative action error codes
+enum: int
+{
+    ADMIN_OK = 0,       // success
+    ADMIN_EINVAL = -1,  // invalid argument
+    ADMIN_EPERM = -2,   // permission denied
+    ADMIN_EHWD = -3     // hardware error
+}
+
 /// UDP socket error codes
 enum: int
 {
-    UDP_OK = 0,
+    UDP_OK = 0,          // success
     UDP_EBADF = -1,      // not an open socket
     UDP_EMSGSIZE = -2,   // datagram too long
     UDP_ENOROUTE = -3,   // no configured interface / gateway
@@ -312,7 +329,7 @@ enum: int
     UDP_EAGAIN = -5,     // nothing received
     UDP_EADDRINUSE = -6, // port already bound (or reserved)
     UDP_ENOSOCKETS = -7, // table full
-    UDP_EINVAL = -8,
+    UDP_EINVAL = -8,     // invalid argument
     UDP_EIO = -9         // the NIC refused the frame
 }
 
@@ -405,13 +422,29 @@ extern(C):
 ///
 void uthreadReturnStub();
 
-/// Calls a kernel function. Implemented in assembly (sys.s)
+/// Calls a kernel function. Implemented in assembly (sys.s).
 long sys_call(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow;
+
+/// Powers off the system. Requires privilege level 1. `mode` is reserved.
+int ushutdown(ulong mode) @nogc nothrow
+{
+    uflush_b(); // flush the buffered output
+    sys_call(SYS_SYNC, 0, 0, 0);
+    return cast(int)sys_call(SYS_POWERCTL, PC_SHUTDOWN, mode, 0);
+}
+
+/// Powers off the system. Requires privilege level 1. `mode` is reserved.
+int ureboot(ulong mode) @nogc nothrow
+{
+    uflush_b(); // flush the buffered output
+    sys_call(SYS_SYNC, 0, 0, 0);
+    return cast(int)sys_call(SYS_POWERCTL, PC_REBOOT, mode, 0);
+}
 
 /// Terminates the application.
 void uexit(long code) @nogc nothrow
 {
-    uflush_b(); // flush the output
+    uflush_b(); // flush the buffered output
     sys_call(SYS_EXIT, cast(ulong)code, 0, 0);
 }
 

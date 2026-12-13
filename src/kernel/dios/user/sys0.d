@@ -31,6 +31,7 @@ module dios.user.sys0;
 
 import dios.x86_64.cpu;
 import dios.x86_64.clock;
+import dios.x86_64.acpi;
 import dios.memory.paging;
 import dios.drivers.keyboard;
 import dios.fs.fs;
@@ -43,6 +44,7 @@ import dios.io.stdio;
 import dios.io.error;
 import dios.user.proc;
 import dios.user.tty;
+import dios.shell.ctrl;
 import dios._version;
 
 // Recognized by SYS_STR
@@ -693,4 +695,41 @@ long sysThreadState(ulong tid, ulong resultPtr) @nogc nothrow
     if (resultPtr != 0 && target.state == TaskState.Zombie)
         *cast(long*)resultPtr = target.exitCode;
     return target.state;
+}
+
+enum: int
+{
+    ADMIN_OK = 0,
+    ADMIN_EINVAL = -1,
+    ADMIN_EPERM = -2,
+    ADMIN_EHWD = -3
+}
+
+// `SYS_POWERCTL`
+long sysPowerControl(ulong action, ulong mode) @nogc nothrow
+{
+    Process* p = cur.process;
+    if (p is null)
+        return ADMIN_EINVAL;
+    
+    if (p.level < LEVEL_SERVICE)
+        return ADMIN_EPERM;
+    
+    if (action == 0)
+    {
+        if (!acpiPoweroff())
+        {
+            cprintf("ACPI shutdown is unavailable (missing FADT/DSDT _S5_ or PM1a control block).\n");
+            return ADMIN_EHWD;
+        }
+        return ADMIN_OK;
+    }
+    else if (action == 1)
+    {
+        systemReboot();
+        return ADMIN_OK;
+    }
+    // TODO: sleep mode
+    else
+        return ADMIN_EINVAL;
 }

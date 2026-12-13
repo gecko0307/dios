@@ -48,7 +48,6 @@ Filesystem:
 - `remount NAME rw|ro` - switch a mounted volume between read-write and read-only
 - `umount NAME` - unmount `/NAME`
 - `rmount N|NAME|id=ID [rw|ro]` - make partition N (mounted if needed), or /mnt/NAME, or the volume with the given ID the filesystem root. `rmount ramfs` reverts back to the initial RAM FS root. If called without parameters, shows the current root
-- `append PATH TEXT` - add a line to the file
 - `copytree SRC DST` - copy the contents of a directory `SRC` into `DST`
 
 Programs:
@@ -69,5 +68,4 @@ Administration:
 Shell control:
 
 - `exec NAME [ARGS]` - execute a shell script (*.ss file). `$1..$9` hold the arguments, `$0` is the script's name
-- `sleep SECONDS` - wait (Ctrl+C aborts)
 - `clear` - clear the screen

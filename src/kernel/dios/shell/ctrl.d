@@ -57,7 +57,7 @@ extern(C):
 void systemReboot() @nogc nothrow
 {
     cprintf("Rebooting...\n");
-    gfxPresent();                       // make sure the message is on screen
+    gfxPresent(); // make sure the message is on screen
     cpuCli();
 
     if (acpiReset())

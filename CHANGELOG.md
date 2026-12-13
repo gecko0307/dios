@@ -3,17 +3,21 @@ DIOS 0.21.0 - TBD
 - **Kernel**:
   - Privilege levels for processes
   - New system calls family (function numbers 400+) for raising privileges
-  - New system call `SYS_INT`
+  - New system calls `SYS_INT`, `SYS_POWERCTL`
   - Administrator password management (`passwd` command)
   - Removed `mem` command, it is now a user-space program
   - Removed `cpuinfo` command, it is now a user-space program
   - Removed `clock` command, because it conflicts with the `clock` program
 - **ulib**:
-  - New system functions `usysint`, `uprivWait`, `uprivGet`, `uprivDrop`, `uprivSpawn`
+  - New system functions `usysint`, `ushutdown`, `ureboot`, `uprivWait`, `uprivGet`, `uprivDrop`, `uprivSpawn`
   - New module `ulib.data.base64`
   - New libc function `a64l`.
 - **admin**:
-  - New program `admin` to run tasks with raised privilege level.
+  - New program `admin` to run tasks with raised privilege level
+- **shutdown**:
+  - New program `shutdown` that turns the computer off
+- **reboot**:
+  - New program `reboot` that reboots the system.
 
 DIOS 0.20.0 - 12 Dec, 2026
 --------------------------

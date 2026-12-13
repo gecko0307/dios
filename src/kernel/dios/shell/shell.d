@@ -57,15 +57,12 @@ import dios._version;
 enum size_t SHELL_LINE_CAPACITY = 128;
 enum size_t SHELL_HISTORY_CAPACITY = 16;
 
-immutable string[59] SHELL_COMMANDS = [
-    "help", "mem", "clock", "irq", "pci", "history", "poweroff", "shutdown",
-    "reboot", "clear", "cpuinfo", "acpi", "irqstat", "net", "ping", "udp", "nslookup",
-    "sleep", "hexdump", "crash", "run", "exec", "memmap",
-    "programs", "disk", "mount", "cd", "cat", "dmesg", "usb",
-    "ps", "kill", "fg", "gfx", "umount", "passwd",
-    "sync", "remount", "rmount",
-    "ptable", "padd", "pdel", "mkfs", "makebootable", "ramcopy", "copytree",
-    "echo", "set", "unset", "read", "confirm", "shift", "exit", "if",
+immutable string[51] SHELL_COMMANDS = [
+    "help", "memmap", "hexdump", "irq", "irqstat", "pci", "history", "dmesg", "poweroff", "shutdown",
+    "reboot", "crash", "net", "ping", "nslookup", "udp", "usb", "disk", "ptable", "padd",
+    "pdel", "makebootable", "mkfs", "sync", "cd", "mount", "remount", "umount", "rmount", "copytree",
+    "run", "ps", "kill", "fg", "gfx", "passwd", "exec", "clear", "acpi", 
+    "set", "unset", "read", "confirm", "shift", "exit", "if",
     "for", "while", "done", "break", "continue"
 ];
 
@@ -446,30 +443,6 @@ extern(C) bool shellProgramsCb(const(ExfatEntry)* e, void* ctx) @nogc nothrow
     (*count)++;
     return true;
 }
-
-// The programs of the root file system (/bin), plus any ELF modules the bootloader still hands over.
-/*
-void shellListPrograms() @nogc nothrow
-{
-    uint count = 0;
-    ExfatEntry bin;
-    int slot;
-    if (fsStat("/bin", &bin, &slot) && bin.isDir)
-    {
-        cprintf("/bin:\n");
-        fsIterate(slot, &bin, &shellProgramsCb, &count);
-    }
-    if (programCount > 0)
-        cprintf("Boot modules:\n");
-    for (uint i = 0; i < programCount; i++)
-    {
-        cprintf("  %s  (%llu bytes)\n", programs[i].name.ptr, programs[i].size);
-        count++;
-    }
-    if (count == 0)
-        cprintf("No programs found.\n");
-}
-*/
 
 // disks and files
 
@@ -2399,7 +2372,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  cd [DIR]            Change the current directory\n");
         cprintf("  run [-l1] NAME [ARGS] [&]  Run a program (& = background); plain NAME works too. -l1/-l2: service/admin level\n");
         cprintf("  exec NAME [ARGS]    Execute a script; inside it $1..$9, $#, $* hold the arguments, $0 its name\n");
-        cprintf("  echo TEXT           Print text (double quotes are removed)\n");
         cprintf("  ps                  List running programs\n");
         cprintf("  passwd [-d]         Set, change or remove (-d) the administrator password\n");
         cprintf("  kill ID             Kill a program\n");
@@ -2664,7 +2636,7 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     }
     else if (shellEquals(shellLine.ptr, "poweroff") || shellEquals(shellLine.ptr, "shutdown"))
     {
-        cprintf("Turning off the computer...\n");
+        cprintf("Shutting down the computer...\n");
         if (!acpiPoweroff())
             cprintf("ACPI shutdown is unavailable (missing FADT/DSDT _S5_ or PM1a control block).\n");
     }

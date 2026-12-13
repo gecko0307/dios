@@ -154,6 +154,7 @@ enum ulong SYS_THREAD_DETACH = SYS_GROUP0 + 23;
 enum ulong SYS_TICKS_NS      = SYS_GROUP0 + 24;
 enum ulong SYS_GETSCANCODE   = SYS_GROUP0 + 25;
 enum ulong SYS_INT           = SYS_GROUP0 + 26;
+enum ulong SYS_POWERCTL      = SYS_GROUP0 + 27;
 
 enum uint SPAWN_INHERIT = 0xFFFFFFFF; // SYS_SPAWN: use the caller's own stdout
 
@@ -198,12 +199,12 @@ enum ulong SYS_SOC_RECVFROM = SYS_GROUP3 + 24;
 enum ulong SYS_DNS_RESOLVE  = SYS_GROUP3 + 40;
 enum ulong SYS_DNS_SERVER   = SYS_GROUP3 + 41;
 
-// System calls group 4 (400-499): privilege levels
+// System calls group 4 (400-499): privilege control and administrative actions.
 enum ulong SYS_GROUP4   = 400;
-enum ulong SYS_UPRIV_WAIT = SYS_GROUP4 + 0;     // (level 1|2, timeoutMs) -> 1 granted, 0 declined, -1 undecided
-enum ulong SYS_UPRIV_GET  = SYS_GROUP4 + 1;     // () -> the caller's level
-enum ulong SYS_UPRIV_DROP = SYS_GROUP4 + 2;     // (level) -> 0, or -1 if that is not lower than the current level
-enum ulong SYS_UPRIV_SPAWN = SYS_GROUP4 + 3;    // (UprivSpawnArgs*, timeoutMs) -> child id, 0 declined, -1 undecided, -2/-3 error
+enum ulong SYS_UPRIV_WAIT = SYS_GROUP4 + 0;
+enum ulong SYS_UPRIV_GET  = SYS_GROUP4 + 1;
+enum ulong SYS_UPRIV_DROP = SYS_GROUP4 + 2;
+enum ulong SYS_UPRIV_SPAWN = SYS_GROUP4 + 3;
 
 // System calls group 5 (500-599): reserved
 enum ulong SYS_GROUP5   = 500;
@@ -1683,6 +1684,8 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return cast(long)(clockNowNs());
         case SYS_INT:
             return sysInt(a0);
+        case SYS_POWERCTL:
+            return sysPowerControl(a0, a1);
         
         // Group 1:
         case SYS_OPEN:

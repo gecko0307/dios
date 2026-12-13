@@ -27,20 +27,7 @@ DEALINGS IN THE SOFTWARE.
 module dios.user.sys4;
 
 /**
- * System calls group 4: privilege levels (see dios.shell.auth for the prompt that decides requests).
- *
- *   SYS_UPRIV_WAIT  (level, timeoutMs)  ask for level 1 or 2 and wait for the answer:
- *                   1 = granted (the caller now has the level), 0 = declined, -1 = no decision yet,
- *                   -2 = bad argument. The first call registers the request. timeoutMs 0 only polls,
- *                   > 0 waits that long, < 0 waits without limit.
- *   SYS_UPRIV_GET   ()                  the caller's level
- *   SYS_UPRIV_DROP  (level)             lower the caller's level
- *   SYS_UPRIV_SPAWN (UprivSpawnArgs*, timeoutMs)
- *                   start a program at level 1 or 2 (what `sudo` does). The kernel asks the person, and the
- *                   prompt names the program that will be started, not the one asking. Same timeout rules
- *                   as SYS_UPRIV_WAIT. Returns the new task id (> 0), 0 = declined, -1 = no decision yet,
- *                   -2 = bad argument, -3 = it could not be started. The caller keeps its own level.
- *                   A caller that already has the level starts the program without a prompt.
+ * System calls group 4: privilege control and administrative actions.
  */
 
 import dios.user.proc;
