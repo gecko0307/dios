@@ -878,7 +878,7 @@ void runLine() @nogc nothrow
         {
             termPutString("cd: ");
             termPutString(args);
-            termPutString(r == UERR_NOT_DIR ? ": not a directory\n" : ": no such directory\n");
+            termPutString(r == FW_ERR_NOT_DIR ? ": not a directory\n" : ": no such directory\n");
         }
         prompt();
     }

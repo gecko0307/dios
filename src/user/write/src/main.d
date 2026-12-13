@@ -65,7 +65,7 @@ int main(string[] args)
     uclose(fd);
     if (w != cast(long)len)
     {
-        uperror("write", args[0].ptr, w < 0 ? cast(int)w : UERR_NO_SPACE);
+        uperror("write", args[0].ptr, w < 0 ? cast(int)w : FW_ERR_NO_SPACE);
         return 1;
     }
     return 0;

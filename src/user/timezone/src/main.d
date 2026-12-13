@@ -129,6 +129,15 @@ bool readOffset(int* offset)
 
 bool writeOffset(int offset)
 {
+    if (uprivGet() < PRIV_ADMIN)
+    {
+        if (uprivWait(PRIV_ADMIN, -1) != 1)
+        {
+            uputs("timezone: permission denied");
+            return 1;
+        }
+    }
+    
     char[6] contents;
     size_t len = 0;
     uint magnitude = cast(uint)(offset < 0 ? -offset : offset);
@@ -159,7 +168,7 @@ bool writeOffset(int offset)
     if (written != cast(long)len)
     {
         uperror("timezone", TIMEZONE_FILE.ptr,
-            written < 0 ? cast(int)written : UERR_NO_SPACE);
+            written < 0 ? cast(int)written : FW_ERR_NO_SPACE);
         return false;
     }
     if (closeResult < 0)

@@ -57,9 +57,9 @@ import dios._version;
 enum size_t SHELL_LINE_CAPACITY = 128;
 enum size_t SHELL_HISTORY_CAPACITY = 16;
 
-immutable string[51] SHELL_COMMANDS = [
-    "help", "memmap", "hexdump", "irq", "irqstat", "pci", "history", "dmesg", "poweroff", "shutdown",
-    "reboot", "crash", "net", "ping", "nslookup", "udp", "usb", "disk", "ptable", "padd",
+immutable string[48] SHELL_COMMANDS = [
+    "help", "memmap", "hexdump", "irq", "irqstat", "pci", "history", "dmesg", "crash",
+    "net", "ping", "nslookup", "udp", "usb", "disk", "ptable", "padd",
     "pdel", "makebootable", "mkfs", "sync", "cd", "mount", "remount", "umount", "rmount", "copytree",
     "run", "ps", "kill", "fg", "gfx", "passwd", "exec", "clear", "acpi", 
     "set", "unset", "read", "confirm", "shift", "exit", "if",
@@ -2379,8 +2379,8 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  gfx [CMD]           Graphics server: status, start [NAME], stop, show, hide\n");
         cprintf("  clear               Clear the screen\n");
         cprintf("  crash pf|ud|div|gp  Trigger a CPU exception (kernel halts)\n");
-        cprintf("  reboot              Restart the computer\n");
-        cprintf("  poweroff / shutdown Shut down the computer\n");
+        //cprintf("  reboot              Restart the computer\n");
+        //cprintf("  poweroff / shutdown Shut down the computer\n");
         cprintf("Keys: arrows/Home/End/Del edit, Up/Down history, Tab completes,\n");
         cprintf("      Ctrl+A/E start/end, Ctrl+U clear line, Ctrl+L redraw, Ctrl+C cancel\n");
         cprintf("      Ctrl+F1 shows the shell, Ctrl+F2 shows the graphics server, Ctrl+F3 stops the graphics server\n");
@@ -2634,12 +2634,14 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cmdStatus = 1;
         cprintf("%s: only works in a script file ('exec')\n", shellLine.ptr);
     }
+    /*
     else if (shellEquals(shellLine.ptr, "poweroff") || shellEquals(shellLine.ptr, "shutdown"))
     {
         cprintf("Shutting down the computer...\n");
         if (!acpiPoweroff())
             cprintf("ACPI shutdown is unavailable (missing FADT/DSDT _S5_ or PM1a control block).\n");
     }
+    */
     else if (shellEquals(shellLine.ptr, "ps"))
     {
         procPrintTasks();
@@ -2690,14 +2692,14 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         int index = procFind(shellLine.ptr);
         if (index >= 0)
         {
-            shellRunProgram(cast(uint)index, args, bg);
+            shellRunProgram(cast(uint)index, args, bg, 2);
         }
         else
         {
             char[FS_PATH_MAX] file;
             if (shellResolveProgram(shellLine.ptr, file.ptr))
             {
-                shellRunFile(file.ptr, args, bg); // "hello" (= /bin/hello.elf), "./hello", "/mnt/usb0p1/hello"
+                shellRunFile(file.ptr, args, bg, 2);
             }
             else
             {

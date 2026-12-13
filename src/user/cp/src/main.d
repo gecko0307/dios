@@ -108,7 +108,7 @@ int main(string[] args)
         long w = ufwrite(out_, buf.ptr, cast(size_t)got);
         if (w != got)
         {
-            uperror("cp", target.ptr, w < 0 ? cast(int)w : UERR_NO_SPACE);
+            uperror("cp", target.ptr, w < 0 ? cast(int)w : FW_ERR_NO_SPACE);
             status = 1;
             break;
         }

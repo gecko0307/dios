@@ -4,13 +4,14 @@ DIOS 0.21.0 - TBD
   - Privilege levels for processes
   - New system calls group (function numbers 400+) for raising privileges
   - New Group 0 system calls `SYS_INT`, `SYS_POWERCTL`
+  - New Group 1 system calls `SYS_MOUNT_INFO`, `SYS_MOUNT`, `SYS_UMOUNT`, `SYS_REMOUNT`, `SYS_SETROOT`
   - Administrator password management (`passwd` command)
   - Removed `mem` command, it is now a user-space program
   - Removed `cpuinfo` command, it is now a user-space program
   - Removed `clock` command, because it conflicts with the `clock` program
 - **ulib**:
   - New module `ulib.sys.dios.powerctl` - IPC power control request
-  - New system functions `usysint`, `ushutdown`, `ureboot`, `uprivWait`, `uprivGet`, `uprivDrop`, `uprivSpawn`
+  - New system functions `usysint`, `ushutdown`, `ureboot`, `uprivWait`, `uprivGet`, `uprivDrop`, `uprivSpawn`, `upartInfo`, `upartMount`, `upartUnmount`, `upartRemount`, `upartSetRoot`
   - New module `ulib.data.base64`
   - New libc function `a64l`.
 - **admin**:

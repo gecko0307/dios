@@ -176,6 +176,13 @@ enum ulong SYS_SYNC     = SYS_GROUP1 + 12;
 enum ulong SYS_CHDIR    = SYS_GROUP1 + 13;
 enum ulong SYS_REALPATH = SYS_GROUP1 + 14;
 enum ulong SYS_FSTAT    = SYS_GROUP1 + 15;
+enum ulong SYS_PART_INFO  = SYS_GROUP1 + 16;
+enum ulong SYS_MOUNT_INFO = SYS_GROUP1 + 17;
+enum ulong SYS_MOUNT      = SYS_GROUP1 + 18;
+enum ulong SYS_UMOUNT     = SYS_GROUP1 + 19;
+enum ulong SYS_REMOUNT    = SYS_GROUP1 + 20;
+enum ulong SYS_SETROOT    = SYS_GROUP1 + 21;
+// SYS_GROUP1 + 22-31 are reserved for further disk and volume administration (partitioning, formatting...)
 
 // System calls group 2 (200-299): channel control
 enum ulong SYS_GROUP2    = 200;
@@ -305,8 +312,8 @@ enum TaskState: ubyte
  * Only task 0 (the kernel shell) can start a program above level 0.
  *
  *   LEVEL_USER     ordinary program
- *   LEVEL_SERVICE  system services (graphics server, IPC broker): may kill user programs, reboot, mount
- *   LEVEL_ADMIN    administrator: block devices, whole file system, may kill services
+ *   LEVEL_SERVICE  system services (graphics server, IPC broker): may kill user programs, reboot
+ *   LEVEL_ADMIN    administrator: block devices, mounts, whole file system, may kill services
  *
  * What each operation needs is decided in one place, opMinLevel, so moving an operation between levels is a
  * one-line change. Operations whose rule depends on the target (kill) use their own function.
@@ -318,8 +325,9 @@ enum ubyte LEVEL_ADMIN   = 2;
 enum Op : ubyte
 {
     Reboot,             // reboot, poweroff
-    Mount,              // mount, umount of non-root volumes
-    Rmount,             // change the root, unmount the root, remount read-write
+    MountInfo,          // list partitions and mounted volumes (SYS_PART_INFO, SYS_MOUNT_INFO)
+    Mount,              // mount, umount, remount (SYS_MOUNT, SYS_UMOUNT, SYS_REMOUNT)
+    Rmount,             // change the root (SYS_SETROOT)
     BrokerBegin,        // become the IPC broker
     GfxServerBegin,     // become the graphics server
     BlockRaw,           // raw block device access, partitioning, formatting
@@ -330,7 +338,8 @@ enum Op : ubyte
 
 immutable ubyte[Op.count] opMinLevel = [
     Op.Reboot:         LEVEL_SERVICE,
-    Op.Mount:          LEVEL_SERVICE,
+    Op.MountInfo:      LEVEL_ADMIN,
+    Op.Mount:          LEVEL_ADMIN,      // a volume can hold programs and be read-write: the administrator decides
     Op.Rmount:         LEVEL_ADMIN,      // replacing the root replaces /bin and /kernel: as good as admin
     Op.BrokerBegin:    LEVEL_SERVICE,
     Op.GfxServerBegin: LEVEL_SERVICE,
@@ -1719,6 +1728,18 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysRealpath(a0, a1, a2);
         case SYS_FSTAT:
             return sysFStat(a0, a1);
+        case SYS_PART_INFO:
+            return sysPartInfo(a0, a1);
+        case SYS_MOUNT_INFO:
+            return sysMountInfo(a0, a1);
+        case SYS_MOUNT:
+            return sysMount(a0, a1, a2);
+        case SYS_UMOUNT:
+            return sysUmount(a0);
+        case SYS_REMOUNT:
+            return sysRemount(a0, a1);
+        case SYS_SETROOT:
+            return sysSetRoot(a0);
         
         // Group 2:
         case SYS_CH_CREATE:
@@ -1752,6 +1773,7 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
         case SYS_DNS_SERVER:
             return sysDnsServer(a0);
 
+        // Group 4:
         case SYS_UPRIV_WAIT:
             return sysUprivWait(a0, cast(long)a1);
         case SYS_UPRIV_GET:

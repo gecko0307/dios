@@ -260,9 +260,9 @@ void promptEnd(ref PromptScreen s) @nogc nothrow
 void promptWanted(ubyte level) @nogc nothrow
 {
     if (level >= LEVEL_ADMIN)
-        cprintf("  Level   : 2 - administrator: all files, disks and services\n");
+        cprintf("  Level   : 2 - administrator: all files, disks, mounts and services\n");
     else
-        cprintf("  Level   : 1 - service: kill programs, reboot, mount, graphics/IPC server\n");
+        cprintf("  Level   : 1 - service: kill programs, reboot, graphics/IPC server\n");
 }
 
 /// Show the prompt for one request to raise a running program's own level, and record the answer.

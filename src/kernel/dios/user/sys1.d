@@ -29,12 +29,71 @@ DEALINGS IN THE SOFTWARE.
  */
 module dios.user.sys1;
 
+import dios.drivers.blockdev;
 import dios.fs.fs;
 import dios.fs.sysfile;
 import dios.user.proc;
 import dios.user.sys0;
 
 enum int FILE_STDOUT = -2;
+
+/*
+ * Mount administration (SYS_PART_INFO .. SYS_SETROOT). Level 2 (LEVEL_ADMIN) only, see Op.MountInfo, Op.Mount and
+ * Op.Rmount in proc.d. The structures and codes are shared with user programs (ulib).
+ *
+ * Results: 0 or a slot number (>= 0) on success, otherwise a negative code: one of the FS_ERR_* of fs.d
+ * (-1 .. -9, what fsMountPartition and friends return) or one of the MNT_E* below.
+ *
+ * A "partition" is an index into the kernel's partition table: SYS_PART_INFO 0, 1, 2... until it returns
+ * MNT_EINVAL. A "slot" is a mount slot: SYS_MOUNT_INFO 0, 1, 2... until MNT_EINVAL; a slot that is
+ * not in use gives FS_ERR_NOT_MOUNTED. The root is the volume whose info has MNT_ROOT set, or the initial RAM
+ * file system if there is none.
+ */
+enum int MNT_EPERM  = -100;     // the caller is not an administrator
+enum int MNT_EFAULT = -101;     // bad pointer
+enum int MNT_EBUSY  = -102;     // SYS_UMOUNT: that volume is the root
+enum int MNT_EINVAL = -103;     // partition index or slot number out of range, or bad flags
+
+enum int SETROOT_RAMFS = -1;    // SYS_SETROOT: the initial RAM file system (FS_ROOT)
+
+// UserPartInfo.flags
+enum uint PART_VALID     = 1;   // else the entry is a hole in the table and nothing else is set
+enum uint PART_GPT       = 2;
+enum uint PART_WHOLE     = 4;   // no partition table: the whole disk
+enum uint PART_HAS_VOLID = 8;   // holds an exFAT or FAT32 volume: volumeId is set
+enum uint PART_DISK_GONE = 16;  // the disk was unplugged
+
+// UserMountInfo.flags, and the flags of SYS_MOUNT / SYS_REMOUNT
+enum uint MNT_FAT32    = 1;     // info only: else exFAT
+enum uint MNT_WRITABLE = 2;     // SYS_MOUNT, SYS_REMOUNT: read-write (FAT32 only); info: it is
+enum uint MNT_ROOT     = 4;     // info only: this volume is "/"
+
+/// SYS_PART_INFO. Strings are null-terminated.
+struct UserPartInfo
+{
+    char[16] disk;              // "sata0"; a partition is called disk ~ "p" ~ number, as in "sata0p1"
+    char[48] model;
+    char[32] kind;              // "EFI system", "basic data (FAT/exFAT/NTFS)", "other"...
+    ulong startLba;
+    ulong sectors;
+    uint sectorSize;
+    uint number;                // 1-based within its disk
+    uint volumeId;              // the 1A2B-3C4D of an exFAT/FAT32 volume (as an integer), if PART_HAS_VOLID
+    int mountSlot;              // the mount slot, -1 if it is not mounted
+    uint flags;                 // PART_*
+    uint reserved;
+}
+
+/// SYS_MOUNT_INFO. Strings are null-terminated.
+struct UserMountInfo
+{
+    char[FS_NAME_MAX] name;     // mounted as /mnt/name
+    char[16] label;
+    uint partition;             // index for SYS_PART_INFO
+    uint volumeId;
+    uint flags;                 // MNT_*
+    uint reserved;
+}
 
 extern(C):
 
@@ -177,4 +236,188 @@ long sysRename(ulong from, ulong to) @nogc nothrow
     if (!procCopyPath(from, sysPathA.ptr, FS_PATH_MAX) || !procCopyPath(to, sysPathB.ptr, FS_PATH_MAX))
         return -1;
     return fsRename(sysPathA.ptr, sysPathB.ptr);
+}
+
+
+// Mount administration.
+// Thin wrappers around fs.d: the commands (disk, mount, umount, remount, rmount) decide
+// what to do and what to say, the kernel only checks the caller's level and does it.
+
+private void mntZero(void* p, size_t n) @nogc nothrow
+{
+    ubyte* b = cast(ubyte*)p;
+    for (size_t i = 0; i < n; i++)
+        b[i] = 0;
+}
+
+/// Copy a NUL terminated string into a fixed array, cut off if it does not fit; always NUL terminated.
+private void mntCopyStr(char* dst, size_t cap, const(char)* src) @nogc nothrow
+{
+    size_t i = 0;
+    while (i + 1 < cap && src[i] != 0)
+    {
+        dst[i] = src[i];
+        i++;
+    }
+    dst[i] = 0;
+}
+
+/**
+ * `SYS_PART_INFO`. Retrieves information about partition `index` into the `UserPartInfo` structure. Requires level 2.
+ * Returns 0, or `MNT_EINVAL` if `index` is past the end of the table, or `MNT_EPERM` / `MNT_EFAULT`.
+ * A hole in the table gives 0 with only PART_VALID missing from the flags.
+ * The volume ID of a volume that is not mounted is read from its boot sector, so this can touch the disk.
+ */
+long sysPartInfo(ulong index, ulong out_) @nogc nothrow
+{
+    if (!opAllowed(Op.MountInfo))
+        return MNT_EPERM;
+    if (!procUserOk(out_, UserPartInfo.sizeof, true))
+        return MNT_EFAULT;
+    if (index >= partitionCount)
+        return MNT_EINVAL;
+
+    UserPartInfo info;
+    mntZero(&info, UserPartInfo.sizeof);
+    info.mountSlot = -1;
+
+    Partition* p = &partitions[cast(uint)index];
+    if (p.valid)
+    {
+        BlockDev* b = &blockDevs[p.dev];
+        info.flags = PART_VALID;
+        if (p.gpt)
+            info.flags |= PART_GPT;
+        if (p.whole)
+            info.flags |= PART_WHOLE;
+        if (!b.present)
+            info.flags |= PART_DISK_GONE;
+        mntCopyStr(info.disk.ptr, info.disk.length, b.name.ptr);
+        mntCopyStr(info.model.ptr, info.model.length, b.model.ptr);
+        mntCopyStr(info.kind.ptr, info.kind.length, p.kind.ptr);
+        info.startLba = p.startLba;
+        info.sectors = p.sectors;
+        info.sectorSize = b.sectorSize;
+        info.number = p.number;
+        info.mountSlot = fsMountOfPartition(cast(uint)index);
+        uint id;
+        if (b.present && fsPartitionVolumeId(cast(uint)index, &id))
+        {
+            info.flags |= PART_HAS_VOLID;
+            info.volumeId = id;
+        }
+    }
+    *cast(UserPartInfo*)out_ = info;
+    return 0;
+}
+
+/**
+ * `SYS_MOUNT_INFO`. Describes mount slot `slot` into the `UserMountInfo` at `out_`. Needs level 2.
+ * Returns 0, FS_ERR_NOT_MOUNTED for a slot that is not in use, MNT_EINVAL for a slot past the last one,
+ * or MNT_EPERM / MNT_EFAULT.
+ */
+long sysMountInfo(ulong slot, ulong out_) @nogc nothrow
+{
+    if (!opAllowed(Op.MountInfo))
+        return MNT_EPERM;
+    if (!procUserOk(out_, UserMountInfo.sizeof, true))
+        return MNT_EFAULT;
+    if (slot >= FS_MAX_MOUNTS)
+        return MNT_EINVAL;
+    Mount* m = &mounts[cast(uint)slot];
+    if (!m.mounted)
+        return FS_ERR_NOT_MOUNTED;
+
+    UserMountInfo info;
+    mntZero(&info, UserMountInfo.sizeof);
+    mntCopyStr(info.name.ptr, info.name.length, m.name.ptr);
+    mntCopyStr(info.label.ptr, info.label.length, m.vol.label.ptr);
+    info.partition = m.partition;
+    info.volumeId = m.vol.serial;
+    if (m.vol.fat32)
+        info.flags |= MNT_FAT32;
+    if (m.vol.writable)
+        info.flags |= MNT_WRITABLE;
+    if (cast(int)slot == fsRootSlot)
+        info.flags |= MNT_ROOT;
+    *cast(UserMountInfo*)out_ = info;
+    return 0;
+}
+
+/**
+ * `SYS_MOUNT`. Mounts partition `part` as /mnt/NAME. Requires level 2.
+ *
+ *   name  - null-terminated mount name, or 0 for the default ("sata0p1")
+ *   flags - MNT_WRITABLE: read-write (FAT32 only); nothing else is allowed
+ *
+ * Returns the mount slot, or FS_ERR_UNREADABLE (not an exFAT/FAT32 volume), FS_ERR_BAD_PARTITION,
+ * FS_ERR_ALREADY, FS_ERR_NO_SLOT, FS_ERR_BAD_NAME, FS_ERR_NAME_TAKEN, FS_ERR_NO_WRITE, FS_ERR_IO,
+ * or MNT_EPERM / MNT_EFAULT / MNT_EINVAL.
+ */
+long sysMount(ulong part, ulong name, ulong flags) @nogc nothrow
+{
+    if (!opAllowed(Op.Mount))
+        return MNT_EPERM;
+    if ((flags & ~cast(ulong)MNT_WRITABLE) != 0)
+        return MNT_EINVAL;
+    if (part >= partitionCount)
+        return FS_ERR_BAD_PARTITION;
+    const(char)* n = null;
+    if (name != 0)
+    {
+        if (!procCopyPath(name, sysPathA.ptr, FS_PATH_MAX))
+            return MNT_EFAULT;                  // (a name that is too long gets FS_ERR_BAD_NAME from fsMountPartition)
+        n = sysPathA.ptr;
+    }
+    return fsMountPartition(cast(uint)part, n, (flags & MNT_WRITABLE) != 0);
+}
+
+/**
+ * `SYS_UMOUNT`. Unmounts mount slot `slot` (a read-write volume is flushed and marked clean). Open files on
+ * it die and tasks whose current directory is inside it are sent back to "/". Requires level 2.
+ * Returns 0, FS_ERR_NOT_MOUNTED, MNT_EBUSY if it is the root (use SYS_SETROOT first), or MNT_EPERM / MNT_EINVAL.
+ */
+long sysUmount(ulong slot) @nogc nothrow
+{
+    if (!opAllowed(Op.Mount))
+        return MNT_EPERM;
+    if (slot >= FS_MAX_MOUNTS)
+        return MNT_EINVAL;
+    if (!mounts[cast(uint)slot].mounted)
+        return FS_ERR_NOT_MOUNTED;
+    if (cast(int)slot == fsRootSlot)
+        return MNT_EBUSY;
+    fsUnmount(cast(int)slot);
+    return 0;
+}
+
+/**
+ * `SYS_REMOUNT`. Switches mount slot `slot` between read-only (`flags` 0) and read-write (MNT_WRITABLE; FAT32
+ * only). Requires level 2.
+ * Returns the slot, or FS_ERR_NOT_MOUNTED, FS_ERR_NO_WRITE, FS_ERR_IO, or MNT_EPERM / MNT_EINVAL.
+ */
+long sysRemount(ulong slot, ulong flags) @nogc nothrow
+{
+    if (!opAllowed(Op.Mount))
+        return MNT_EPERM;
+    if (slot >= FS_MAX_MOUNTS || (flags & ~cast(ulong)MNT_WRITABLE) != 0)
+        return MNT_EINVAL;
+    if (!mounts[cast(uint)slot].mounted)
+        return FS_ERR_NOT_MOUNTED;
+    return fsRemount(cast(int)slot, (flags & MNT_WRITABLE) != 0);
+}
+
+/**
+ * `SYS_SETROOT`. Makes mount slot `slot` the root "/", or with SETROOT_RAMFS (-1) the initial RAM file
+ * system again. Open files stay open; every task's current directory goes back to "/". Requires level 2.
+ * Returns the slot (or SETROOT_RAMFS), FS_ERR_NOT_MOUNTED, or MNT_EPERM / MNT_EINVAL.
+ */
+long sysSetRoot(ulong slot) @nogc nothrow
+{
+    if (!opAllowed(Op.Rmount))
+        return MNT_EPERM;
+    long s = cast(long)slot;
+    if (s != SETROOT_RAMFS && (s < 0 || s >= FS_MAX_MOUNTS))
+        return MNT_EINVAL;
+    return fsSetRoot(cast(int)s);
 }

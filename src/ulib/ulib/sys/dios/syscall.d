@@ -89,6 +89,12 @@ enum ulong SYS_SYNC     = SYS_GROUP1 + 12;
 enum ulong SYS_CHDIR    = SYS_GROUP1 + 13;
 enum ulong SYS_REALPATH = SYS_GROUP1 + 14;
 enum ulong SYS_FSTAT    = SYS_GROUP1 + 15;
+enum ulong SYS_PART_INFO  = SYS_GROUP1 + 16;
+enum ulong SYS_MOUNT_INFO = SYS_GROUP1 + 17;
+enum ulong SYS_MOUNT      = SYS_GROUP1 + 18;
+enum ulong SYS_UMOUNT     = SYS_GROUP1 + 19;
+enum ulong SYS_REMOUNT    = SYS_GROUP1 + 20;
+enum ulong SYS_SETROOT    = SYS_GROUP1 + 21;
 
 // System calls group 2 (200-299): stdout/channel control
 enum ulong SYS_GROUP2    = 200;
@@ -190,20 +196,35 @@ enum: int
 enum int FILE_INVALID = -1;
 enum int FILE_STDOUT = -2;
 
-/// Error codes returned (negated) by the file system calls that change things
+/// Error codes returned by the filesystem calls that change things
 enum: int
 {
-    UERR_IO = -1,
-    UERR_NOT_FOUND = -2,
-    UERR_EXISTS = -3,
-    UERR_NO_SPACE = -4,
-    UERR_BAD_NAME = -5,
-    UERR_NOT_EMPTY = -6,
-    UERR_IS_DIR = -7,
-    UERR_NOT_DIR = -8,
-    UERR_READ_ONLY = -9,
-    UERR_INVALID = -10,
-    UERR_NOT_PERMITTED = -11
+    FW_OK = 0,
+    FW_ERR_IO = -1,
+    FW_ERR_NOT_FOUND = -2,
+    FW_ERR_EXISTS = -3,
+    FW_ERR_NO_SPACE = -4,
+    FW_ERR_BAD_NAME = -5,
+    FW_ERR_NOT_EMPTY = -6,
+    FW_ERR_IS_DIR = -7,
+    FW_ERR_NOT_DIR = -8,
+    FW_ERR_READ_ONLY = -9,
+    FW_ERR_INVALID = -10,
+    FW_ERR_NOT_PERMITTED = -11
+}
+
+/// Mounting/unmounting error codes
+enum: int
+{
+    FS_ERR_UNREADABLE = -1,    // not an exFAT or FAT32 volume
+    FS_ERR_BAD_PARTITION = -2, // unsupported partition
+    FS_ERR_ALREADY = -3,       // partition is already mounted
+    FS_ERR_NO_SLOT = -4,
+    FS_ERR_BAD_NAME = -5,      // invalid mount point name: empty, too long, or contains a slash ('/')
+    FS_ERR_NAME_TAKEN = -6,    // mount point name is already taken
+    FS_ERR_NO_WRITE = -7,      // writing not supported (only FAT32 volumes can be mounted for writing)
+    FS_ERR_IO = -8,
+    FS_ERR_NOT_MOUNTED = -9    // mount slot is not in use
 }
 
 /**
@@ -235,6 +256,35 @@ enum: int
     SEEK_CUR = 1,
     SEEK_END = 2
 }
+
+/// Partition flags
+enum: uint
+{
+    PART_VALID = 1,     // else the entry is a hole in the table and nothing else is set
+    PART_GPT = 2,
+    PART_WHOLE = 4,     // no partition table: the whole disk
+    PART_HAS_VOLID = 8, // holds an exFAT or FAT32 volume: volumeId is set
+    PART_DISK_GONE = 16 // the disk was unplugged
+}
+
+/// Mount flags
+enum: uint
+{
+    MNT_IS_FAT32 = 1,  // UMountInfo only, otherwise exFAT
+    MNT_WRITABLE = 2,  // SYS_MOUNT, SYS_REMOUNT: mount as read-write (FAT32 only); UMountInfo: is writable
+    MNT_ROOT     = 4   // UMountInfo only: this volume is FS root
+}
+
+/// Mount error codes
+enum: int
+{
+    MNT_EPERM  = -100, // the caller is not an administrator
+    MNT_EFAULT = -101, // bad pointer
+    MNT_EBUSY  = -102, // [SYS_UMOUNT] the volume is the root
+    MNT_EINVAL = -103, // partition index or slot number out of range, or bad flags
+}
+
+enum int SETROOT_RAMFS = -1; // [SYS_SETROOT] the initial RAM file system (FS_ROOT)
 
 /// Key codes returned by getkey (besides plain ASCII; Enter is 10).
 enum: int
@@ -360,6 +410,33 @@ struct UDirent
     uint mtime;
     uint isDir;
     char[256] name;
+}
+
+/// Partition information. Strings are null-terminated.
+struct UPartInfo
+{
+    char[16] disk;
+    char[48] model;
+    char[32] kind;   // "EFI system", "basic data (FAT/exFAT/NTFS)", "other"...
+    ulong startLba;
+    ulong sectors;
+    uint sectorSize;
+    uint number;     // 1-based within the disk
+    uint volumeId;
+    int mountSlot;   // the mount slot, or -1 if it is not mounted
+    uint flags;      // PART_*
+    uint reserved;
+}
+
+/// Mount information. Strings are null-terminated.
+struct UMountInfo
+{
+    char[FS_NAME_MAX] name; // mounted as /mnt/name
+    char[16] label;
+    uint partition;         // index for SYS_PART_INFO
+    uint volumeId;
+    uint flags;             // MNT_*
+    uint reserved;
 }
 
 /// Thread entry
@@ -748,7 +825,7 @@ int uspawn(const(char)* path, const(char)* args, uint stdoutTarget) @nogc nothro
 }
 
 /**
- * Ends a process. Requires privilege level > 0 if the process was started with an output channel you don't own.
+ * Ends a process. Requires privilege level > 0 if the target process was started with an output channel you don't own.
  * Returns 0, or -1 on error.
  * The program is gone when utaskalive() says so; it gets no chance to clean up.
  */
@@ -851,16 +928,17 @@ const(char)* uerrstr(int err) @nogc nothrow
 {
     switch (err)
     {
-        case UERR_IO: return "I/O error";
-        case UERR_NOT_FOUND: return "not found";
-        case UERR_EXISTS: return "already exists";
-        case UERR_NO_SPACE: return "no space left on the volume";
-        case UERR_BAD_NAME: return "invalid name (ASCII only, no \\ / : * ? \" < > |)";
-        case UERR_NOT_EMPTY: return "directory not empty";
-        case UERR_IS_DIR: return "is a directory";
-        case UERR_NOT_DIR: return "not a directory";
-        case UERR_READ_ONLY: return "read-only (only /home and FAT32 volumes mounted with 'rw' can be changed)";
-        case UERR_NOT_PERMITTED:  return "operation not permitted";
+        case FW_OK: return "OK";
+        case FW_ERR_IO: return "I/O error";
+        case FW_ERR_NOT_FOUND: return "not found";
+        case FW_ERR_EXISTS: return "already exists";
+        case FW_ERR_NO_SPACE: return "no space left on the volume";
+        case FW_ERR_BAD_NAME: return "invalid name (ASCII only, no \\ / : * ? \" < > |)";
+        case FW_ERR_NOT_EMPTY: return "directory not empty";
+        case FW_ERR_IS_DIR: return "is a directory";
+        case FW_ERR_NOT_DIR: return "not a directory";
+        case FW_ERR_READ_ONLY: return "read-only (only /home and FAT32 volumes mounted with 'rw' can be changed)";
+        case FW_ERR_NOT_PERMITTED:  return "operation not permitted";
         default: return "invalid operation";
     }
 }
@@ -906,13 +984,70 @@ void usync() @nogc nothrow
     sys_call(SYS_SYNC, 0, 0, 0);
 }
 
-///
+/**
+ * Retrieves information about partition `index` into the `UPartInfo` structure. Requires privilege level 2.
+ * Returns 0 on success, or `MNT_EINVAL` if `index` is past the end of the table, or `MNT_EPERM` / `MNT_EFAULT`.
+ */
+int upartInfo(uint index, UPartInfo* partInfo)
+{
+    return cast(int)sys_call(SYS_PART_INFO, index, cast(ulong)partInfo, 0);
+}
+
+/**
+ * Retrieves information about mount point at `slot` into the `UMountInfo` structure. Requires privilege level 2.
+ * Returns 0 on success, or `FS_ERR_NOT_MOUNTED` for a slot that is not in use, `MNT_EINVAL` for a slot past the last one,
+ * or `MNT_EPERM` / `MNT_EFAULT`.
+ */
+int upartMountInfo(uint slot, UMountInfo* mountInfo)
+{
+    return cast(int)sys_call(SYS_MOUNT_INFO, slot, cast(ulong)mountInfo, 0);
+}
+
+/**
+ * Mounts partition `part` as `/mnt/NAME`. Requires privilege level 2.
+ * Returns the mount slot index on success, or `FS_ERR_*`/`MNT_*` code.
+ */
+int upartMount(uint part, const(char)* name, ulong flags)
+{
+    return cast(int)sys_call(SYS_MOUNT, part, cast(ulong)name, flags);
+}
+
+/**
+ * Unmounts a given mount slot. Requires privilege level 2.
+ * Open files die, and tasks whose current directory is inside the slot are sent back to the root ("/").
+ * Returns 0 on success, or `FS_ERR_NOT_MOUNTED`/`MNT_EBUSY` if it is the root, or `MNT_EPERM` / `MNT_EINVAL`.
+ */
+int upartUnmount(uint slot)
+{
+    return cast(int)sys_call(SYS_UMOUNT, slot, 0, 0);
+}
+
+/**
+ * Remounts a given mount slot with new flags. Requires privilege level 2.
+ * Returns the slot index, or `FS_ERR_NOT_MOUNTED` / `FS_ERR_NO_WRITE` / `FS_ERR_IO` / `MNT_EPERM` / `MNT_EINVAL`.
+ */
+int upartRemount(uint slot, ulong flags)
+{
+    return cast(int)sys_call(SYS_REMOUNT, slot, flags, 0);
+}
+
+/**
+ * Makes mount slot the filesystem root ("/"), or with -1 makes the RAM FS the root. Requires privilege level 2.
+ * Open files stay open; every task's current directory goes back to "/".
+ * Returns the slot index (or `SETROOT_RAMFS`) / `FS_ERR_NOT_MOUNTED` / `MNT_EPERM` / `MNT_EINVAL`.
+ */
+int upartSetRoot(uint slot)
+{
+    return cast(int)sys_call(SYS_SETROOT, slot, 0, 0);
+}
+
+/// Returns the number of registered Ethernet controllers.
 int uethNumDevices() @nogc nothrow
 {
     return cast(int)sys_call(SYS_ETH_NDEV, 0, 0, 0);
 }
 
-///
+/// Retrieves information about an Ethernet controller into `UEthDeviceInfo` struct.
 int uethDeviceInfo(size_t index, UEthDeviceInfo* outDeviceInfo) @nogc nothrow
 {
     return cast(int)sys_call(SYS_ETH_DEVINFO, index, cast(ulong)outDeviceInfo, 0);
