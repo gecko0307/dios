@@ -41,25 +41,28 @@ enum int NOTIFY_ERR_INVALID = -31;
 
 struct NotifyHeader
 {
+    uint mtype;
     uint type;
     ushort titleLength;
     ushort contentLength;
 }
-static assert(NotifyHeader.sizeof == 8);
+static assert(NotifyHeader.sizeof == 12);
 
 struct NotifyRegistration
 {
+    uint mtype;
     uint type;
     uint reserved;
 }
-static assert(NotifyRegistration.sizeof == 8);
+static assert(NotifyRegistration.sizeof == 12);
 
 struct NotifyReply
 {
+    uint mtype;
     uint type;
     int status;
 }
-static assert(NotifyReply.sizeof == 8);
+static assert(NotifyReply.sizeof == 12);
 
 /**
  * Sends a desktop notification through the system broker.
@@ -79,12 +82,16 @@ int unotify(const(char)[] title, const(char)[] content) @nogc nothrow
     scope(exit) ipcEndpointClose(endpoint);
 
     align(8) ubyte[IPC_MAX_MESSAGE_SIZE] message;
+    
+    // Write notification header
     NotifyHeader header;
+    header.mtype = MTYPE_NOTIFICATION;
     header.type = NOTIFY_MESSAGE;
     header.titleLength = cast(ushort)title.length;
     header.contentLength = cast(ushort)content.length;
     *cast(NotifyHeader*)message.ptr = header;
 
+    // Write message title + content
     size_t offset = NotifyHeader.sizeof;
     foreach (i; 0 .. title.length)
         message[offset + i] = cast(ubyte)title[i];
@@ -111,12 +118,14 @@ int unotify(const(char)[] title, const(char)[] content) @nogc nothrow
     return reply.status;
 }
 
-bool notifyParse(const(void)* data, size_t length, NotifyHeader* header) @nogc nothrow
+bool notifyMessageParse(const(void)* data, size_t length, NotifyHeader* header) @nogc nothrow
 {
     if (data is null || header is null || length < NotifyHeader.sizeof)
         return false;
     *header = *cast(const(NotifyHeader)*)data;
-    return header.type == NOTIFY_MESSAGE &&
+    return
+        header.mtype == MTYPE_NOTIFICATION && 
+        header.type == NOTIFY_MESSAGE &&
         header.titleLength <= NOTIFY_MAX_TITLE_SIZE &&
         header.contentLength <= NOTIFY_MAX_CONTENT_SIZE &&
         header.titleLength + header.contentLength == length - NotifyHeader.sizeof;

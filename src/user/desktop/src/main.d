@@ -435,7 +435,7 @@ int main(string[] args)
                 }
 
                 NotifyHeader header;
-                if (!notifyParse(notificationBuffer.ptr, notificationInfo.length, &header))
+                if (!notifyMessageParse(notificationBuffer.ptr, notificationInfo.length, &header))
                     continue;
 
                 const(char)* text = cast(const(char)*)(notificationBuffer.ptr + NotifyHeader.sizeof);

@@ -37,6 +37,7 @@ public
     import ulib.sys.dios.ipc;
     import ulib.sys.dios.mem;
     import ulib.sys.dios.notification;
+    import ulib.sys.dios.powerctl;
     import ulib.sys.dios.scancodes;
     import ulib.sys.dios.syscall;
 }

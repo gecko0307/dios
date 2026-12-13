@@ -96,6 +96,11 @@ enum int IPC_ERR_TIMEOUT = -27;
 enum int IPC_ERR_EXISTS = -28;              /// there already is a broker
 enum int IPC_ERR_LIMIT = -29;               /// too many endpoints, or grants
 
+/// By convention, all desktop IPC packets start with a message type code. 
+/// Codes 0..1000 are reserved to the system.
+enum uint MTYPE_NOTIFICATION = 0;
+enum uint MTYPE_POWERCTL = 1;
+
 /// Metadata supplied by the kernel for a received message.
 struct IpcMessageInfo
 {
