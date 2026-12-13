@@ -17,7 +17,9 @@ DIOS 0.21.0 - TBD
 - **shutdown**:
   - New program `shutdown` that turns the computer off
 - **reboot**:
-  - New program `reboot` that reboots the system.
+  - New program `reboot` that reboots the system
+- **Desktop**:
+  - Ability to shutdown/reboot from the Saturn menu.
 
 DIOS 0.20.0 - 12 Dec, 2026
 --------------------------
