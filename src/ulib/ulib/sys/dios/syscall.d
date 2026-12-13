@@ -990,7 +990,7 @@ void usync() @nogc nothrow
  * Retrieves information about partition `index` into the `UPartInfo` structure. Requires privilege level 2.
  * Returns 0 on success, or `MNT_EINVAL` if `index` is past the end of the table, or `MNT_EPERM` / `MNT_EFAULT`.
  */
-int upartInfo(uint index, UPartInfo* partInfo)
+int upartInfo(uint index, UPartInfo* partInfo) @nogc nothrow
 {
     return cast(int)sys_call(SYS_PART_INFO, index, cast(ulong)partInfo, 0);
 }
@@ -1000,7 +1000,7 @@ int upartInfo(uint index, UPartInfo* partInfo)
  * Returns 0 on success, or `FS_ERR_NOT_MOUNTED` for a slot that is not in use, `MNT_EINVAL` for a slot past the last one,
  * or `MNT_EPERM` / `MNT_EFAULT`.
  */
-int upartMountInfo(uint slot, UMountInfo* mountInfo)
+int upartMountInfo(uint slot, UMountInfo* mountInfo) @nogc nothrow
 {
     return cast(int)sys_call(SYS_MOUNT_INFO, slot, cast(ulong)mountInfo, 0);
 }
@@ -1009,7 +1009,7 @@ int upartMountInfo(uint slot, UMountInfo* mountInfo)
  * Mounts partition `part` as `/mnt/NAME`. Requires privilege level 2.
  * Returns the mount slot index on success, or `FS_ERR_*`/`MNT_*` code.
  */
-int upartMount(uint part, const(char)* name, ulong flags)
+int upartMount(uint part, const(char)* name, ulong flags) @nogc nothrow
 {
     return cast(int)sys_call(SYS_MOUNT, part, cast(ulong)name, flags);
 }
@@ -1019,7 +1019,7 @@ int upartMount(uint part, const(char)* name, ulong flags)
  * Open files die, and tasks whose current directory is inside the slot are sent back to the root ("/").
  * Returns 0 on success, or `FS_ERR_NOT_MOUNTED`/`MNT_EBUSY` if it is the root, or `MNT_EPERM` / `MNT_EINVAL`.
  */
-int upartUnmount(int slot)
+int upartUnmount(int slot) @nogc nothrow
 {
     return cast(int)sys_call(SYS_UMOUNT, slot, 0, 0);
 }
@@ -1028,7 +1028,7 @@ int upartUnmount(int slot)
  * Remounts a given mount slot with new flags. Requires privilege level 2.
  * Returns the slot index, or `FS_ERR_NOT_MOUNTED` / `FS_ERR_NO_WRITE` / `FS_ERR_IO` / `MNT_EPERM` / `MNT_EINVAL`.
  */
-int upartRemount(int slot, ulong flags)
+int upartRemount(int slot, ulong flags) @nogc nothrow
 {
     return cast(int)sys_call(SYS_REMOUNT, slot, flags, 0);
 }
@@ -1038,13 +1038,13 @@ int upartRemount(int slot, ulong flags)
  * Open files stay open; every task's current directory goes back to "/".
  * Returns the slot index (or `SETROOT_RAMFS`) / `FS_ERR_NOT_MOUNTED` / `MNT_EPERM` / `MNT_EINVAL`.
  */
-int upartSetRoot(int slot)
+int upartSetRoot(int slot) @nogc nothrow
 {
     return cast(int)sys_call(SYS_SETROOT, slot, 0, 0);
 }
 
 /// Finds partition index by name. Returns -1 if there is no partition with such name.
-int upartFind(const(char)* name)
+int upartFind(const(char)* name) @nogc nothrow
 {
     return cast(int)sys_call(SYS_PART_FIND, cast(ulong)name, 0, 0);
 }

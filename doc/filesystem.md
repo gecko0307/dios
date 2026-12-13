@@ -78,3 +78,17 @@ admin mount sata0p1 satadisk1 rw
 `const(char)* uerrstr(int err)`
 
 `void uperror(const(char)* what, const(char)* path, int err)`
+
+`int upartInfo(uint index, UPartInfo* partInfo)`
+
+`int upartMountInfo(uint slot, UMountInfo* mountInfo)`
+
+`int upartMount(uint part, const(char)* name, ulong flags)`
+
+`int upartUnmount(int slot)`
+
+`int upartRemount(int slot, ulong flags)`
+
+`int upartSetRoot(int slot)`
+
+`int upartFind(const(char)* name)`
