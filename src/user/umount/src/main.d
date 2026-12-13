@@ -35,7 +35,7 @@ int main(string[] args)
 {
     if (args.length < 1)
     {
-        printFmtLn("Usage: umount NAME");
+        printFmtLn("Usage: umount PARTITION|NAME");
         return 1;
     }
     
@@ -51,8 +51,10 @@ int main(string[] args)
         }
     }
     
-    UMountInfo mountInfo;
     int slot = -1;
+    
+    // Try to find <name> in mount points
+    UMountInfo mountInfo;
     foreach(s; 0..FS_MAX_MOUNTS)
     {
         int r = upartMountInfo(s, &mountInfo);
@@ -62,7 +64,20 @@ int main(string[] args)
     
     if (slot == -1)
     {
-        printFmtLn("umount: \"{0}\" is not a mount point", name);
+        // Try to find <name> in mounted partitions
+        int partition = upartFind(name.ptr);
+        if (partition >= 0)
+        {
+            UPartInfo partInfo;
+            int r = upartInfo(cast(uint)partition, &partInfo);
+            if (r != 0)
+                slot = partInfo.mountSlot;
+        }
+    }
+    
+    if (slot == -1)
+    {
+        printFmtLn("umount: \"{0}\" is not a partition name or a mount point", name);
         return 1;
     }
     
@@ -75,7 +90,7 @@ int main(string[] args)
     else switch(r)
     {
         case FS_ERR_NOT_MOUNTED:
-            printFmtLn("umount: \"{0}\" is not a mount point", name);
+            printFmtLn("umount: \"{0}\" is not mounted", name);
             break;
         case MNT_EBUSY:
             printFmtLn("umount: /mnt/{0} is mounted as the root", name);

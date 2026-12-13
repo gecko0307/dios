@@ -546,7 +546,8 @@ bool shellResolveProgram(const(char)* name, char* out_) @nogc nothrow
            shellProgramAt("/bin/", name, "", out_) || shellProgramAt("/bin/", name, ".elf", out_);
 }
 
-// disk [FILTER]: FILTER (say "sata" or "usb") keeps only the disks whose name starts with it.
+// disk [FILTER]
+// FILTER (say "sata" or "usb") keeps only the disks whose name starts with it.
 void shellDisk(const(char)* args) @nogc nothrow
 {
     char[SHELL_LINE_CAPACITY] filter;

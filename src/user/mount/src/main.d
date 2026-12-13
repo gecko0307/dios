@@ -122,7 +122,7 @@ int main(string[] args)
     {
         UMountInfo mountInfo;
         upartMountInfo(slot, &mountInfo);
-        printFmtLn("Mounted partition {0} as /mnt/{1} {2}", partition, mountPoint, rw ? " (read-write)" : "(read-only)");
+        printFmtLn("Mounted partition {0} as /mnt/{1} {2}", partition, mountPoint, rw ? "(read-write)" : "(read-only)");
         return 0;
     }
     switch(slot)
