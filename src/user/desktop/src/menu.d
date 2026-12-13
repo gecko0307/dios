@@ -47,12 +47,12 @@ private struct MenuEntry
 
 private __gshared immutable(MenuEntry)[] entries =
 [
-    MenuEntry("Shutdown", MenuAction.shutdown),
-    MenuEntry("Reboot", MenuAction.reboot),
     MenuEntry("Terminal", MenuAction.terminal),
     MenuEntry("Blackboard", MenuAction.blackboard),
     MenuEntry("Image Viewer", MenuAction.imageViewer),
-    MenuEntry("Clock", MenuAction.clock)
+    MenuEntry("Clock", MenuAction.clock),
+    MenuEntry("Reboot", MenuAction.reboot),
+    MenuEntry("Shutdown", MenuAction.shutdown)
 ];
 
 struct AppMenu

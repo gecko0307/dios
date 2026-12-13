@@ -328,6 +328,7 @@ int main(string[] args)
                 if ((event.c & GFX_BTN_LEFT) != 0)
                 {
                     mouseDown = true;
+                    /*
                     if (!doubleClicked)
                     {
                         if (uticks() - clickTime <= 500 &&
@@ -338,6 +339,7 @@ int main(string[] args)
                             clickedSurface = event.surface;
                         }
                     }
+                    */
                 }
                 else if (mouseDown)
                 {
