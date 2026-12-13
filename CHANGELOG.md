@@ -8,6 +8,8 @@ DIOS 0.21.0 - TBD
   - Administrator password management (`passwd` command)
   - Removed `mem` command, it is now a user-space program
   - Removed `cpuinfo` command, it is now a user-space program
+  - Removed `shutdown` command, it is now a user-space program
+  - Removed `reboot` command, it is now a user-space program
   - Removed `clock` command, because it conflicts with the `clock` program
 - **ulib**:
   - New module `ulib.sys.dios.powerctl` - IPC power control request
