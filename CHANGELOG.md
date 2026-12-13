@@ -9,6 +9,7 @@ DIOS 0.21.0 - TBD
   - Removed `cpuinfo` command, it is now a user-space program
   - Removed `clock` command, because it conflicts with the `clock` program
 - **ulib**:
+  - New module `ulib.sys.dios.powerctl` - IPC power control request
   - New system functions `usysint`, `ushutdown`, `ureboot`, `uprivWait`, `uprivGet`, `uprivDrop`, `uprivSpawn`
   - New module `ulib.data.base64`
   - New libc function `a64l`.
@@ -18,6 +19,8 @@ DIOS 0.21.0 - TBD
   - New program `shutdown` that turns the computer off
 - **reboot**:
   - New program `reboot` that reboots the system
+- **System Broker**:
+  - System Broker now supports shutdown/reboot requests
 - **Desktop**:
   - Ability to shutdown/reboot from the Saturn menu.
 
