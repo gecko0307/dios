@@ -2,7 +2,9 @@ DIOS 0.22.0 - TBD
 -----------------
 - **Kernel**:
   - Relative mouse mode support
-  - Key release events.
+  - Key release events
+- **GFXD**:
+  - Fix cursor lagging.
 
 DIOS 0.21.0 - 14 Dec, 2026
 --------------------------
