@@ -27,11 +27,8 @@ DEALINGS IN THE SOFTWARE.
 */
 
 /**
- * PS/2 scan-code set 1 make codes returned by ugetscancode().
- *
+ * PS/2 scan-code set 1 make codes.
  * Extended E0 codes have SC_EXT (0x100) ORed into the make code.
- * The syscall reports key-down events only; release bytes and modifier state
- * transitions are consumed by the keyboard driver.
  *
  * Copyright: Timur Gafarov 2026
  * License: $(LINK2 https://boost.org/LICENSE_1_0.txt, Boost License 1.0).
@@ -39,9 +36,9 @@ DEALINGS IN THE SOFTWARE.
  */
 module ulib.sys.dios.scancodes;
 
-enum int SC_EXT = 0x100;
+enum uint SC_EXT = 0x100;
 
-enum: int
+enum: uint
 {
     SC_UNKNOWN = 0,
 

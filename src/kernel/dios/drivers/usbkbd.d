@@ -109,9 +109,38 @@ bool usbKbdHas(const(ubyte)* keys, uint n, ubyte usage) @nogc nothrow
     return false;
 }
 
+// Modifier bits of a boot report -> set-1 scancode (bit 7: E0 prefixed). 0: not reported (the GUI keys).
+immutable ubyte[8] USB_MOD_TO_SCANCODE = [ 0x1D, 0x2A, 0x38, 0x00, 0x9D, 0x36, 0xB8, 0x00 ];
+
+/// A modifier key changed (for games only: keyPushGfx drops it unless a graphics server wants it).
+void usbKbdModifier(uint bit, bool down, ubyte mods) @nogc nothrow
+{
+    ubyte v = USB_MOD_TO_SCANCODE[bit];
+    if (v == 0)
+        return;
+    keyPushGfx(cast(ubyte)(v & 0x7F), (mods & 0x22) != 0, (v & 0x80) != 0, (mods & 0x11) != 0, !down, down);
+}
+
+/// A key was let go (for games only).
+void usbKbdRelease(ubyte usage, ubyte mods) @nogc nothrow
+{
+    ubyte sc;
+    bool ext;
+    if (!usbKbdMap(usage, &sc, &ext))
+        return;
+    keyPushGfx(sc, (mods & 0x22) != 0, ext, (mods & 0x11) != 0, true, false);
+}
+
 /// Stop auto-repeat (device gone, or its transfers failed while a key was down).
 void usbKbdStop(UsbKbdState* st) @nogc nothrow
 {
+    // Nothing will ever tell a game that these were let go
+    for (uint i = 0; i < 6; i++)
+        if (st.prevKeys[i] > 3)
+            usbKbdRelease(st.prevKeys[i], 0);
+    for (uint b = 0; b < 8; b++)
+        if ((st.prevMods & (1u << b)) != 0)
+            usbKbdModifier(b, false, 0);
     *st = UsbKbdState.init;
     repeatUsage = 0;
 }
@@ -134,6 +163,19 @@ void usbKbdProcessReport(UsbKbdState* st, const(ubyte)* rpt, uint got) @nogc not
     ubyte mods = rpt[0];
     bool shift = (mods & 0x22) != 0;    // left (bit 1) or right (bit 5) Shift
     bool ctrl = (mods & 0x11) != 0;     // left (bit 0) or right (bit 4) Ctrl
+
+    // For games: modifier keys, which are otherwise only a state, and releases. Modifiers go first, so that a
+    // Shift pressed together with a key is seen before the key.
+    ubyte changed = cast(ubyte)(mods ^ st.prevMods);
+    for (uint b = 0; b < 8; b++)
+        if ((changed & (1u << b)) != 0)
+            usbKbdModifier(b, (mods & (1u << b)) != 0, mods);
+    for (uint i = 0; i < 6; i++)
+    {
+        ubyte k = st.prevKeys[i];
+        if (k > 3 && !usbKbdHas(keys.ptr, 6, k))
+            usbKbdRelease(k, mods);
+    }
 
     // Presses: usages that were not held in the previous report.
     // (Usages 1..3 are error codes, 0 is an empty slot.)

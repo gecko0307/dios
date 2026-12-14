@@ -106,7 +106,9 @@ enum uint GFX_EV_SURFACE_GONE   = 3;    // surface; the owner is gone. Drop it, 
 enum uint GFX_EV_VISIBLE        = 4;    // a = 1: you own the screen now (repaint ALL), 0: you lost it
 enum uint GFX_EV_SCREEN         = 5;    // a = new screen width, b = new height. Re-read gfx_info, resize your
                                         // back buffer, lay out again and repaint ALL (like GFX_EV_VISIBLE a=1)
-enum uint GFX_EV_KEY            = 16;   // a = set-1 scancode, b = ASCII (0: none), c = GFX_MOD_* . Presses only
+enum uint GFX_EV_KEY            = 16;   // a = set-1 scancode, b = ASCII (0: none), c = GFX_MOD_*. A press, or (GFX_MOD_RELEASE)
+                                        // a release, or (GFX_MOD_MODKEY) the press of a modifier key itself. Releases and
+                                        // modifier presses are only queued while the server has the screen
 enum uint GFX_EV_MOUSE          = 17;   // a = x, b = y, c = buttons (1 left, 2 right, 4 middle), d = wheel delta
 enum uint GFX_EV_MOUSE_REL      = 18;   // relative mode only: a = dx, b = dy (device counts, +y down, summed when merged),
                                         // c = buttons, d = wheel delta
@@ -125,6 +127,9 @@ enum uint GFX_MOD_SHIFT = 1;
 enum uint GFX_MOD_CTRL  = 2;
 enum uint GFX_MOD_CAPS  = 4;
 enum uint GFX_MOD_EXT   = 8;            // arrow keys, Home, End, Delete...
+enum uint GFX_MOD_RELEASE = 16;         // the key was let go (b is 0)
+enum uint GFX_MOD_MODKEY  = 32;         // a modifier key was pressed (Shift, Ctrl, Alt: a is its scancode; b is 0). A release
+                                        // of a modifier key has GFX_MOD_RELEASE only
 
 enum uint GFX_INFO_SERVER  = 1;         // a server is running
 enum uint GFX_INFO_VISIBLE = 2;         // ... and it has the screen
@@ -539,6 +544,7 @@ void gfxsrvShow() @nogc nothrow
     gsrv.visible = true;
     gfxSuspend();
     keyQueueClear();                    // what was typed for the shell is not for the server
+    keyWantReleases = true;             // the server is a game's way to the keyboard: releases are wanted now
     gMouseResync = true;                // tell it where the pointer is
     postToServer(GFX_EV_VISIBLE, 0, 1, 0, 0, 0);
 }
@@ -549,6 +555,7 @@ void gfxsrvHide() @nogc nothrow
     if (gsrv.taskId == 0 || !gsrv.visible)
         return;
     gsrv.visible = false;
+    keyWantReleases = false;
     mouseSetRelative(false);            // the shell wants a pointer; the server asks again when it is back
     gMouseResync = true;
     gfxResume();
@@ -581,6 +588,7 @@ void serverRelease(bool alive) @nogc nothrow
     gsrv.taskId = 0;
     gsrv.slot = 0;
     gsrv.visible = false;
+    keyWantReleases = false;
     mouseSetRelative(false);
     evqClear(&gsrvQueue);
 
@@ -658,7 +666,7 @@ void gfxsrvPumpInput() @nogc nothrow
         return;
 
     KeyEvent ke;
-    while (keyPopRawEvent(&ke))
+    while (keyPopGfxEvent(&ke))
     {
         KeyEvent charEvent = ke;
         if (charEvent.extended && (charEvent.scancode == 0x1C || charEvent.scancode == 0x35))
@@ -668,7 +676,9 @@ void gfxsrvPumpInput() @nogc nothrow
         if (ke.ctrl)     mods |= GFX_MOD_CTRL;
         if (ke.caps)     mods |= GFX_MOD_CAPS;
         if (ke.extended) mods |= GFX_MOD_EXT;
-        char ch = keyEventChar(&charEvent);
+        if (ke.release)  mods |= GFX_MOD_RELEASE;
+        if (ke.modKey)   mods |= GFX_MOD_MODKEY;
+        char ch = (ke.release || ke.modKey) ? cast(char)0 : keyEventChar(&charEvent);
         postToServer(GFX_EV_KEY, 0, cast(int)ke.scancode, cast(int)cast(ubyte)ch, mods, 0);
     }
 

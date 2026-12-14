@@ -65,6 +65,8 @@ struct Window
     uint maxW, maxH;
     bool relMouseMode;      // is the relative mouse mode enabled? In this mode, window gets GFX_EV_MOUSE_REL events
                             // instead of GFX_EV_MOUSE
+    bool keyEvents;         // does the window get key releases (see windowSetKeyEvents)?
+    bool[512] keyDown;      // which keys are held (windowKeyDown). Index: scancode, + 256 for E0-extended keys
     char[GFX_WM_TITLE_MAX + 1] title;
 }
 
@@ -286,6 +288,36 @@ void windowSetRelMouseMode(Window* win, bool mode) @nogc nothrow
 }
 
 /**
+ * Asks the window manager for key releases and for the presses of modifier keys (Shift, Ctrl, Alt) as events,
+ * for games. They arrive as GFX_EV_KEY with GFX_MOD_RELEASE (releases) or GFX_MOD_MODKEY (modifier presses) in `c`;
+ * their `b` (ASCII) is 0. A program that does not ask never sees them. Most programs only need windowKeyDown():
+ * windowPoll() keeps the state of the keys up to date by itself once this is on.
+ * Keys held while the window loses the keyboard or the screen are forgotten (the state is cleared).
+ */
+void windowSetKeyEvents(Window* win, bool on) @nogc nothrow
+{
+    if (win.id == 0)
+        return;
+    win.keyEvents = on;
+    if (!on)
+        win.keyDown[] = false;
+    GfxEvent e;
+    e.type = GFX_EV_WM_KEY_MODE;
+    e.a = on ? 1 : 0;
+    ugfxSend(win.id, &e);
+}
+
+/**
+ * Is the key held down? `scancode` is a set-1 make code, `extended` is true for E0-prefixed keys (arrows, right Ctrl,
+ * right Alt...). Only meaningful after windowSetKeyEvents(win, true), and for events that went through windowPoll()
+ * or windowHandleEvent().
+ */
+bool windowKeyDown(const(Window)* win, uint scancode) @nogc nothrow
+{
+    return win.keyDown[scancode];
+}
+
+/**
  * Opens a window for a desktop shell (a background, a taskbar, a widget): no frame, cannot be
  * moved by the user, always below all other windows, at x, y on the screen. The size of the
  * screen is in ugfxInfo(). Example, a 32 pixel taskbar along the bottom edge:
@@ -429,6 +461,7 @@ void windowCommitRect(Window* win, int x, int y, int w, int h) @nogc nothrow
  * (several windows: call it for the Window the event is about, `ev.surface == win.id`).
  * windowPoll() calls it for every event. It
  *   - keeps `win.serverRunning` up to date (GFX_EV_SERVER) and repeats the hints when a server starts,
+ *   - keeps the state of the keys (windowKeyDown) up to date (GFX_EV_KEY, losing the keyboard),
  *   - resizes the window when the window manager asks for it (GFX_EV_RESIZE): afterwards `win.canvas`
  *     has the new size, and ev.a, ev.b are the size the window really has (the program is free to
  *     take another size than the one asked for, or to refuse: then it is the old one).
@@ -449,15 +482,26 @@ void windowHandleEvent(Window* win, GfxEvent* ev) @nogc nothrow
                 windowSendTitle(win);
             windowSendVisibility(win);
             if (win.relMouseMode)
-                windowSetRelMouseMode(win, true); // the new server has not heard of it
+                windowSetRelMouseMode(win, true);   // the new server has not heard of it
+            if (win.keyEvents)
+                windowSetKeyEvents(win, true);
         }
+    }
+    else if (ev.type == GFX_EV_KEY)
+    {
+        size_t k = cast(size_t)(cast(uint)ev.a & 0xFF) + (((ev.c & GFX_MOD_EXT) != 0) ? 256 : 0);
+        win.keyDown[k] = (ev.c & GFX_MOD_RELEASE) == 0;
+    }
+    else if ((ev.type == GFX_EV_FOCUS && ev.a == 0) || ev.type == GFX_EV_WM_KEYS_RESET)
+    {
+        win.keyDown[] = false;      // the keyboard went elsewhere: the releases will not come to us
     }
     else if (ev.type == GFX_EV_RESIZE && ev.surface == win.id)
     {
         bool took = (ev.a != win.canvas.width || ev.b != win.canvas.height)
                     && windowResize(win, cast(uint)ev.a, cast(uint)ev.b);
         if (!took)
-            windowSendResizeRefused(win, ev.a, ev.b); // so that the server does not wait for an answer
+            windowSendResizeRefused(win, ev.a, ev.b);   // so that the server does not wait for an answer
         ev.a = win.canvas.width;
         ev.b = win.canvas.height;
     }

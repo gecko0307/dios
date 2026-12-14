@@ -224,6 +224,7 @@ void ps2HandleKeyByte(ubyte sc) @nogc nothrow
             ps2State.shiftMask = cast(ubyte)(ps2State.shiftMask & ~bit);
         else
             ps2State.shiftMask = cast(ubyte)(ps2State.shiftMask | bit);
+        keyPushGfx(code, ps2State.shiftMask != 0, false, ps2State.ctrlMask != 0, release, !release);   // for games only
         return;
     }
     
@@ -237,11 +238,17 @@ void ps2HandleKeyByte(ubyte sc) @nogc nothrow
         else
             ps2State.ctrlMask = cast(ubyte)(ps2State.ctrlMask | bit);
 
+        keyPushGfx(code, ps2State.shiftMask != 0, ext, ps2State.ctrlMask != 0, release, !release);   // for games only
         return;
     }
 
     if (release)
-        return; // key release
+    {
+        // Only a graphics server wants it (keyPushGfx drops it otherwise). The fake shifts around arrows are no keys.
+        if (!(ext && (code == 0x2A || code == 0x36)))
+            keyPushGfx(code, ps2State.shiftMask != 0, ext, ps2State.ctrlMask != 0, true, false);
+        return;
+    }
 
     // Queue the press with a Shift snapshot taken now, so it stays correct even if
     // Shift is released again before the main loop gets to it

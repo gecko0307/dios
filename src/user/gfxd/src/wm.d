@@ -170,6 +170,9 @@ struct WmWindow
     // the keyboard (and the screen is ours), see wmSyncMouseMode
     bool relMouse;
 
+    // The client asked for key releases and modifier key presses (GFX_EV_WM_KEY_MODE). Others get presses only
+    bool keyEvents;
+
     // What the user wants now, if it has not been sent yet (the client was still busy with the last request)
     bool wantValid;
     int wantW, wantH;
@@ -1774,8 +1777,32 @@ void wmResizeRefused(uint surface, int width, int height)
 /// A key press (GFX_EV_KEY). Goes to the window that has the keyboard.
 void wmHandleKey(const(GfxEvent)* ev)
 {
-    if (wmFocus >= 0)
-        ugfxSend(wmTarget(&wmWindows[wmFocus]), ev);
+    if (wmFocus < 0)
+        return;
+    // Releases and the presses of modifier keys are new to programs that were written for presses only
+    // (they would take a release for a second press): only windows that asked for them get them
+    if ((ev.c & (GFX_MOD_RELEASE | GFX_MOD_MODKEY)) != 0 && !wmWindows[wmFocus].keyEvents)
+        return;
+    ugfxSend(wmTarget(&wmWindows[wmFocus]), ev);
+}
+
+/// A client asks for key releases (GFX_EV_WM_KEY_MODE) or gives them up.
+void wmSetKeyEvents(uint surface, bool on)
+{
+    int idx = wmFindAny(surface);
+    if (idx >= 0)
+        wmWindows[idx].keyEvents = on;
+}
+
+/// The screen changed hands (GFX_EV_VISIBLE): releases that happened while it was not ours were never seen.
+/// Tells the window that has the keyboard to forget the keys it thinks are held.
+void wmKeysReset()
+{
+    if (wmFocus < 0 || !wmWindows[wmFocus].keyEvents)
+        return;
+    GfxEvent e;
+    e.type = GFX_EV_WM_KEYS_RESET;
+    ugfxSend(wmTarget(&wmWindows[wmFocus]), &e);
 }
 
 /// The mouse moved or a button changed (GFX_EV_MOUSE, screen coordinates).

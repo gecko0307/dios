@@ -170,6 +170,17 @@ enum ushort KEYF_EXT   = 0x200;
 enum ushort KEYF_CTRL  = 0x400;
 enum ushort KEYF_CAPS  = 0x800;
 
+// Entries that only a graphics server wants (see keyWantReleases). The shell, the key system calls and
+// Ctrl+C detection never see them: keyPopEvent / keyPopRawEvent skip them, keyQueueHasKey does not count them.
+enum ushort KEYF_RELEASE = 0x1000;  // the key was let go
+enum ushort KEYF_MODKEY  = 0x2000;  // the press of a modifier key itself (Shift, Ctrl, Alt), which is otherwise not queued
+enum ushort KEYF_GFXONLY = KEYF_RELEASE | KEYF_MODKEY;
+
+/// Set by the graphics server code (proto.d) while the server has the screen: only then are key releases and
+/// modifier key presses queued, for games. When it is false the producers drop them, so nothing is queued
+/// that nobody reads.
+__gshared bool keyWantReleases;
+
 /// One key press as the shell sees it.
 struct KeyEvent
 {
@@ -178,6 +189,8 @@ struct KeyEvent
     bool ctrl;
     bool caps;          // Caps Lock was on
     bool extended;      // arrows, Home/End/PgUp/PgDn/Insert/Delete, right Ctrl/Alt
+    bool release;       // keyPopGfxEvent only: the key was let go
+    bool modKey;        // keyPopGfxEvent only: the press of a modifier key itself (scancode: Shift, Ctrl, Alt)
 }
 
 /// Flip Caps Lock. Producers call this once per physical press (no auto-repeat).
@@ -212,31 +225,73 @@ bool keyPush(ubyte scancode, bool shift, bool extended, bool ctrl = false) @nogc
         return true;
     }
 
+    return keyEnqueue(cast(ushort)(scancode | (shift ? KEYF_SHIFT : 0) | (extended ? KEYF_EXT : 0) |
+                                   (ctrl ? KEYF_CTRL : 0) | (keyCapsLock ? KEYF_CAPS : 0)));
+}
+
+private bool keyEnqueue(ushort entry) @nogc nothrow
+{
     uint next = keyQueue.head + 1;
     if (next - keyQueue.tail > KEYQ_SIZE)
     {
         keyQueue.dropped++;
         return false;
     }
-    keyQueue.keys[keyQueue.head & (KEYQ_SIZE - 1)] =
-        cast(ushort)(scancode | (shift ? KEYF_SHIFT : 0) | (extended ? KEYF_EXT : 0) |
-                     (ctrl ? KEYF_CTRL : 0) | (keyCapsLock ? KEYF_CAPS : 0));
+    keyQueue.keys[keyQueue.head & (KEYQ_SIZE - 1)] = entry;
     keyQueue.head = next;
     return true;
 }
 
-/// Next key press, without normalizing extended keypad Enter or "/".
-bool keyPopRawEvent(KeyEvent* ev) @nogc nothrow
+/**
+ * Queue a key release, or the press of a modifier key (Shift, Ctrl, Alt: `modKey`), for a graphics server.
+ * Does nothing (and returns true) unless keyWantReleases is set. Never a hotkey. `shift` and `ctrl` are the
+ * state after the event. Releases and presses stay in the order they happened: they share the queue with
+ * ordinary presses.
+ */
+bool keyPushGfx(ubyte scancode, bool shift, bool extended, bool ctrl, bool release, bool modKey) @nogc nothrow
 {
-    if (keyQueue.tail == keyQueue.head)
-        return false;
-    ushort e = keyQueue.keys[keyQueue.tail & (KEYQ_SIZE - 1)];
-    keyQueue.tail++;
+    if (!keyWantReleases)
+        return true;
+    return keyEnqueue(cast(ushort)(scancode | (shift ? KEYF_SHIFT : 0) | (extended ? KEYF_EXT : 0) |
+                                   (ctrl ? KEYF_CTRL : 0) | (keyCapsLock ? KEYF_CAPS : 0) |
+                                   (release ? KEYF_RELEASE : 0) | (modKey ? KEYF_MODKEY : 0)));
+}
+
+private void keyFill(KeyEvent* ev, ushort e) @nogc nothrow
+{
     ev.scancode = cast(ubyte)(e & 0xFF);
     ev.shift = (e & KEYF_SHIFT) != 0;
     ev.extended = (e & KEYF_EXT) != 0;
     ev.ctrl = (e & KEYF_CTRL) != 0;
     ev.caps = (e & KEYF_CAPS) != 0;
+    ev.release = (e & KEYF_RELEASE) != 0;
+    ev.modKey = (e & KEYF_MODKEY) != 0;
+}
+
+/// Next key press, without normalizing extended keypad Enter or "/". Releases and modifier presses are skipped.
+bool keyPopRawEvent(KeyEvent* ev) @nogc nothrow
+{
+    while (keyQueue.tail != keyQueue.head)
+    {
+        ushort e = keyQueue.keys[keyQueue.tail & (KEYQ_SIZE - 1)];
+        keyQueue.tail++;
+        if ((e & KEYF_GFXONLY) != 0)
+            continue;
+        keyFill(ev, e);
+        return true;
+    }
+    return false;
+}
+
+/// The next entry of any kind, for the graphics server: presses, releases (ev.release) and presses of modifier
+/// keys (ev.modKey), in the order they happened.
+bool keyPopGfxEvent(KeyEvent* ev) @nogc nothrow
+{
+    if (keyQueue.tail == keyQueue.head)
+        return false;
+    ushort e = keyQueue.keys[keyQueue.tail & (KEYQ_SIZE - 1)];
+    keyQueue.tail++;
+    keyFill(ev, e);
     return true;
 }
 
@@ -271,7 +326,7 @@ bool keyQueueHasCtrlC() @nogc nothrow
     for (uint i = keyQueue.tail; i != keyQueue.head; i++)
     {
         ushort e = keyQueue.keys[i & (KEYQ_SIZE - 1)];
-        if ((e & KEYF_CTRL) != 0 && (e & KEYF_EXT) == 0 && (e & 0xFF) == 0x2E)   // 0x2E = C
+        if ((e & KEYF_GFXONLY) == 0 && (e & KEYF_CTRL) != 0 && (e & KEYF_EXT) == 0 && (e & 0xFF) == 0x2E)   // 0x2E = C
             return true;
     }
     return false;
@@ -280,7 +335,10 @@ bool keyQueueHasCtrlC() @nogc nothrow
 /// Is any key press waiting?
 bool keyQueueHasKey() @nogc nothrow
 {
-    return keyQueue.tail != keyQueue.head;
+    for (uint i = keyQueue.tail; i != keyQueue.head; i++)
+        if ((keyQueue.keys[i & (KEYQ_SIZE - 1)] & KEYF_GFXONLY) == 0)
+            return true;
+    return false;
 }
 
 /// Throw away everything that is queued.

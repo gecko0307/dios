@@ -108,6 +108,14 @@ void handleEvent(const(GfxEvent)* ev)
                 uprintf("gfxd: invalid mouse mode\n");
             break;
 
+        case GFX_EV_WM_KEY_MODE:
+            // From a client: ev.a = 1 also send key releases and modifier key presses, 0 presses only
+            if (ev.a == 0 || ev.a == 1)
+                wmSetKeyEvents(ev.surface, ev.a != 0);
+            else
+                uprintf("gfxd: invalid key mode\n");
+            break;
+
         case GFX_EV_WM_OPACITY:
             // From a client: ev.a = whole-window opacity, 0 transparent .. 255 opaque
         {
@@ -148,6 +156,7 @@ void handleEvent(const(GfxEvent)* ev)
         case GFX_EV_VISIBLE:
             renderVisible = ev.a != 0;
             wmRelMouseKernelReset(); // the kernel goes back to the pointer when the screen changes hands
+            wmKeysReset(); // and keys may have been let go while the screen was not ours
             sceneDirty = true; // when we get the screen back it must be repainted fully
             break;
 

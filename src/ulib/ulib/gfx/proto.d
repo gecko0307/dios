@@ -69,7 +69,7 @@ enum uint GFX_EV_SURFACE_DAMAGE = 2;    // surface; a, b, c, d = x, y, w, h that
 enum uint GFX_EV_SURFACE_GONE   = 3;    // surface; the owner is gone. Drop it, then ugfxServerUnmap() it
 enum uint GFX_EV_VISIBLE        = 4;    // a = 1: you own the screen now (repaint ALL), 0: you lost it
 enum uint GFX_EV_SCREEN         = 5;    // a = new screen width, b = new height
-enum uint GFX_EV_KEY            = 16;   // a = set-1 scancode, b = ASCII (0: none), c = GFX_MOD_*. Presses only
+enum uint GFX_EV_KEY            = 16;   // a = set-1 scancode, b = ASCII (0: none), c = GFX_MOD_*. A press; with GFX_MOD_RELEASE a release
 enum uint GFX_EV_MOUSE          = 17;   // a = x, b = y, c = buttons (1 left, 2 right, 4 middle), d = wheel delta
 enum uint GFX_EV_MOUSE_REL      = 18;   // relative mode only: a = dx, b = dy (device counts, +y down, summed when merged),
                                         // c = buttons, d = wheel delta
@@ -100,6 +100,8 @@ enum uint GFX_EV_WM_OPACITY     = GFX_EV_USER + 8;  // client -> server; a = who
 enum uint GFX_EV_WM_VISIBILITY  = GFX_EV_USER + 9;  // client -> server; a = 1 shown, 0 hidden
 enum uint GFX_EV_WM_SCREEN      = GFX_EV_USER + 10; // server -> client; a, b = new screen size
 enum uint GFX_EV_WM_MOUSE_MODE  = GFX_EV_USER + 11; // client -> server; a = mouse mode: 0 = absolute, 1 = relative
+enum uint GFX_EV_WM_KEY_MODE    = GFX_EV_USER + 12; // client -> server; a = 1: also send key releases and modifier key presses (GFX_MOD_RELEASE, GFX_MOD_MODKEY), 0: presses only (the default)
+enum uint GFX_EV_WM_KEYS_RESET  = GFX_EV_USER + 13; // server -> client; the screen changed hands: keys that were held may have been let go unseen. Forget them
 
 /*
  * Window titles. A title is up to GFX_WM_TITLE_MAX bytes (without the terminating NUL), longer than what one event can
@@ -171,6 +173,8 @@ enum uint GFX_MOD_SHIFT = 1;
 enum uint GFX_MOD_CTRL  = 2;
 enum uint GFX_MOD_CAPS  = 4;
 enum uint GFX_MOD_EXT   = 8;            // arrow keys, Home, End, Delete...
+enum uint GFX_MOD_RELEASE = 16;         // the key was let go (b is 0). Only sent to windows that asked: see windowSetKeyEvents
+enum uint GFX_MOD_MODKEY  = 32;         // a modifier key itself was pressed (Shift, Ctrl, Alt; a is its scancode, b is 0). Same
 
 // GfxEvent.c of GFX_EV_MOUSE
 enum uint GFX_BTN_LEFT   = 1;
