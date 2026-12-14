@@ -6,10 +6,12 @@
 
 ## ulib
 
-- Creator and maintainer of ulib - [Timur Gafarov aka gecko0307](https://github.com/gecko0307/)
+- Core functionality - [Timur Gafarov aka gecko0307](https://github.com/gecko0307/)
 - stb_truetype - [Sean Barrett aka nothings](https://github.com/nothings)
+- Inflate implementation - D port of [tinf](https://github.com/jibsen/tinf) by [Jørgen Ibsen aka jibsen](https://github.com/jibsen)
 - `strtod` implementation - [Yasuhiro Matsumoto aka mattn](https://github.com/mattn)
 - Allocators interface, `Mallocator` - [Eugene Wissner aka belka-ew](https://github.com/belka-ew)
+- Vector/matrix math - [Timur Gafarov aka gecko0307](https://github.com/gecko0307/), [Martin Cejp aka Minexew](https://github.com/minexew)
 - Lexer - [Timur Gafarov aka gecko0307](https://github.com/gecko0307/), [Eugene Wissner aka belka-ew](https://github.com/belka-ew), [Roman Chistokhodov aka FreeSlave](https://github.com/FreeSlave), [ijet](https://github.com/my-ijet)
 
 ## GFXD
