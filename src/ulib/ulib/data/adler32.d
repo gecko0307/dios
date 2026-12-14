@@ -35,7 +35,7 @@ enum A32_NMAX = 5552;
 
 uint adler32(const(void)* data, uint length) nothrow @nogc
 {
-    auto buf = cast(const(char)*)data;
+    auto buf = cast(const(ubyte)*)data;
 
     uint s1 = 1;
     uint s2 = 0;
