@@ -32,9 +32,9 @@ module dios._version;
 
 __gshared
 {
-    string diosVersion = "DIOS 0.21.0 for x86_64\n";
-    string diosVersionInfo = "Desktop-oriented Independent Operating System 0.21.0 for x86_64\nCopyright (c) 2017-2026 Timur Gafarov\n";
+    string diosVersion = "DIOS 0.22.0 for x86_64\n";
+    string diosVersionInfo = "Desktop-oriented Independent Operating System 0.22.0 for x86_64\nCopyright (c) 2017-2026 Timur Gafarov\n";
     ulong diosVersionMajor = 0;
-    ulong diosVersionMinor = 21;
+    ulong diosVersionMinor = 22;
     ulong diosVersionPatch = 0;
 }
