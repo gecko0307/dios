@@ -39,7 +39,7 @@ private __gshared immutable(uint)[16] crc32tab = [
 
 extern(C):
 
-uint crc32(const(void)* data, uint length) nothrow @nogc
+uint crc32(const(void)* data, size_t length) nothrow @nogc
 {
     const(ubyte)* buf = cast(const(ubyte)*)data;
     uint crc = 0xFFFFFFFF;

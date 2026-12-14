@@ -32,6 +32,7 @@ public
     import ulib.data.adler32;
     import ulib.data.base64;
     import ulib.data.crc32;
+    import ulib.data.gzip;
     import ulib.data.inflate;
     import ulib.data.json;
     import ulib.data.varint;
