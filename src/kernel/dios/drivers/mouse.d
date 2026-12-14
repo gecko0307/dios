@@ -38,6 +38,13 @@ struct MouseState
     uint xBound;   // maximum x
     uint yBound;   // maximum y
     ubyte buttons; // 0x1 left, 0x2 right, 0x4 middle
+
+    // Relative mode (see mouseSetRelative)
+    bool relative;      // x, y are frozen; motion is only collected in relDx, relDy
+    int relDx;          // raw motion since the last mouseTakeRel(), screen edges do not clip it
+    int relDy;
+    int lastAbsX;       // last position reported by an absolute device (tablet), to derive its motion
+    int lastAbsY;
 }
 
 __gshared MouseState mouse;
@@ -52,6 +59,50 @@ void mouseInit(uint xBound, uint yBound) @nogc nothrow
     mouse.y = cast(int)(yBound / 2);
     mouse.wheel = 0;
     mouse.buttons = 0;
+    mouse.relative = false;
+    mouse.relDx = 0;
+    mouse.relDy = 0;
+    mouse.lastAbsX = mouse.x;
+    mouse.lastAbsY = mouse.y;
+}
+
+// Adds to a motion accumulator without overflowing (a program that never reads it must not wrap it).
+private int addSat(int acc, int d) @nogc nothrow
+{
+    long r = cast(long)acc + d;
+    if (r > 0x3FFFFFFF) r = 0x3FFFFFFF;
+    if (r < -0x3FFFFFFF) r = -0x3FFFFFFF;
+    return cast(int)r;
+}
+
+/**
+ * Relative mode, for programs that want mouse look (the pointer is hidden and cannot hit a screen edge).
+ * While it is on, the pointer position (mouse.x, mouse.y) stays where it was, so the pointer comes back
+ * in the same place when it is turned off. The motion goes to mouseTakeRel() instead.
+ * Turning it on or off drops the motion collected so far.
+ */
+void mouseSetRelative(bool on) @nogc nothrow
+{
+    if (mouse.relative == on)
+        return;
+    mouse.relative = on;
+    mouse.relDx = 0;
+    mouse.relDy = 0;
+}
+
+bool mouseIsRelative() @nogc nothrow
+{
+    return mouse.relative;
+}
+
+/// The motion since the last call, in device counts (screen pixels for a tablet), and forgets it.
+/// Works in both modes; the position (mouse.x, mouse.y) is what is frozen in relative mode, not this.
+void mouseTakeRel(int* dx, int* dy) @nogc nothrow
+{
+    *dx = mouse.relDx;
+    *dy = mouse.relDy;
+    mouse.relDx = 0;
+    mouse.relDy = 0;
 }
 
 /// An absolute pointing device (tablet): the cursor is at x, y (screen pixels; limited to the screen).
@@ -61,13 +112,27 @@ void mouseMoveTo(int x, int y, ubyte buttons) @nogc nothrow
     if (y < 0) y = 0;
     if (x > cast(int)mouse.xBound) x = cast(int)mouse.xBound;
     if (y > cast(int)mouse.yBound) y = cast(int)mouse.yBound;
-    mouse.x = x;
-    mouse.y = y;
+    mouse.relDx = addSat(mouse.relDx, x - mouse.lastAbsX);
+    mouse.relDy = addSat(mouse.relDy, y - mouse.lastAbsY);
+    mouse.lastAbsX = x;
+    mouse.lastAbsY = y;
+    if (!mouse.relative)
+    {
+        mouse.x = x;
+        mouse.y = y;
+    }
     mouse.buttons = buttons;
 }
 
 void mouseMove(int dx, int dy, ubyte buttons) @nogc nothrow
 {
+    mouse.relDx = addSat(mouse.relDx, dx);
+    mouse.relDy = addSat(mouse.relDy, dy);
+    if (mouse.relative)
+    {
+        mouse.buttons = buttons;
+        return;
+    }
     long nx = cast(long)mouse.x + dx;
     long ny = cast(long)mouse.y + dy;
     if (nx < 0) nx = 0;

@@ -166,6 +166,10 @@ struct WmWindow
     int reqPosX, reqPosY;   // reqPosX, reqPosY and `maximized` becomes reqMaxState (reqEdges is not used then)
     bool reqMaxState;
 
+    // The client asked for relative mouse mode (GFX_EV_WM_MOUSE_MODE). It only takes effect while the window has
+    // the keyboard (and the screen is ours), see wmSyncMouseMode
+    bool relMouse;
+
     // What the user wants now, if it has not been sent yet (the client was still busy with the last request)
     bool wantValid;
     int wantW, wantH;
@@ -202,6 +206,8 @@ __gshared uint wmNextTaskId = 1;
 __gshared int wmMouseX;
 __gshared int wmMouseY;
 __gshared int wmMouseOver = -1;             // client window whose drawable area is under the pointer
+__gshared int wmRelWindow = -1;             // window that gets GFX_EV_MOUSE_REL (relative mouse mode is in effect), -1: none
+__gshared bool wmRelAttempt;                // did we switch the kernel to relative mode? (the kernel drops it by itself, see wmRelMouseKernelReset)
 __gshared uint wmButtons;
 __gshared int wmScreenW;
 __gshared int wmScreenH;
@@ -227,6 +233,8 @@ void wmInit(int screenW, int screenH)
     wmCascade = 0;
     wmNextTaskId = 1;
     wmMouseOver = -1;
+    wmRelWindow = -1;
+    wmRelAttempt = false;
     wmScreenW = screenW;
     wmScreenH = screenH;
     wmSnapEnabled = WM_SNAP_DEFAULT;
@@ -1898,4 +1906,89 @@ void wmHandleMouse(const(GfxEvent)* ev)
 
     if (buttons == 0)
         wmGrab = -1;
+}
+
+/**
+ * Relative mouse motion (GFX_EV_MOUSE_REL: a, b = dx, dy, c = buttons, d = wheel). The kernel only sends it while
+ * we asked for relative mode, and we only ask for it for a window that wants it and has the keyboard.
+ * The pointer does not exist then: no hit testing, no clicks on frames, no focus change. Everything goes to the
+ * window as it is, and it is forwarded as GFX_EV_MOUSE_REL, not GFX_EV_MOUSE (the window sees motion, not positions).
+ */
+void wmHandleMouseRel(const(GfxEvent)* ev)
+{
+    uint buttons = cast(uint)ev.c;
+    int idx = wmRelWindow;
+
+    // Nobody to give it to: a leftover from before the mode ended, or the window went away since. Keep the button
+    // state up to date, so that the next absolute event does not see buttons that were released meanwhile as new presses.
+    if (idx < 0 || !wmWindows[idx].used || !wmWindows[idx].relMouse || idx != wmFocus)
+    {
+        wmButtons = buttons;
+        return;
+    }
+
+    wmButtons = buttons;
+    GfxEvent fwd = *ev;
+    ugfxSend(wmTarget(&wmWindows[idx]), &fwd);      // queue full / program gone: nothing to do about it
+}
+
+/// A client asks for relative mouse mode (GFX_EV_WM_MOUSE_MODE) or gives it up. The window keeps the wish;
+/// the mode itself is switched in wmSyncMouseMode, so it follows the keyboard focus.
+void wmSetRelMouse(uint surface, bool on)
+{
+    int idx = wmFindAny(surface);
+    if (idx >= 0)
+        wmWindows[idx].relMouse = on;
+}
+
+/// Is relative mouse mode in effect (the cursor is not shown)?
+bool wmRelMouseActive()
+{
+    return wmRelWindow >= 0;
+}
+
+/// The kernel left relative mode by itself (the screen went back to the shell: GFX_EV_VISIBLE): forget that we
+/// asked for it. The wish stays with the window, so it is asked for again when the screen is ours again.
+void wmRelMouseKernelReset()
+{
+    wmRelAttempt = false;
+    wmRelWindow = -1;
+}
+
+/**
+ * Brings the kernel's mouse mode in line with the window manager: relative while the window that has the keyboard
+ * wants it (and is shown, and we have the screen), absolute otherwise. Call once per round of events, after they
+ * are handled; it is cheap and only makes a system call when the wanted mode changes.
+ */
+void wmSyncMouseMode(bool screenVisible)
+{
+    int want = -1;
+    if (screenVisible && wmFocus >= 0)
+    {
+        WmWindow* f = &wmWindows[wmFocus];
+        if (f.used && f.relMouse && !wmHidden(f) && !f.minimized)
+            want = wmFocus;
+    }
+
+    bool wantOn = want >= 0;
+    if (wantOn != wmRelAttempt)
+    {
+        if (wantOn)
+        {
+            // The mouse stops being a pointer: whatever it was in the middle of (moving or resizing a window,
+            // a pressed title bar button) is over
+            wmGrab = -1;
+            wmDrag = -1;
+            wmResize = -1;
+            wmButtonArmed = -1;
+        }
+        int previous = ugfxServerSetMouseMode(wantOn ? 1 : 0);
+        wmRelAttempt = wantOn;      // also when it failed: do not ask again every round
+        if (wantOn && previous < 0)
+        {
+            uprintf("gfxd: the kernel refused relative mouse mode\n");
+            want = -1;
+        }
+    }
+    wmRelWindow = want;
 }

@@ -95,6 +95,7 @@ enum ulong SYS_GFX_SURFACE_COMMIT  = 7;
 enum ulong SYS_GFX_SURFACE_DESTROY = 8;
 enum ulong SYS_GFX_SEND            = 9;
 enum ulong SYS_GFX_POLL            = 10;
+enum ulong SYS_GFX_SERVER_MOUSE_MODE = 11;
 
 // Event types (UserGfxEvent.type). Meaning of the fields a, b, c, d:
 enum uint GFX_EV_NONE           = 0;
@@ -107,6 +108,8 @@ enum uint GFX_EV_SCREEN         = 5;    // a = new screen width, b = new height.
                                         // back buffer, lay out again and repaint ALL (like GFX_EV_VISIBLE a=1)
 enum uint GFX_EV_KEY            = 16;   // a = set-1 scancode, b = ASCII (0: none), c = GFX_MOD_* . Presses only
 enum uint GFX_EV_MOUSE          = 17;   // a = x, b = y, c = buttons (1 left, 2 right, 4 middle), d = wheel delta
+enum uint GFX_EV_MOUSE_REL      = 18;   // relative mode only: a = dx, b = dy (device counts, +y down, summed when merged),
+                                        // c = buttons, d = wheel delta
 // kernel -> client
 enum uint GFX_EV_SERVER         = 32;   // surface; a = 1: a server is running now, 0: it stopped
 // server -> client: conventions only, the kernel passes them on untouched
@@ -237,6 +240,19 @@ bool evqPush(GfxEventQueue* q, const(UserGfxEvent)* e) @nogc nothrow
             int wheel = last.d + e.d;
             *last = *e;
             last.d = wheel;
+            return true;
+        }
+    }
+    // Relative motion must not get lost, so it is summed (same rule: not across a button change)
+    if (e.type == GFX_EV_MOUSE_REL && q.head != q.tail)
+    {
+        UserGfxEvent* last = &q.ev[(q.head - 1) & (GFX_QUEUE_SIZE - 1)];
+        if (last.type == GFX_EV_MOUSE_REL && last.surface == e.surface && last.c == e.c)
+        {
+            last.a += e.a;
+            last.b += e.b;
+            last.d += e.d;
+            last.time = e.time;
             return true;
         }
     }
@@ -533,6 +549,8 @@ void gfxsrvHide() @nogc nothrow
     if (gsrv.taskId == 0 || !gsrv.visible)
         return;
     gsrv.visible = false;
+    mouseSetRelative(false);            // the shell wants a pointer; the server asks again when it is back
+    gMouseResync = true;
     gfxResume();
     keyQueueClear();
     postToServer(GFX_EV_VISIBLE, 0, 0, 0, 0, 0);
@@ -563,6 +581,7 @@ void serverRelease(bool alive) @nogc nothrow
     gsrv.taskId = 0;
     gsrv.slot = 0;
     gsrv.visible = false;
+    mouseSetRelative(false);
     evqClear(&gsrvQueue);
 
     if (wasVisible)
@@ -653,10 +672,33 @@ void gfxsrvPumpInput() @nogc nothrow
         postToServer(GFX_EV_KEY, 0, cast(int)ke.scancode, cast(int)cast(ubyte)ch, mods, 0);
     }
 
-    int mx = mouse.x;
-    int my = mouse.y;
     int wheel = mouse.wheel;
     ubyte buttons = mouse.buttons;
+
+    if (mouseIsRelative())
+    {
+        // Mouse look: only motion, no position. Buttons and wheel ride along.
+        int rdx, rdy;
+        mouseTakeRel(&rdx, &rdy);
+        if (gMouseResync)
+        {
+            gMouseWheel = wheel;
+            gMouseButtons = buttons;
+            gMouseResync = false;
+            rdx = 0;
+            rdy = 0;
+        }
+        if (rdx != 0 || rdy != 0 || buttons != gMouseButtons || wheel != gMouseWheel)
+        {
+            postToServer(GFX_EV_MOUSE_REL, 0, rdx, rdy, cast(int)buttons, wheel - gMouseWheel);
+            gMouseButtons = buttons;
+            gMouseWheel = wheel;
+        }
+        return;
+    }
+
+    int mx = mouse.x;
+    int my = mouse.y;
     if (gMouseResync)
         gMouseWheel = wheel;
     if (gMouseResync || mx != gMouseX || my != gMouseY || buttons != gMouseButtons || wheel != gMouseWheel)
@@ -741,6 +783,7 @@ long sysGfxServerBegin() @nogc nothrow
     gsrv.taskId = cur.id;
     gsrv.slot = slotOf(cur);
     gsrv.visible = false;
+    mouseSetRelative(false);
     evqClear(&gsrvQueue);
 
     // Programs that were already running show up as if they had just connected
@@ -770,6 +813,21 @@ long sysGfxServerEnd() @nogc nothrow
         return -1;
     serverRelease(true);
     return 0;
+}
+
+/// Relative mouse mode for the server (mouse look). Returns the previous mode, -1 if the caller is not the
+/// server. Only meaningful while the server is on screen; it is switched off again by Ctrl+F1 and by the
+/// end of the server.
+long sysGfxServerMouseMode(ulong mode) @nogc nothrow
+{
+    if (!callerIsServer() || mode > 1)
+        return -1;
+    bool was = mouseIsRelative();
+    if (mode == 1 && !gsrv.visible)
+        return -1;                      // nobody is looking: the shell must keep its pointer
+    mouseSetRelative(mode == 1);
+    gMouseResync = true;                // the next event starts from the current state
+    return was ? 1 : 0;
 }
 
 long sysGfxServerPresent(ulong pixels, ulong rectPtr, ulong pitch) @nogc nothrow
@@ -1050,6 +1108,7 @@ long gfxsrvSyscall(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
         case SYS_GFX_SURFACE_DESTROY: return sysGfxSurfaceDestroy(a0);
         case SYS_GFX_SEND:            return sysGfxSend(a0, a1);
         case SYS_GFX_POLL:            return sysGfxPoll(a0, cast(long)a1);
+        case SYS_GFX_SERVER_MOUSE_MODE: return sysGfxServerMouseMode(a0);
         default:                      return -1;
     }
 }

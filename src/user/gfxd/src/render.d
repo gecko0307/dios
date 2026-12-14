@@ -790,19 +790,20 @@ void renderAddDamage(int x, int y, int w, int h)
 }
 
 /// Recomposes the whole picture and presents all of it.
-void renderFrame()
+void renderFrame(bool renderCursor = true)
 {
     renderHasDamage = false;            // everything is redrawn anyway
     renderScenePart(0, 0, renderScene.width, renderScene.height);
 
     // The kernel does not draw the mouse cursor while we have the screen: it is ours.
     renderScreen.blit(&renderScene, 0, 0);
-    renderCursorDraw(wmMouseX, wmMouseY);
+    if (renderCursor)
+        renderCursorDraw(wmMouseX, wmMouseY);
     ugfxServerPresent(renderScreen.pixels, null, 0);
 }
 
 /// Recomposes, copies and presents only what renderAddDamage() collected.
-void renderFlushDamage()
+void renderFlushDamage(bool renderCursor = true)
 {
     if (!renderHasDamage)
         return;
@@ -815,18 +816,21 @@ void renderFlushDamage()
     renderScenePart(x, y, w, h);
     renderScreen.blitRect(&renderScene, x, y, w, h, x, y);
 
-    // The copy wiped the cursor if it was in there: put it back where it was drawn (a pending
-    // mouse move is renderCursorMove's business)
-    if (renderCursorDrawn && renderCursorX < x + w && renderCursorX + renderCursorW > x
-        && renderCursorY < y + h && renderCursorY + renderCursorH > y)
-        renderCursorDraw(wmMouseX, wmMouseY);
-
+    if (renderCursor)
+    {
+        // The copy wiped the cursor if it was in there: put it back where it was drawn (a pending
+        // mouse move is renderCursorMove's business)
+        if (renderCursorDrawn && renderCursorX < x + w && renderCursorX + renderCursorW > x
+            && renderCursorY < y + h && renderCursorY + renderCursorH > y)
+            renderCursorDraw(wmMouseX, wmMouseY);
+    }
+    
     renderPresentRect(x, y, w, h);
 }
 
 /// Only the mouse moved: update just the pixels around the old and the new cursor.
 /// Call renderFrame() first at least once (and whenever the scene changes).
-void renderCursorMove()
+void renderCursorMove(bool renderCursor = true)
 {
     if (renderCursorDrawn)
     {
@@ -836,11 +840,13 @@ void renderCursorMove()
         int ow = renderCursorW;
         int oh = renderCursorH;
         renderScreen.blitRect(&renderScene, ox, oy, ow, oh, ox, oy);
-        renderCursorDraw(wmMouseX, wmMouseY);
+        if (renderCursor)
+            renderCursorDraw(wmMouseX, wmMouseY);
         renderPresentRect(ox, oy, ow, oh);
     }
-    else
+    else if (renderCursor)
         renderCursorDraw(wmMouseX, wmMouseY);
+    
     if (renderCursorDrawn)
         renderPresentRect(renderCursorX, renderCursorY, renderCursorW, renderCursorH);
 }

@@ -46,18 +46,19 @@ module ulib.gfx.proto;
 
 import ulib.sys.dios.syscall;
 
-enum ulong SYS_GFX                 = SYS_EXT1;
-enum ulong SYS_GFX_INFO            = SYS_GFX + 0;
-enum ulong SYS_GFX_SERVER_BEGIN    = SYS_GFX + 1;
-enum ulong SYS_GFX_SERVER_END      = SYS_GFX + 2;
-enum ulong SYS_GFX_SERVER_PRESENT  = SYS_GFX + 3;
-enum ulong SYS_GFX_SERVER_MAP      = SYS_GFX + 4;
-enum ulong SYS_GFX_SERVER_UNMAP    = SYS_GFX + 5;
-enum ulong SYS_GFX_SURFACE_CREATE  = SYS_GFX + 6;
-enum ulong SYS_GFX_SURFACE_COMMIT  = SYS_GFX + 7;
-enum ulong SYS_GFX_SURFACE_DESTROY = SYS_GFX + 8;
-enum ulong SYS_GFX_SEND            = SYS_GFX + 9;
-enum ulong SYS_GFX_POLL            = SYS_GFX + 10;
+enum ulong SYS_GFX                   = SYS_EXT1;
+enum ulong SYS_GFX_INFO              = SYS_GFX + 0;
+enum ulong SYS_GFX_SERVER_BEGIN      = SYS_GFX + 1;
+enum ulong SYS_GFX_SERVER_END        = SYS_GFX + 2;
+enum ulong SYS_GFX_SERVER_PRESENT    = SYS_GFX + 3;
+enum ulong SYS_GFX_SERVER_MAP        = SYS_GFX + 4;
+enum ulong SYS_GFX_SERVER_UNMAP      = SYS_GFX + 5;
+enum ulong SYS_GFX_SURFACE_CREATE    = SYS_GFX + 6;
+enum ulong SYS_GFX_SURFACE_COMMIT    = SYS_GFX + 7;
+enum ulong SYS_GFX_SURFACE_DESTROY   = SYS_GFX + 8;
+enum ulong SYS_GFX_SEND              = SYS_GFX + 9;
+enum ulong SYS_GFX_POLL              = SYS_GFX + 10;
+enum ulong SYS_GFX_SERVER_MOUSE_MODE = SYS_GFX + 11;
 
 // Event types (GfxEvent.type). Meaning of the fields a, b, c, d:
 enum uint GFX_EV_NONE           = 0;
@@ -70,6 +71,8 @@ enum uint GFX_EV_VISIBLE        = 4;    // a = 1: you own the screen now (repain
 enum uint GFX_EV_SCREEN         = 5;    // a = new screen width, b = new height
 enum uint GFX_EV_KEY            = 16;   // a = set-1 scancode, b = ASCII (0: none), c = GFX_MOD_*. Presses only
 enum uint GFX_EV_MOUSE          = 17;   // a = x, b = y, c = buttons (1 left, 2 right, 4 middle), d = wheel delta
+enum uint GFX_EV_MOUSE_REL      = 18;   // relative mode only: a = dx, b = dy (device counts, +y down, summed when merged),
+                                        // c = buttons, d = wheel delta
 
 // kernel -> client
 enum uint GFX_EV_SERVER         = 32;   // surface; a = 1: a server is running now, 0: it stopped
@@ -96,6 +99,7 @@ enum uint GFX_EV_WM_TASK_TITLE  = GFX_EV_USER + 7;  // server -> desktop; one ch
 enum uint GFX_EV_WM_OPACITY     = GFX_EV_USER + 8;  // client -> server; a = whole-window opacity, 0 transparent .. 255 opaque
 enum uint GFX_EV_WM_VISIBILITY  = GFX_EV_USER + 9;  // client -> server; a = 1 shown, 0 hidden
 enum uint GFX_EV_WM_SCREEN      = GFX_EV_USER + 10; // server -> client; a, b = new screen size
+enum uint GFX_EV_WM_MOUSE_MODE  = GFX_EV_USER + 11; // client -> server; a = mouse mode: 0 = absolute, 1 = relative
 
 /*
  * Window titles. A title is up to GFX_WM_TITLE_MAX bytes (without the terminating NUL), longer than what one event can
@@ -315,4 +319,15 @@ int ugfxServerMap(GfxSurfaceDesc* desc) @nogc nothrow
 int ugfxServerUnmap(uint surface) @nogc nothrow
 {
     return cast(int)sys_call(SYS_GFX_SERVER_UNMAP, cast(ulong)surface, 0, 0);
+}
+
+/**
+ * Switches between absolute (0) and relative (1) mouse mode in the server.
+ * Returns the previous mode, or -1 if the caller process is not the server.
+ * Only meaningful while the server is on screen; it is switched off again
+ * by Ctrl+F1 and by the end of the server.
+ */
+int ugfxServerSetMouseMode(uint mode) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_GFX_SERVER_MOUSE_MODE, cast(ulong)mode, 0, 0);
 }

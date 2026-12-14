@@ -44,11 +44,12 @@ import ulib.gfx;
 import wm;
 import render;
 
-enum ulong FRAME_MS = 16;           // at most ~60 pictures per second
+enum ulong FRAME_MS = 16; // at most ~60 pictures per second
 
 __gshared bool running = true;
-__gshared bool sceneDirty = true;   // the whole screen is out of date (start, screen regained)
-__gshared bool cursorDirty;         // only the mouse moved: cheap update
+__gshared bool sceneDirty = true; // the whole screen is out of date (start, screen regained)
+__gshared bool cursorDirty; // only the mouse moved: cheap update
+__gshared bool cursorVisible = true;
 
 void handleEvent(const(GfxEvent)* ev)
 {
@@ -99,6 +100,14 @@ void handleEvent(const(GfxEvent)* ev)
             break;
         }
 
+        case GFX_EV_WM_MOUSE_MODE:
+            // From a client: ev.a = 0 absolute (the pointer), 1 relative (mouse look, GFX_EV_MOUSE_REL)
+            if (ev.a == 0 || ev.a == 1)
+                wmSetRelMouse(ev.surface, ev.a != 0);
+            else
+                uprintf("gfxd: invalid mouse mode\n");
+            break;
+
         case GFX_EV_WM_OPACITY:
             // From a client: ev.a = whole-window opacity, 0 transparent .. 255 opaque
         {
@@ -138,7 +147,8 @@ void handleEvent(const(GfxEvent)* ev)
 
         case GFX_EV_VISIBLE:
             renderVisible = ev.a != 0;
-            sceneDirty = true;          // when we get the screen back it must be repainted fully
+            wmRelMouseKernelReset(); // the kernel goes back to the pointer when the screen changes hands
+            sceneDirty = true; // when we get the screen back it must be repainted fully
             break;
 
         case GFX_EV_SCREEN:
@@ -160,7 +170,7 @@ void handleEvent(const(GfxEvent)* ev)
             break;
 
         case GFX_EV_KEY:
-            if ((ev.c & GFX_MOD_CTRL) != 0 && ev.b == 17)   // Ctrl+Q (ASCII control code 17)
+            if ((ev.c & GFX_MOD_CTRL) != 0 && ev.b == 17) // Ctrl+Q (ASCII control code 17)
                 running = false;
             else
                 wmHandleKey(ev);
@@ -168,7 +178,13 @@ void handleEvent(const(GfxEvent)* ev)
 
         case GFX_EV_MOUSE:
             wmHandleMouse(ev);
-            cursorDirty = true;         // the cursor moved (a drag or click may also change the scene: see wmTakeDamage)
+            cursorVisible = true;
+            cursorDirty = true; // the cursor moved (a drag or click may also change the scene: see wmTakeDamage)
+            break;
+
+        case GFX_EV_MOUSE_REL:
+            wmHandleMouseRel(ev);
+            cursorVisible = false;
             break;
 
         default:
@@ -220,10 +236,19 @@ int main(string[] args)
         while (got == 1)
         {
             handleEvent(&ev);
-            got = ugfxPoll(&ev, 0);     // everything that is already waiting
+            got = ugfxPoll(&ev, 0); // everything that is already waiting
         }
         if (got < 0)
-            break;                      // not the server any more
+            break; // not the server any more
+
+        // Relative or absolute mouse: follows the window that has the keyboard. The cursor is not shown in relative mode
+        wmSyncMouseMode(renderVisible);
+        bool showCursor = !wmRelMouseActive();
+        if (showCursor != cursorVisible)
+        {
+            cursorVisible = showCursor;
+            cursorDirty = true; // erase it, or draw it where it was
+        }
 
         // What the window manager changed (moves, raising, focus, new/gone windows)
         int dx, dy, dw, dh;
@@ -235,14 +260,14 @@ int main(string[] args)
         {
             if (sceneDirty)
             {
-                renderFrame();              // start or screen regained: recompose and present everything
+                renderFrame(cursorVisible); // start or screen regained: recompose and present everything
             }
             else
             {
                 if (cursorDirty)
-                    renderCursorMove();     // remove the old cursor before applying window damage
+                    renderCursorMove(cursorVisible); // remove the old cursor before applying window damage
                 if (renderHasDamage)
-                    renderFlushDamage();    // window content: only the changed area, with the cursor restored
+                    renderFlushDamage(cursorVisible); // window content: only the changed area, with the cursor restored
             }
             sceneDirty = false;
             cursorDirty = false;
@@ -250,7 +275,7 @@ int main(string[] args)
         }
     }
 
-    ugfxServerEnd();                    // the shell gets the screen back
+    ugfxServerEnd(); // the shell gets the screen back
     renderRelease();
     uputs("gfxd: stopped\n");
     return 0;

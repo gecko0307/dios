@@ -53,16 +53,18 @@ import ulib.gfx.canvas;
 
 struct Window
 {
-    uint id;                // kernel surface id, 0 = not open
-    Canvas canvas;          // draw here
-    bool serverRunning;     // is a graphics server running? (kept up to date by windowPoll)
-    bool visible;
+    uint id;                // kernel surface ID of the window. 0 = not open
+    Canvas canvas;          // window's drawable buffer
+    bool serverRunning;     // is a graphics server running? Kept up to date by windowPoll
+    bool visible;           // is the window visible on screen?
     bool firstCommit;       // show automatically on the first commit unless explicitly shown/hidden
     uint flags;             // GFX_WIN_* requested from the window manager (see windowSetHints)
     int posX, posY;         // ... and the position that goes with GFX_WIN_POSITION
     ubyte opacity;          // whole-window opacity: 0 transparent, 255 opaque
     uint minW, minH;        // size limits for the user resizing the window, 0: none (see windowSetSizeLimits)
     uint maxW, maxH;
+    bool relMouseMode;      // is the relative mouse mode enabled? In this mode, window gets GFX_EV_MOUSE_REL events
+                            // instead of GFX_EV_MOUSE
     char[GFX_WM_TITLE_MAX + 1] title;
 }
 
@@ -268,6 +270,22 @@ void windowSetTitle(Window* win, const(char)[] title) @nogc nothrow
 }
 
 /**
+ * Sends a WM directive to switch relative mouse mode for the window.
+ * In this mode the window grabs the cursor and receives GFX_EV_MOUSE_REL events
+ * with mouse deltas instead of GFX_EV_MOUSE. The cursor stays where it was and is not shown.
+ */
+void windowSetRelMouseMode(Window* win, bool mode) @nogc nothrow
+{
+    if (win.id == 0)
+        return;
+    win.relMouseMode = mode;
+    GfxEvent e;
+    e.type = GFX_EV_WM_MOUSE_MODE;
+    e.a = cast(int)win.relMouseMode;
+    ugfxSend(win.id, &e);
+}
+
+/**
  * Opens a window for a desktop shell (a background, a taskbar, a widget): no frame, cannot be
  * moved by the user, always below all other windows, at x, y on the screen. The size of the
  * screen is in ugfxInfo(). Example, a 32 pixel taskbar along the bottom edge:
@@ -430,6 +448,8 @@ void windowHandleEvent(Window* win, GfxEvent* ev) @nogc nothrow
             if (win.title[0] != 0)
                 windowSendTitle(win);
             windowSendVisibility(win);
+            if (win.relMouseMode)
+                windowSetRelMouseMode(win, true); // the new server has not heard of it
         }
     }
     else if (ev.type == GFX_EV_RESIZE && ev.surface == win.id)
@@ -437,7 +457,7 @@ void windowHandleEvent(Window* win, GfxEvent* ev) @nogc nothrow
         bool took = (ev.a != win.canvas.width || ev.b != win.canvas.height)
                     && windowResize(win, cast(uint)ev.a, cast(uint)ev.b);
         if (!took)
-            windowSendResizeRefused(win, ev.a, ev.b);   // so that the server does not wait for an answer
+            windowSendResizeRefused(win, ev.a, ev.b); // so that the server does not wait for an answer
         ev.a = win.canvas.width;
         ev.b = win.canvas.height;
     }

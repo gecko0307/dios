@@ -1,3 +1,8 @@
+DIOS 0.22.0 - TBD
+-----------------
+- **Kernel**:
+  - Relative mouse mode support.
+
 DIOS 0.21.0 - 14 Dec, 2026
 --------------------------
 - **Kernel**:
