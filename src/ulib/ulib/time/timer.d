@@ -50,7 +50,10 @@ double getTime() @nogc nothrow
     return cast(double)ns * _INV_BILLION;
 }
 
-///
+/**
+ * Returns the number of seconds passed from the last call of the function,
+ * or 0.0 if it was called first time.
+ */
 double getTimeStep() @nogc nothrow
 {
     double currentTime = getTime();
