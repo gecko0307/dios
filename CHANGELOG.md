@@ -1,8 +1,13 @@
 DIOS 0.22.0 - TBD
 -----------------
 - **Kernel**:
-  - Relative mouse mode support
-  - Key release events
+  - Relative mouse mode support. New system call `SYS_GFX_SERVER_MOUSE_MODE`
+  - Key release events (`GFX_MOD_RELEASE`)
+- **ulib**:
+  - New function `ugfxServerSetMouseMode`
+  - New `Window` properties `relMouseMode`, `keyEvents`, `keyDown`
+  - New functions `windowSetRelMouseMode`, `windowSetKeyEvents`, `windowKeyDown`
+  - New module `ulib.math.quaternion`
 - **GFXD**:
   - Fix cursor lagging.
 

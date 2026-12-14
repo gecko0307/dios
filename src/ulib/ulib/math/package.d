@@ -33,4 +33,5 @@ public
     import ulib.math.base;
     import ulib.math.utils;
     import ulib.math.vector;
+    import ulib.math.quaternion;
 }
