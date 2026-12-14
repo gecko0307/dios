@@ -231,13 +231,12 @@ int main(string[] args)
     ulong lastFrame = 0;
     while (running)
     {
-        // Sleep until something happens - but when a picture is due, only until it is time.
         long timeout = -1;
-        bool pending = sceneDirty || cursorDirty || renderHasDamage;
-        if (pending && renderVisible)
+        bool sceneWork = sceneDirty || renderHasDamage;
+        if ((sceneWork || cursorDirty) && renderVisible)
         {
             ulong since = uticks() - lastFrame;
-            timeout = (since >= FRAME_MS) ? 0 : cast(long)(FRAME_MS - since);
+            timeout = (!sceneWork || since >= FRAME_MS) ? 0 : cast(long)(FRAME_MS - since);
         }
 
         GfxEvent ev;
@@ -263,9 +262,9 @@ int main(string[] args)
         int dx, dy, dw, dh;
         if (wmTakeDamage(&dx, &dy, &dw, &dh))
             renderAddDamage(dx, dy, dw, dh);
-
-        pending = sceneDirty || cursorDirty || renderHasDamage;
-        if (pending && renderVisible && uticks() - lastFrame >= FRAME_MS)
+        
+        bool frameDue = uticks() - lastFrame >= FRAME_MS;
+        if (renderVisible && (sceneDirty || renderHasDamage) && frameDue)
         {
             if (sceneDirty)
             {
@@ -281,6 +280,11 @@ int main(string[] args)
             sceneDirty = false;
             cursorDirty = false;
             lastFrame = uticks();
+        }
+        else if (renderVisible && cursorDirty && !sceneDirty)
+        {
+            renderCursorMove(cursorVisible); // cursor only, no frame cap
+            cursorDirty = false;
         }
     }
 
