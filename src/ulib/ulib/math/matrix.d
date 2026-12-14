@@ -1250,35 +1250,43 @@ unittest
     );
 }
 
+/**
+ * Formatted matrix printer.
+ * Reimplemented `printMatrix` from dlib to use ulib.core.io printer functions.
+ */
 void printMatrix(T, size_t N)(OutputFileStream stream, Matrix!(T, N) m)
 {
     uint width = 8;
 
-    foreach (val; m.arrayof)
+    foreach (x; m.arrayof)
     {
-        long integ = cast(long)val;
-        if (val == cast(T)integ)
+        T integ;
+        T frac = modf(x, &integ);
+        if (frac == 0.0)
         {
-            uint len = countIntWidth(integ);
+            uint len = countIntWidth(cast(long)integ);
             if (len > width)
                 width = len;
         }
     }
 
     char[64] buf = void;
+
     foreach (x; 0..N)
     {
         foreach (y; 0..N)
         {
             T val = m.arrayof[y * N + x];
             formatElement(buf[], width, val);
+            
             stream.printFmt("{0}", cast(const(char)[])buf[0..width]);
+
             if (y < N - 1)
                 stream.print(" ");
         }
 
         if (x < N - 1)
-            stream.print("\n");
+            stream.printLn();
     }
 }
 
@@ -1291,21 +1299,19 @@ private uint countIntWidth(long n) pure nothrow @nogc
     {
         len++;
         un /= 10;
-    }
-    while (un > 0);
+    } while (un > 0);
     
     return len;
 }
 
-private void formatElement(T)(char[] buf, uint width, T val) pure nothrow @nogc
+private void formatElement(T)(char[] buf, uint width, T val) nothrow @nogc
 {
     if (width > buf.length)
         width = cast(uint)buf.length;
 
     buf[0..width] = ' ';
-
     uint pos = 0;
-    
+
     if (val < 0)
     {
         if (pos < width) buf[pos++] = '-';
@@ -1316,9 +1322,17 @@ private void formatElement(T)(char[] buf, uint width, T val) pure nothrow @nogc
         if (pos < width) buf[pos++] = ' ';
     }
 
-    ulong scaled = cast(ulong)(val * 10000.0 + 0.5);
-    ulong integPart = scaled / 10000;
-    ulong fracPart = scaled % 10000;
+    T integReal;
+    T fracReal = modf(val, &integReal);
+
+    ulong integPart = cast(ulong)integReal;
+    ulong fracPart = cast(ulong)(fracReal * 10000.0 + 0.5);
+
+    if (fracPart >= 10000)
+    {
+        integPart += 1;
+        fracPart -= 10000;
+    }
 
     char[24] tmp = void;
     uint tmpLen = 0;
@@ -1326,13 +1340,10 @@ private void formatElement(T)(char[] buf, uint width, T val) pure nothrow @nogc
     {
         tmp[tmpLen++] = cast(char)('0' + (integPart % 10));
         integPart /= 10;
-    }
-    while (integPart > 0);
+    } while (integPart > 0);
 
     while (tmpLen > 0 && pos < width)
-    {
         buf[pos++] = tmp[--tmpLen];
-    }
 
     if (pos < width)
         buf[pos++] = '.';
@@ -1346,6 +1357,7 @@ private void formatElement(T)(char[] buf, uint width, T val) pure nothrow @nogc
         div /= 10;
     }
 }
+
 
 /*
 ///

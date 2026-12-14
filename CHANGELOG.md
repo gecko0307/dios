@@ -7,7 +7,7 @@ DIOS 0.22.0 - TBD
   - New function `ugfxServerSetMouseMode`
   - New `Window` properties `relMouseMode`, `keyEvents`, `keyDown`
   - New functions `windowSetRelMouseMode`, `windowSetKeyEvents`, `windowKeyDown`
-  - New modules `ulib.math.quaternion`, `ulib.math.matrix`, `ulib.math.transformation`, `ulib.math.decomposition`, `ulib.math.linsolve`
+  - New modules `ulib.math.quaternion`, `ulib.math.matrix`, `ulib.math.transformation`, `ulib.math.decomposition`, `ulib.math.linsolve` (ported from [dlib](https://github.com/gecko0307/dlib))
 - **GFXD**:
   - Fix cursor lagging.
 
