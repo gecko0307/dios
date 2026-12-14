@@ -40,7 +40,7 @@ import ulib.core.traits;
 import ulib.math.constants;
 import ulib.math.base;
 import ulib.math.vector;
-//import ulib.math.matrix;
+import ulib.math.matrix;
 import ulib.math.utils;
 
 /**
@@ -266,7 +266,6 @@ struct Quaternion(T)
             return q;
         }
 
-/++
        /**
         * Convert to 4x4 matrix
         */
@@ -367,7 +366,7 @@ struct Quaternion(T)
 
             return q;
         }
-++/
+
        /**
         * Setup the quaternion to perform a rotation,
         * given the orientation in Euler angles pitch, yaw, roll (in radians)
@@ -491,7 +490,6 @@ unittest
     assert(3.0f * q9 == Quaternionf(3, 0, 0, 0));
     assert(q9 / 2.0f == Quaternionf(0.5f, 0, 0, 0));
     
-    /*
     Quaternionf q10 = Quaternionf(0.0f, 0.0f, 0.0f, 1.0f);
     Matrix4f m1 = q10.toMatrix4x4;
     assert(m1 == matrixf(
@@ -511,7 +509,6 @@ unittest
     auto m3 = rotationMatrix!float(0, PI);
     Quaternionf q11 = Quaternionf.fromMatrix(m3);
     assert(q11.toMatrix4x4 == m3);
-    */
     
     Vector3f angles = Vector3f(PI * 0.5f, 0.0f, 0.0f);
     Quaternionf q12 = Quaternionf.fromEulerAngles(angles);

@@ -1193,64 +1193,7 @@ bool __equals(T)(in T[] a, in T[] b)
     return true;
 }
 
-Tret _d_arraycatnTX(Tret : Tret_El[], Tret_El, Tarr...)(auto ref Tarr froms) @trusted
-{
-    size_t totalLen = 0;
-    static foreach (i, T; Tarr)
-    {
-        static if (is(T : const(Tret_El)[]))
-            totalLen += froms[i].length;
-        else
-            totalLen += 1;
-    }
-
-    if (totalLen == 0)
-        return null;
-
-    // Strip const/immutable for the mutable allocation buffer
-    alias MutEl = Unqual!Tret_El;
-    MutEl* ptr = cast(MutEl*)umalloc(totalLen * Tret_El.sizeof);
-    if (!ptr)
-        assert(0, "Out of memory");
-
-    size_t offset = 0;
-    static foreach (i, T; Tarr)
-    {
-        static if (is(T : const(Tret_El)[]))
-        {
-            if (froms[i].length > 0)
-            {
-                memcpy(cast(void*)(ptr + offset), cast(const(void)*) froms[i].ptr, froms[i].length * Tret_El.sizeof);
-                offset += froms[i].length;
-            }
-        }
-        else
-        {
-            ptr[offset++] = cast(MutEl) froms[i];
-        }
-    }
-
-    return (cast(Tret_El*) ptr)[0 .. totalLen];
-}
-
-ref Tarr _d_arrayappendT(Tarr : T[], T)(return ref scope Tarr px, scope Tarr y) @trusted
-{
-    if (y.length == 0)
-        return px;
-
-    alias MutT = Unqual!T;
-    size_t newLen = px.length + y.length;
-
-    MutT* newPtr = cast(MutT*)umalloc(newLen * T.sizeof);
-    if (!newPtr)
-        assert(0, "Out of memory");
-
-    if (px.length > 0)
-        memcpy(cast(void*) newPtr, cast(const(void)*) px.ptr, px.length * T.sizeof);
-
-    memcpy(cast(void*)(newPtr + px.length), cast(const(void)*) y.ptr, y.length * T.sizeof);
-
-    px = (cast(T*) newPtr)[0 .. newLen];
-    return px;
-}
-
+// Necessary for CTFE
+Tret _d_arraycatnTX(Tret : Tret_El[], Tret_El, Tarr...)(auto ref Tarr froms) nothrow @trusted;
+ref Tarr _d_arrayappendT(Tarr : T[], T)(return ref scope Tarr px, scope Tarr y) nothrow @trusted;
+ref Tarr _d_arrayappendcTX(Tarr : T[], T)(return ref scope Tarr px, size_t n) nothrow @trusted;

@@ -30,8 +30,12 @@ module ulib.math;
 public
 {
     import ulib.math.constants;
+    import ulib.math.decomposition;
     import ulib.math.base;
     import ulib.math.utils;
+    import ulib.math.linsolve;
+    import ulib.math.matrix;
+    import ulib.math.transformation;
     import ulib.math.vector;
     import ulib.math.quaternion;
 }
