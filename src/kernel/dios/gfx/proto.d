@@ -72,7 +72,7 @@ module dios.gfx.proto;
  *
  * Everything runs in the kernel's single-threaded, non-preemptive context (see proc.d), so
  * there are no locks. The only place a task can be switched out inside this file is the
- * sleep in sysGfxPoll(), and it re-checks all state afterwards.
+ * wait in sysGfxPoll(), and it re-checks all state afterwards.
  */
 import dios.x86_64.clock;
 import dios.memory.mem;
@@ -492,6 +492,31 @@ bool damagePop(UserGfxEvent* e) @nogc nothrow
     return false;
 }
 
+// Is there a damage box that damagePop() would return? (Same test, nothing consumed.)
+bool damagePending() @nogc nothrow
+{
+    for (uint i = 0; i < GFX_MAX_SURFACES; i++)
+    {
+        GfxSurface* s = &gsurf[i];
+        if (s.used && !s.ownerGone && s.damaged)
+            return true;
+    }
+    return false;
+}
+
+// The scheduler's question for a task blocked in TaskState.WaitGfx (see sysGfxPoll): is there
+// something for it to read? Must not allocate or change anything. The server also gets the
+// pending damage boxes; they are not queue entries.
+extern(C) bool gfxTaskReady(const(Task)* t) @nogc nothrow
+{
+    if (gsrv.taskId != 0 && t.id == gsrv.taskId)
+        return gsrvQueue.head != gsrvQueue.tail || damagePending();
+    if (t.process is null || t.process.gfxQueue is null)
+        return false;
+    const(GfxEventQueue)* q = cast(const(GfxEventQueue)*)t.process.gfxQueue;
+    return q.head != q.tail;
+}
+
 // Clip a user rectangle (or the whole area when `rectPtr` is 0) to [0, w) x [0, h).
 // Returns false if the pointer is bad. An empty result has x0 >= x1.
 bool userRect(ulong rectPtr, int w, int h, int* x0, int* y0, int* x1, int* y1) @nogc nothrow
@@ -760,6 +785,7 @@ void gfxsrvInit() @nogc nothrow
     gsrv.slot = 0;
     gsrv.visible = false;
     syscallExtHook1 = &gfxsrvSyscall;
+    taskGfxReady = &gfxTaskReady;
     taskDeathHook = &gfxsrvTaskDied;
 }
 
@@ -1087,7 +1113,12 @@ long sysGfxPoll(ulong evPtr, long timeoutMs) @nogc nothrow
             return 0;
         if (timeoutMs > 0 && clockNowNs() >= deadline)
             return 0;
-        sysSleep(1);                    // other tasks run; everything is re-checked afterwards
+        // Block until the scheduler sees an event for us (gfxTaskReady) or the deadline passes. No polling:
+        // an event posted by the main loop is read in the very next scheduling round instead of at the next
+        // 1 ms sleep expiry that happens to coincide with an interrupt. Everything is re-checked afterwards.
+        cur.wakeNs = (timeoutMs > 0) ? deadline : ulong.max;
+        cur.state = TaskState.WaitGfx;
+        taskSchedule();
     }
 }
 

@@ -304,7 +304,8 @@ enum TaskState: ubyte
     WaitKey = 3,  // for a key; only woken while it is the foreground task
     WaitJoin = 4, // until the target thread exits
     Zombie = 5,   // finished, waiting for task 0 to clean up
-    WaitIpc = 6   // until an endpoint it waits on has a message (or until wakeNs, if that is set), see ipc_wait
+    WaitIpc = 6,  // until an endpoint it waits on has a message (or until wakeNs, if that is set), see ipc_wait
+    WaitGfx = 7   // until its graphics event queue has an event (or until wakeNs, if that is set), see gfx_poll
 }
 
 /*
@@ -405,6 +406,8 @@ alias SyscallExtHook = extern(C) long function(ulong nr, ulong a0, ulong a1, ulo
 alias TaskDeathHook = extern(C) void function(uint slot, uint id) @nogc nothrow;
 /// Can a task that waits in TaskState.WaitIpc run again? Set by the IPC module, which proc.d cannot import.
 alias TaskIpcReadyHook = extern(C) bool function(const(Task)* t) @nogc nothrow;
+/// Same for TaskState.WaitGfx. Set by the graphics module (gfx/proto.d).
+alias TaskGfxReadyHook = extern(C) bool function(const(Task)* t) @nogc nothrow;
 
 // Legacy: kernel programs (binaries provided by Limine)
 __gshared Program[PROC_MAX_PROGRAMS] programs;
@@ -430,6 +433,7 @@ __gshared SyscallExtHook syscallExtHook3;
 __gshared SyscallExtHook syscallExtHook4;
 __gshared TaskDeathHook taskDeathHook;
 __gshared TaskIpcReadyHook taskIpcReady;
+__gshared TaskGfxReadyHook taskGfxReady;
 
 extern(C):
 
@@ -999,6 +1003,9 @@ bool taskRunnable(const(Task)* t, ulong nowNs) @nogc nothrow
         case TaskState.WaitIpc:
             return (t.wakeNs != ulong.max && nowNs >= t.wakeNs) ||
                 (taskIpcReady !is null && taskIpcReady(t));
+        case TaskState.WaitGfx:
+            return (t.wakeNs != ulong.max && nowNs >= t.wakeNs) ||
+                (taskGfxReady !is null && taskGfxReady(t));
         case TaskState.WaitJoin:
             for (uint i = 1; i < taskSlots; i++)
             {
@@ -1386,6 +1393,8 @@ void procPrintTasks() @nogc nothrow
                     state = "key".ptr;
                 else if (!p.exiting && t.state == TaskState.WaitIpc)
                     state = "ipc".ptr;
+                else if (!p.exiting && t.state == TaskState.WaitGfx)
+                    state = "gfx".ptr;
             }
         }
         cprintf("%c %u  %s  %llu s  %u  %u  %s", (fgTask is taskAt(i)) ? '*' : ' ',
