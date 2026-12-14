@@ -19,6 +19,8 @@ private __gshared immutable(char)[] base64Map = [
     'w', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '+', '/'
 ];
 
+extern(C):
+
 size_t base64EncodeBufferSize(const(ubyte)[] input) @nogc nothrow
 {
     return ((input.length + 2) / 3) * 4;
