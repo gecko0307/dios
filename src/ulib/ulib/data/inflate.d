@@ -22,6 +22,7 @@
  *   3. This notice may not be removed or altered from any source
  *      distribution.
  */
+module ulib.data.inflate;
 
 /**
  * Status codes returned.
@@ -34,14 +35,14 @@ enum: tinf_error_code
     TINF_BUF_ERROR  = -5  // Not enough room for output
 }
 
-struct tinf_tree
+private struct tinf_tree
 {
     ushort[16] counts;   // Number of codes with a given length
     ushort[288] symbols; // Symbols sorted by code
     int max_sym;
 }
 
-struct tinf_data
+private struct tinf_data
 {
     const(ubyte)* source;
     const(ubyte)* source_end;
@@ -59,14 +60,14 @@ struct tinf_data
 
 // Utility functions
 
-uint read_le16(const(ubyte)* p)
+private uint read_le16(const(ubyte)* p) nothrow @nogc
 {
     return (cast(uint)p[0])
          | (cast(uint)p[1] << 8);
 }
 
 // Build fixed Huffman trees
-void tinf_build_fixed_trees(tinf_tree* lt, tinf_tree* dt)
+private void tinf_build_fixed_trees(tinf_tree* lt, tinf_tree* dt) nothrow @nogc
 {
     int i;
 
@@ -102,7 +103,7 @@ void tinf_build_fixed_trees(tinf_tree* lt, tinf_tree* dt)
 }
 
 // Given an array of code lengths, build a tree
-int tinf_build_tree(tinf_tree* t, const(ubyte)* lengths, uint num)
+private int tinf_build_tree(tinf_tree* t, const(ubyte)* lengths, uint num) nothrow @nogc
 {
     ushort[16] offs;
     uint i, num_codes, available;
@@ -170,7 +171,7 @@ int tinf_build_tree(tinf_tree* t, const(ubyte)* lengths, uint num)
 
 // Decode functions
 
-void tinf_refill(tinf_data* d, int num)
+private void tinf_refill(tinf_data* d, int num) nothrow @nogc
 {
     assert(num >= 0 && num <= 32);
 
@@ -187,7 +188,7 @@ void tinf_refill(tinf_data* d, int num)
     assert(d.bitcount <= 32);
 }
 
-uint tinf_getbits_no_refill(tinf_data* d, int num)
+private uint tinf_getbits_no_refill(tinf_data* d, int num) nothrow @nogc
 {
     uint bits;
 
@@ -204,20 +205,20 @@ uint tinf_getbits_no_refill(tinf_data* d, int num)
 }
 
 // Get num bits from source stream
-uint tinf_getbits(tinf_data* d, int num)
+private uint tinf_getbits(tinf_data* d, int num) nothrow @nogc
 {
     tinf_refill(d, num);
     return tinf_getbits_no_refill(d, num);
 }
 
 // Read a num bit value from stream and add base
-uint tinf_getbits_base(tinf_data* d, int num, int base)
+private uint tinf_getbits_base(tinf_data* d, int num, int base) nothrow @nogc
 {
     return base + (num ? tinf_getbits(d, num) : 0);
 }
 
 // Given a data stream and a tree, decode a symbol
-int tinf_decode_symbol(tinf_data* d, const(tinf_tree)* t)
+private int tinf_decode_symbol(tinf_data* d, const(tinf_tree)* t) nothrow @nogc
 {
     int base = 0, offs = 0;
     int len;
@@ -254,7 +255,7 @@ int tinf_decode_symbol(tinf_data* d, const(tinf_tree)* t)
 }
 
 // Given a data stream, decode dynamic trees from it
-int tinf_decode_trees(tinf_data* d, tinf_tree* lt, tinf_tree* dt)
+private int tinf_decode_trees(tinf_data* d, tinf_tree* lt, tinf_tree* dt) nothrow @nogc
 {
     ubyte[288 + 32] lengths;
 
@@ -372,7 +373,7 @@ int tinf_decode_trees(tinf_data* d, tinf_tree* lt, tinf_tree* dt)
 // Block inflate functions
 
 // Given a stream and two trees, inflate a block of data
-int tinf_inflate_block_data(tinf_data* d, tinf_tree* lt, tinf_tree* dt)
+private int tinf_inflate_block_data(tinf_data* d, tinf_tree* lt, tinf_tree* dt) nothrow @nogc
 {
     // Extra bits and base tables for length codes
     static immutable(ubyte)[30] length_bits = [
@@ -457,7 +458,7 @@ int tinf_inflate_block_data(tinf_data* d, tinf_tree* lt, tinf_tree* dt)
 }
 
 // Inflate an uncompressed block of data
-int tinf_inflate_uncompressed_block(tinf_data* d)
+private int tinf_inflate_uncompressed_block(tinf_data* d) nothrow @nogc
 {
     uint length, invlength;
 
@@ -494,7 +495,7 @@ int tinf_inflate_uncompressed_block(tinf_data* d)
 }
 
 // Inflate a block of data compressed with fixed Huffman trees
-int tinf_inflate_fixed_block(tinf_data* d)
+private int tinf_inflate_fixed_block(tinf_data* d) nothrow @nogc
 {
     // Build fixed Huffman trees
     tinf_build_fixed_trees(&d.ltree, &d.dtree);
@@ -504,7 +505,7 @@ int tinf_inflate_fixed_block(tinf_data* d)
 }
 
 // Inflate a block of data compressed with dynamic Huffman trees
-int tinf_inflate_dynamic_block(tinf_data* d)
+private int tinf_inflate_dynamic_block(tinf_data* d) nothrow @nogc
 {
     // Decode trees from stream
     int res = tinf_decode_trees(d, &d.ltree, &d.dtree);
@@ -518,14 +519,18 @@ int tinf_inflate_dynamic_block(tinf_data* d)
 
 // Public functions
 
+extern(C):
+
+/*
 // Initialize global (static) data
-void tinf_init()
+void tinf_init() nothrow @nogc
 {
     return;
 }
+*/
 
 // Inflate stream from source to dest
-int tinf_uncompress(void* dest, uint* destLen, const(void)* source, uint sourceLen)
+int tinf_uncompress(void* dest, uint* destLen, const(void)* source, uint sourceLen) nothrow @nogc
 {
     tinf_data d;
     int bfinal;

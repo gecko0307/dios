@@ -33,6 +33,8 @@ module ulib.data.adler32;
 enum A32_BASE = 65521;
 enum A32_NMAX = 5552;
 
+extern(C):
+
 uint adler32(const(void)* data, uint length) nothrow @nogc
 {
     auto buf = cast(const(ubyte)*)data;

@@ -35,4 +35,5 @@ public
     import ulib.data.inflate;
     import ulib.data.json;
     import ulib.data.varint;
+    import ulib.data.zlib;
 }
