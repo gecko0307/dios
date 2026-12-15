@@ -53,6 +53,9 @@ module main;
  * characters as the window is wide only to show it, so when the window is resized the lines wrap again
  * at the new width: nothing is cut off, and lines that were wrapped are joined again.
  *
+ * Left and Right arrow keys move the cursor inside the command line; characters are inserted at the
+ * cursor and Backspace deletes the one before it.
+ *
  * Up and Down arrow keys bring back the commands that were run (the last CMD_HISTORY of them, the same
  * one in a row is kept once): Up goes back, Down forward, and past the newest one is the line that was
  * being typed.
@@ -131,6 +134,8 @@ __gshared int lastTotal;   // the number of rows of all text when the view was l
 
 __gshared char[LINE_MAX] line;
 __gshared uint lineLen;
+__gshared uint linePos;    // where the cursor is in `line` (0..lineLen); the line is ASCII, so bytes = characters
+__gshared uint promptLen;  // bytes of the prompt at the start of `cur` while the command line is shown
 
 __gshared char[LINE_MAX * CMD_HISTORY] cmds; // the commands that were run, the oldest first
 __gshared uint[CMD_HISTORY] cmdLens;
@@ -535,12 +540,26 @@ void showPrompt() @nogc nothrow
     if (curLen != 0)
         termNewline();                  // the program's last line had no newline
     termPutString("> ");
+    promptLen = curLen;
 }
 
 void prompt() @nogc nothrow
 {
     lineLen = 0;
+    linePos = 0;
     showPrompt();
+}
+
+/// Shows the command line (`line`) after the prompt, with the cursor at linePos.
+void redrawLine() @nogc nothrow
+{
+    if (parked)
+        return;                         // unparkInput() draws it when the output is done
+    curLen = promptLen;
+    for (uint i = 0; i < lineLen; i++)
+        cur[curLen++] = line[i];
+    curPos = promptLen + linePos;
+    dirty = true;
 }
 
 // Output of a background program arrives while the user may be typing: take the prompt and the
@@ -562,8 +581,7 @@ void unparkInput() @nogc nothrow
         return;
     parked = false;
     showPrompt();
-    for (uint i = 0; i < lineLen; i++)
-        termPutChar(cast(ubyte)line[i]);
+    redrawLine();
 }
 
 /// "[id] text" at the cursor, which must be at the start of a line.
@@ -781,16 +799,11 @@ void cmdAdd() @nogc nothrow
 /// Replaces what is typed on the command line with text.
 void setLine(const(char)* text, uint n) @nogc nothrow
 {
-    while (lineLen > 0)
-    {
-        lineLen--;
-        termPutChar(8);
-    }
+    lineLen = 0;
     for (uint i = 0; i < n && lineLen + 1 < LINE_MAX; i++)
-    {
         line[lineLen++] = text[i];
-        termPutChar(cast(ubyte)text[i]);
-    }
+    linePos = lineLen;
+    redrawLine();
 }
 
 /// Up (dir < 0) or Down (dir > 0) was pressed.
@@ -939,6 +952,8 @@ enum int SC_END  = 0x4F;
 enum int SC_PGDN = 0x51;
 enum int SC_UP   = 0x48;
 enum int SC_DOWN = 0x50;
+enum int SC_LEFT  = 0x4B;
+enum int SC_RIGHT = 0x4D;
 
 /// A key press as ugetkey() of a program returns it: ASCII (Enter = 10) or KEY_*; -1 for none.
 int programKey(const(GfxEvent)* ev) @nogc nothrow
@@ -951,8 +966,8 @@ int programKey(const(GfxEvent)* ev) @nogc nothrow
             case 0x35: return '/';
             case SC_UP:   return KEY_UP;
             case SC_DOWN: return KEY_DOWN;
-            case 0x4B:    return KEY_LEFT;
-            case 0x4D:    return KEY_RIGHT;
+            case SC_LEFT:  return KEY_LEFT;
+            case SC_RIGHT: return KEY_RIGHT;
             case SC_HOME: return KEY_HOME;
             case SC_END:  return KEY_END;
             case 0x53:    return KEY_DELETE;
@@ -1000,6 +1015,7 @@ void handleKey(const(GfxEvent)* ev) @nogc nothrow
         else
         {
             lineLen = 0;
+            linePos = 0;
             cmdPos = cmdCount;
             showPrompt();
         }
@@ -1032,6 +1048,21 @@ void handleKey(const(GfxEvent)* ev) @nogc nothrow
         cmdStep(ev.a == SC_UP ? -1 : 1);
         return;
     }
+    if (!busy && (ev.c & (GFX_MOD_EXT | GFX_MOD_CTRL | GFX_MOD_SHIFT)) == GFX_MOD_EXT &&
+        (ev.a == SC_LEFT || ev.a == SC_RIGHT))
+    {
+        if (viewOff != 0)
+        {
+            viewOff = 0;
+            dirty = true;
+        }
+        if (ev.a == SC_LEFT && linePos > 0)
+            linePos--;
+        else if (ev.a == SC_RIGHT && linePos < lineLen)
+            linePos++;
+        redrawLine();
+        return;
+    }
     if (busy || (ev.c & (GFX_MOD_CTRL | GFX_MOD_EXT)) != 0)
         return;
     if (viewOff != 0)
@@ -1044,16 +1075,20 @@ void handleKey(const(GfxEvent)* ev) @nogc nothrow
         runLine();
     else if (c == 8)
     {
-        if (lineLen > 0)
+        if (linePos > 0)
         {
+            memmove(line.ptr + linePos - 1, line.ptr + linePos, lineLen - linePos);
+            linePos--;
             lineLen--;
-            termPutChar(8);
+            redrawLine();
         }
     }
     else if (c >= 32 && c < 127 && lineLen + 1 < LINE_MAX)
     {
-        line[lineLen++] = cast(char)c;
-        termPutChar(cast(ubyte)c);
+        memmove(line.ptr + linePos + 1, line.ptr + linePos, lineLen - linePos);
+        line[linePos++] = cast(char)c;
+        lineLen++;
+        redrawLine();
     }
 }
 

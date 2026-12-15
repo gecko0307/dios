@@ -1,3 +1,10 @@
+DIOS 0.23.0 - TBD
+-----------------
+- **ulib**:
+  - Quoted arguments support
+- **GTerm**:
+  - Changing cursor position with arrow keys.
+
 DIOS 0.22.0 - 15 Dec, 2026
 --------------------------
 - **Kernel**:

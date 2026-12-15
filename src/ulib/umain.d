@@ -28,6 +28,7 @@ module umain;
 /*
  * D runtime entry point.
  * Allocates an arguments array and calls compiler-generated `_Dmain`.
+ * Arguments are separated by whitespace; quotes ("..." or '...') keep spaces inside one argument (see scanArg).
  */
 
 import ulib.core.process;
@@ -41,6 +42,52 @@ private void skipSpaces(ref const(char)* p) @nogc nothrow
 {
     while (*p && isWhitespace(*p))
         ++p;
+}
+
+/*
+ * Reads one argument starting at `p` (which is not whitespace or the end), advances `p` past it,
+ * and returns its length. If `dst` is not null, the argument is written there (without a terminator).
+ *
+ * Quoting rules:
+ *   "..." and '...'  group characters, whitespace included, into the same argument. The other kind of
+ *                    quote is an ordinary character inside. The quotes themselves are removed.
+ *   \" \' \\          a backslash before a quote or another backslash gives that character literally
+ *                    (outside single quotes). Any other backslash is kept as is, so "C:\dir" works.
+ *   ""               an empty argument.
+ * An unterminated quote runs to the end of the string.
+ * Adjacent pieces form one argument: a"b c"d is a single argument "ab cd".
+ */
+private size_t scanArg(ref const(char)* p, char* dst) @nogc nothrow
+{
+    size_t len = 0;
+    char quote = 0; // the quote that is open, or 0
+    while (*p)
+    {
+        char c = *p;
+        if (quote == 0 && isWhitespace(c))
+            break;
+        ++p;
+
+        if (quote != '\'' && c == '\\' && (*p == '"' || *p == '\'' || *p == '\\'))
+        {
+            c = *p++;               // escaped character: taken literally
+        }
+        else if (quote == 0 && (c == '"' || c == '\''))
+        {
+            quote = c;              // the quote is not part of the argument
+            continue;
+        }
+        else if (quote != 0 && c == quote)
+        {
+            quote = 0;
+            continue;
+        }
+
+        if (dst)
+            dst[len] = c;
+        ++len;
+    }
+    return len;
 }
 
 extern(C) int _Dmain(string[] args) @nogc nothrow;
@@ -64,12 +111,7 @@ extern(C) int umain(const(char)* rawArgs)
         if (!*p)
             break;
         ++argc;
-        ++charsSize; // the terminating zero byte of the argument
-        while (*p && !isWhitespace(*p))
-        {
-            ++charsSize;
-            ++p;
-        }
+        charsSize += scanArg(p, null) + 1; // + the terminating zero byte of the argument
     }
 
     string[] argv;
@@ -97,11 +139,8 @@ extern(C) int umain(const(char)* rawArgs)
             if (!*p)
                 break;
             char* start = dst;
-            while (*p && !isWhitespace(*p))
-            {
-                *dst++ = *p++;
-            }
-            size_t len = cast(size_t)(dst - start);
+            size_t len = scanArg(p, dst);
+            dst += len;
             *dst++ = '\0';
             argv[index++] = cast(string)start[0..len];
         }
