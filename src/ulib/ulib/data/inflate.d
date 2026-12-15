@@ -535,7 +535,7 @@ int tinf_uncompress(void* dest, uint* destLen, const(void)* source, uint sourceL
     tinf_data d;
     int bfinal;
 
-    // Initialise data
+    // Initialize data
     d.source = cast(const(ubyte)*)source;
     d.source_end = d.source + sourceLen;
     d.tag = 0;
