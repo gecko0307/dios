@@ -1,8 +1,9 @@
-DIOS 0.22.0 - TBD
------------------
+DIOS 0.22.0 - 15 Dec, 2026
+--------------------------
 - **Kernel**:
   - Relative mouse mode support. New system call `SYS_GFX_SERVER_MOUSE_MODE`
   - Key release events (`GFX_MOD_RELEASE`)
+  - `if/else` blocks in the shell script interpreter
 - **ulib**:
   - New function `ugfxServerSetMouseMode`
   - New `Window` properties `relMouseMode`, `keyEvents`, `keyDown`
