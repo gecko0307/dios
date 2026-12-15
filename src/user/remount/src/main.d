@@ -103,7 +103,7 @@ int main(string[] args)
     int r = upartRemount(slot, mountFlags);
     if (r == slot)
     {
-        printFmtLn("Remounted partition \"{0}\" {1}", name, rw ? "read-write" : "read-only");
+        printFmtLn("Remounted \"{0}\" {1}", name, rw ? "read-write" : "read-only");
         return 0;
     }
     

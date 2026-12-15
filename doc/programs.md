@@ -10,7 +10,7 @@ System information:
 
 Process management:
 
-- `admin LEVEL PROGRAM [ARGS]` - executes a program with a raised privilege level. `LEVEL` can be `-1` or `-2` (see [privilege_levels.md](privilege_levels.md) for details)
+- `admin LEVEL PROGRAM [ARGS]` - executes a program with a raised privilege level. `LEVEL` can be `-1` or `-2` (see [privilege_levels.md](privilege_levels.md) for details). Useful to execute programs that don't raise their level themselves
 - `programs` - list the programs in `/bin`
 
 Files:
@@ -26,8 +26,11 @@ Files:
 - `write PATH TEXT` - replace file's content by TEXT
 - `append PATH TEXT` - add a line to the file
 - `file PATH [OFFSET]` - prints a text file, optionally starting at a byte offset
-- `mount PARTITION NAME [r|rw]` - mounts a partition to the filesystem under a mount point `/mnt/NAME`. Requires privilege level 2
-- `umount PARTITION|NAME` - unmounts a partition (or a mount point name). Requires privilege level 2
+- `mount PARTITION NAME [r|rw]` - mounts a partition to the filesystem under a mount point `/mnt/NAME`. **Requires privilege level 2**
+- `umount PARTITION|NAME` - unmounts a partition (or a mount point name). **Requires privilege level 2**
+- `remount NAME r|rw` - remounts a partition (or a mount point) with new access flags. **Requires privilege level 2**
+- `root PARTITION|NAME` - makes a mounted partition/mount point the filesystem root. **Requires privilege level 2**
+- `unroot` - resets the filesystem root to default which is currently always the RAM FS. **Requires privilege level 2**
 
 Time:
 
