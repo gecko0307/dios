@@ -394,6 +394,18 @@ int main(string[] args)
     windowSetKeyEvents(&win, true); // key releases, for windowKeyDown()
     windowSetRelMouseMode(&win, true); // the pointer is captured, GFX_EV_MOUSE_REL gives movement
 
+    if (!win.serverRunning)
+        uputs("Warning: no graphics server running\n");
+    else
+    {
+        GfxInfo gfxInfo;
+        ugfxInfo(&gfxInfo);
+        // Put the window to the center of the screen
+        int windowX = gfxInfo.width / 2 - VIDEO_WIDTH / 2;
+        int windowY = gfxInfo.height / 2 - VIDEO_HEIGHT / 2;
+        windowSetPosition(&win, windowX, windowY);
+    }
+
     for (uint x = 0; x < VIDEO_WIDTH; x++)
         xmap[x] = cast(ushort)(x * REAL_WIDTH / VIDEO_WIDTH);
 
