@@ -28,6 +28,7 @@ DEALINGS IN THE SOFTWARE.
 module ulib.math.angles;
 
 import ulib.core.traits;
+import ulib.math.constants;
 import ulib.math.base;
 
 /**
