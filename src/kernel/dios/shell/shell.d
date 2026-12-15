@@ -57,12 +57,12 @@ import dios._version;
 enum size_t SHELL_LINE_CAPACITY = 128;
 enum size_t SHELL_HISTORY_CAPACITY = 16;
 
-immutable string[48] SHELL_COMMANDS = [
+immutable string[51] SHELL_COMMANDS = [
     "help", "memmap", "hexdump", "irq", "irqstat", "pci", "history", "dmesg", "crash",
     "net", "ping", "nslookup", "udp", "usb", "disk", "ptable", "padd",
     "pdel", "makebootable", "mkfs", "sync", "cd", "mount", "remount", "umount", "rmount", "copytree",
     "run", "ps", "kill", "fg", "gfx", "passwd", "exec", "clear", "acpi", 
-    "set", "unset", "read", "confirm", "shift", "exit", "if",
+    "set", "unset", "read", "confirm", "shift", "exit", "if", "elif", "else", "fi",
     "for", "while", "done", "break", "continue"
 ];
 
@@ -1751,13 +1751,20 @@ const(char)* shellCondition(const(char)* args, bool* holds) @nogc nothrow
 }
 
 // if A OP B COMMAND: run COMMAND if the test holds (see shellCondition).
-// Quote the operands ("$X"), so that an empty one stays a word. No else, no nested if: put
-// anything bigger into a script of its own and 'exec' it.
+// Quote the operands ("$X"), so that an empty one stays a word. This one-line form has no else and
+// COMMAND cannot be another 'if'. For more, a script file ('exec') can use blocks, see "if blocks" below.
 void shellIf(const(char)* args) @nogc nothrow
 {
     bool holds = false;
     const(char)* p = shellCondition(args, &holds);
-    if (p is null || *p == 0)
+    if (p !is null && *p == 0)
+    {
+        // A valid test and nothing after it: that is the head of a block, which only a script can have
+        cmdStatus = 2;
+        cprintf("if: a block ('if A OP B', lines, 'else', lines, 'fi') only works in a script file ('exec')\n");
+        return;
+    }
+    if (p is null)
     {
         cmdStatus = 2;
         cprintf("Usage: if A OP B COMMAND   (OP: ==  !=  startswith  !startswith  contains  !contains; quote the operands: if \"$X\" == \"y\" ...)\n");
@@ -1866,6 +1873,189 @@ void scriptError(ScriptFrame* f, const(char)* message) @nogc nothrow
     cprintf("%s: %s\n", f.path.ptr, message);
     cmdStatus = 2;
     f.stop = true;
+}
+
+// if blocks (scripts only)
+//
+//     if A OP B                    the test alone on the line opens a block; with a COMMAND after it,
+//         commands                 it is the one-line form (shellIf) and no block
+//     elif A OP B                  any number of these
+//         commands
+//     else                         at most one
+//         commands
+//     fi
+//
+// The tests are those of 'if' and 'while' (shellCondition). Blocks nest, and contain loops (and the other
+// way round) as long as each one is closed where it was opened. 'break' and 'continue' work inside them.
+//
+// A running block needs no state: the lines of a branch are executed as they come. When the test of an
+// 'if' or 'elif' fails, the script goes on after the next 'elif' (which is tested in turn), after the 'else',
+// or after the 'fi'. When a branch that was run ends at an 'elif' or 'else', the rest of the block is skipped,
+// up to its 'fi'. The skipping finds the right 'fi' by counting the blocks opened in between.
+// For that, a line decides whether it opens a block by its text as written, before variables are expanded:
+// quote the operands ("$X"), so that the number of words does not depend on the values.
+
+enum int SCRIPT_IF_ELIF = 0;
+enum int SCRIPT_IF_ELSE = 1;
+enum int SCRIPT_IF_FI = 2;
+
+enum int SCRIPT_IF_OK = 0;
+enum int SCRIPT_IF_NO_FI = 1;               // the block is never closed
+enum int SCRIPT_IF_BAD_ORDER = 2;           // 'else' or 'elif' after an 'else'
+
+// Does the line [ls, le), which starts with the word 'if', open a block? That is, is it a test and nothing
+// else? Something that is not a valid test counts too, so that running it reports the mistake.
+bool scriptIfIsBlock(const(char)* buf, size_t ls, size_t le) @nogc nothrow
+{
+    char[SCRIPT_LINE_MAX] text;
+    size_t n = le - ls;
+    if (n >= text.length)
+        return false;                                   // too long to be run at all: left to the one-line path
+    for (size_t i = 0; i < n; i++)
+        text[i] = buf[ls + i];
+    text[n] = 0;
+    bool holds = false;
+    const(char)* rest = shellCondition(text.ptr + 2, &holds);
+    return rest is null || *rest == 0;
+}
+
+// Is everything after the first `keywordLen` characters of the line [ls, le) blank?
+bool scriptLineAlone(const(char)* buf, size_t ls, size_t le, size_t keywordLen) @nogc nothrow
+{
+    for (size_t i = ls + keywordLen; i < le; i++)
+        if (buf[i] != ' ' && buf[i] != '\t')
+            return false;
+    return true;
+}
+
+// Look through the rest of a block, from `pos` (the line after its 'if', 'elif' or 'else' line), for
+//   - the first 'elif', 'else' or 'fi' of the block itself (not of one inside it): *kind, with the line
+//     starting at *at and the one after it at *after;
+//   - the 'fi' that ends the block: the line after it is *fiAfter.
+// `afterElse`: an 'else' has been seen already (we are in its branch), so another 'else' or an 'elif'
+// is a mistake.
+int scriptScanIf(const(char)* buf, size_t size, size_t pos, bool afterElse,
+                 int* kind, size_t* at, size_t* after, size_t* fiAfter) @nogc nothrow
+{
+    uint depth = 0;
+    bool sawElse = afterElse;
+    bool found = false;
+    while (pos < size)
+    {
+        size_t ls, le;
+        size_t lineStart = pos;
+        size_t next = scriptLineAt(buf, size, pos, &ls, &le);
+        if (le > ls && buf[ls] != '#')
+        {
+            if (scriptLineIs(buf, ls, le, "if"))
+            {
+                if (scriptIfIsBlock(buf, ls, le))
+                    depth++;
+            }
+            else if (scriptLineIs(buf, ls, le, "fi"))
+            {
+                if (depth == 0)
+                {
+                    if (!found)
+                    {
+                        *kind = SCRIPT_IF_FI;
+                        *at = lineStart;
+                        *after = next;
+                    }
+                    *fiAfter = next;
+                    return SCRIPT_IF_OK;
+                }
+                depth--;
+            }
+            else if (depth == 0 && (scriptLineIs(buf, ls, le, "else") || scriptLineIs(buf, ls, le, "elif")))
+            {
+                bool isElse = buf[ls + 2] == 's';       // "else" or "elif"
+                if (sawElse)
+                    return SCRIPT_IF_BAD_ORDER;
+                if (isElse)
+                    sawElse = true;
+                if (!found)
+                {
+                    found = true;
+                    *kind = isElse ? SCRIPT_IF_ELSE : SCRIPT_IF_ELIF;
+                    *at = lineStart;
+                    *after = next;
+                }
+            }
+        }
+        pos = next;
+    }
+    return SCRIPT_IF_NO_FI;
+}
+
+void scriptIfError(ScriptFrame* f, int result) @nogc nothrow
+{
+    if (result == SCRIPT_IF_BAD_ORDER)
+        scriptError(f, "'else' or 'elif' after an 'else'");
+    else
+        scriptError(f, "'if' without a 'fi'");
+}
+
+// An 'if' line that opens a block: [ls, le) is the line, `next` the one after it. Tests it, then tests the
+// 'elif' lines one after another until a branch is found to run. Returns the position of the line to run next.
+size_t scriptIfLine(ScriptFrame* f, const(char)* buf, size_t size, size_t ls, size_t le, size_t next) @nogc nothrow
+{
+    bool isElif = false;
+    for (;;)
+    {
+        int n = scriptExpand(f, buf + ls, le - ls, f.line[]);
+        if (n < 0)
+        {
+            scriptError(f, "a line is too long once its variables are expanded");
+            return next;
+        }
+        bool holds = false;
+        const(char)* rest = shellCondition(f.line.ptr + (isElif ? 4 : 2), &holds);
+        if (rest is null || *rest != 0)
+        {
+            if (isElif)
+                scriptError(f, "usage: elif A OP B   (quote the operands: elif \"$X\" == \"y\")");
+            else
+                scriptError(f, "usage: if A OP B   (quote the operands: if \"$X\" == \"y\")");
+            return next;
+        }
+        cmdStatus = 0;                                  // the status of a successful test
+
+        // Look at the whole block even when this branch runs, so that a missing 'fi' is found at once
+        int kind;
+        size_t at, after, fiAfter;
+        int r = scriptScanIf(buf, size, next, false, &kind, &at, &after, &fiAfter);
+        if (r != SCRIPT_IF_OK)
+        {
+            scriptIfError(f, r);
+            return next;
+        }
+        if (holds)
+            return next;
+        if (kind == SCRIPT_IF_FI)
+            return fiAfter;
+        if (kind == SCRIPT_IF_ELSE)
+            return after;
+
+        // An 'elif': test it the same way
+        next = scriptLineAt(buf, size, at, &ls, &le);
+        isElif = true;
+    }
+}
+
+// An 'elif' or 'else' line reached by running the lines above it: that branch is done, so skip the
+// rest of the block. `next` is the line after it. Returns the line after the block's 'fi'.
+size_t scriptSkipToFi(ScriptFrame* f, const(char)* buf, size_t size, size_t next, bool isElse) @nogc nothrow
+{
+    int kind;
+    size_t at, after, fiAfter;
+    int r = scriptScanIf(buf, size, next, isElse, &kind, &at, &after, &fiAfter);
+    if (r != SCRIPT_IF_OK)
+    {
+        scriptIfError(f, r);
+        return next;
+    }
+    return fiAfter;
 }
 
 // A 'for', 'while' or 'done' line (kind). `here` is where the line starts, `next` the line after it.
@@ -2091,6 +2281,22 @@ bool shellRunScript(const(char)* path, const(char)** args = null, uint argc = 0)
             pos = scriptLoopLine(frame, buf, cast(size_t)off, SCRIPT_LINE_WHILE, here, ls, le, pos);
         else if (scriptLineIs(buf, ls, le, "done"))
             pos = scriptLoopLine(frame, buf, cast(size_t)off, SCRIPT_LINE_DONE, here, ls, le, pos);
+        else if (scriptLineIs(buf, ls, le, "if") && scriptIfIsBlock(buf, ls, le))
+            pos = scriptIfLine(frame, buf, cast(size_t)off, ls, le, pos);
+        else if (scriptLineIs(buf, ls, le, "elif"))
+            pos = scriptSkipToFi(frame, buf, cast(size_t)off, pos, false);  // the branch above has run
+        else if (scriptLineIs(buf, ls, le, "else"))
+        {
+            if (!scriptLineAlone(buf, ls, le, 4))
+                scriptError(frame, "'else' takes no arguments");
+            else
+                pos = scriptSkipToFi(frame, buf, cast(size_t)off, pos, true);  // the branch above has run
+        }
+        else if (scriptLineIs(buf, ls, le, "fi"))
+        {
+            if (!scriptLineAlone(buf, ls, le, 2))
+                scriptError(frame, "'fi' takes no arguments");
+        }
         else
         {
             int n = scriptExpand(frame, buf + ls, le - ls, frame.line[]);
@@ -2630,7 +2836,8 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         shellLoopControl(true);
     else if (shellEquals(shellLine.ptr, "continue"))
         shellLoopControl(false);
-    else if (shellEquals(shellLine.ptr, "for") || shellEquals(shellLine.ptr, "while") || shellEquals(shellLine.ptr, "done"))
+    else if (shellEquals(shellLine.ptr, "for") || shellEquals(shellLine.ptr, "while") || shellEquals(shellLine.ptr, "done") ||
+             shellEquals(shellLine.ptr, "elif") || shellEquals(shellLine.ptr, "else") || shellEquals(shellLine.ptr, "fi"))
     {
         cmdStatus = 1;
         cprintf("%s: only works in a script file ('exec')\n", shellLine.ptr);

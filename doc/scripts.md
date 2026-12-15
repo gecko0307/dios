@@ -21,11 +21,25 @@ echo "Hello, ${NAME}!"
 confirm -d n "Are you sure?"
 ```
 
-## Conditional execution
+## Conditional Execution
+
+One-line `if`:
 
 ```
 if "$1" == "foo" echo "bar"
 if "$2" !startswith "-" exit
+```
+
+`if/else` blocks:
+
+```
+if "$X" == "a"
+    echo first
+elif "$X" == "b"
+    echo second
+else
+    echo other
+fi
 ```
 
 ## For/While Loops
