@@ -10,8 +10,10 @@ echo "Available SATA disks:"
 disk sata
 echo "----------------------"
 read -d "${1:-sata0}" DISK "On which disk do you want to install the system?"
-if "${DISK}" !startswith "sata" echo "Only SATA disks can be used for installation."
-if "${DISK}" !startswith "sata" exit
+if "${DISK}" !startswith "sata"
+    echo "Only SATA disks can be used for installation."
+    exit
+fi
 echo "This will ERASE disk ${DISK}."
 confirm -d n "Continue?"
 echo "----------------------"
