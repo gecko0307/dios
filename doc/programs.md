@@ -10,7 +10,7 @@ System information:
 
 Process management:
 
-- `admin LEVEL PROGRAM [ARGS]` - executes a program with a raised privilege level. `LEVEL` can be `-1` or `-2` (see [privilege_levels.md](privilege_levels.md) for details). Useful to execute programs that don't raise their level themselves
+- `admin LEVEL PROGRAM [ARGS]` - executes a program with a raised privilege level. `LEVEL` can be `-1` or `-2` (see [privilege_levels.md](privilege_levels.md) for details). Useful to execute programs that don't raise their level themselves; otherwise it is not necessary
 - `programs` - list the programs in `/bin`
 
 Files:
