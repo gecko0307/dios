@@ -93,7 +93,7 @@ int main(string[] args)
             printFmtLn("umount: \"{0}\" is not mounted", name);
             break;
         case MNT_EBUSY:
-            printFmtLn("umount: /mnt/{0} is mounted as the root", name);
+            printFmtLn("umount: /mnt/{0} is root, cannot unmount. Unroot it first", name);
             break;
         case MNT_EPERM:
             printFmtLn("umount: operation is not permitted. Run with privilege level 2");

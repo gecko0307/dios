@@ -2,7 +2,7 @@
 
 DIOS stands for *Desktop-oriented Independent Operating System*. It is a minimalistic multi-tasking x86_64 OS written in [D language](https://dlang.org) with some small parts in NASM assembly, and it allows to write user applications in D as well. It is tested on a real hardware and emulators like VirtualBox and QEMU.
 
-DIOS is an experimental platform for exploring system software architecture. It does not replicate either Unix or Windows. While some parts of the system are modeled after Unix and others are inspired by Windows, these design choices are primarily intended to maintain familiarity with existing systems and provide a better user experience. DIOS adopts proven concepts where appropriate, but its goal is not to create a complete clone of any existing operating system.
+DIOS is an experimental platform for exploring system software architecture. It does not replicate either Unix or Windows. While some parts of the system are modeled after Unix and others are inspired by Windows, these design choices are primarily intended to maintain familiarity with existing systems and provide a better user experience.
 
 You can use DIOS as a basis for creating your own OS! PRs implementing new features are welcome.
 
@@ -47,7 +47,7 @@ Kernel:
 - RAM filesystem image loaded from a TAR archive (`rootfs.tar`) provided by the bootloader
 - SATA disk partitioning and FAT32 formatting
 - Built-in VBoxVGA driver with dynamic screen resizing - no need to install VirtualBox Guest Additions
-- Ethernet interface + Realtek RTL8168 and Intel e1000 drivers
+- Ethernet interface; Realtek RTL8168 and Intel e1000 drivers
 - IPv4, DHCP, ICMP, UDP, DNS
 
 Userland:
