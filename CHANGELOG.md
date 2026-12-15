@@ -3,7 +3,9 @@ DIOS 0.23.0 - TBD
 - **ulib**:
   - Quoted arguments support
 - **GTerm**:
-  - Changing cursor position with arrow keys.
+  - Changing cursor position with arrow keys
+- **New programs**:
+  - `remount`, `root`, `unroot`.
 
 DIOS 0.22.0 - 15 Dec, 2026
 --------------------------
