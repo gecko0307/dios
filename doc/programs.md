@@ -51,6 +51,7 @@ Desktop applications:
 - `blackboard` - a tiny sketching application
 - `clock` - a desktop digital clock
 - `truetype PATH` - TrueType font demonstration
+- `minigl` - [MiniGL](https://github.com/gecko0307/minigl) software rasterization demo
 
 Networking:
 
