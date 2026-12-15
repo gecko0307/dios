@@ -1,4 +1,4 @@
-DIOS 0.22.0 - 15 Dec, 2026
+DIOS 0.22.0 - 16 Dec, 2026
 --------------------------
 - **Kernel**:
   - Relative mouse mode support. New system call `SYS_GFX_SERVER_MOUSE_MODE`
