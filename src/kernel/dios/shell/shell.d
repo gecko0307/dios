@@ -565,7 +565,7 @@ void shellDisk(const(char)* args) @nogc nothrow
     if (blockDevCount == 0)
     {
         cmdStatus = 1;
-        cprintf("No disks found (USB mass storage and AHCI/SATA are supported; see 'usb').\n");
+        cprintf("No disks found\n");
         return;
     }
     uint matched = 0;

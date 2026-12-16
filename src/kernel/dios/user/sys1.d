@@ -273,15 +273,15 @@ private void mntCopyStr(char* dst, size_t cap, const(char)* src) @nogc nothrow
 }
 
 /**
- * `SYS_PART_INFO`. Retrieves information about partition `index` into the `UserPartInfo` structure. Requires level 2.
+ * `SYS_PART_INFO`. Retrieves information about partition `index` into the `UserPartInfo` structure.
  * Returns 0, or `MNT_EINVAL` if `index` is past the end of the table, or `MNT_EPERM` / `MNT_EFAULT`.
  * A hole in the table gives 0 with only PART_VALID missing from the flags.
  * The volume ID of a volume that is not mounted is read from its boot sector, so this can touch the disk.
  */
 long sysPartInfo(ulong index, ulong out_) @nogc nothrow
 {
-    if (!opAllowed(Op.MountInfo))
-        return MNT_EPERM;
+    //if (!opAllowed(Op.MountInfo))
+    //    return MNT_EPERM;
     if (!procUserOk(out_, UserPartInfo.sizeof, true))
         return MNT_EFAULT;
     if (index >= partitionCount)
@@ -323,14 +323,14 @@ long sysPartInfo(ulong index, ulong out_) @nogc nothrow
 }
 
 /**
- * `SYS_MOUNT_INFO`. Describes mount slot `slot` into the `UserMountInfo` at `out_`. Needs level 2.
+ * `SYS_MOUNT_INFO`. Describes mount slot `slot` into the `UserMountInfo` at `out_`.
  * Returns 0, FS_ERR_NOT_MOUNTED for a slot that is not in use, MNT_EINVAL for a slot past the last one,
  * or MNT_EPERM / MNT_EFAULT.
  */
 long sysMountInfo(ulong slot, ulong out_) @nogc nothrow
 {
-    if (!opAllowed(Op.MountInfo))
-        return MNT_EPERM;
+    //if (!opAllowed(Op.MountInfo))
+    //    return MNT_EPERM;
     if (!procUserOk(out_, UserMountInfo.sizeof, true))
         return MNT_EFAULT;
     if (slot >= FS_MAX_MOUNTS)
@@ -456,8 +456,8 @@ long sysBlkDevCount() @nogc nothrow
 /// `SYS_BLKDEV_INFO`. Retrieves information about a block device.
 long sysBlkDevInfo(ulong id, ulong outDevInfo) @nogc nothrow
 {
-    if (!opAllowed(Op.MountInfo))
-        return MNT_EPERM;
+    //if (!opAllowed(Op.MountInfo))
+    //    return MNT_EPERM;
     if (outDevInfo == 0)
         return MNT_EINVAL;
     if (!procUserOk(outDevInfo, UserBlockDeviceInfo.sizeof, true))
