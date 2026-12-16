@@ -390,14 +390,20 @@ extern(C) PSOutput defaultPixelShaderFunc(const(MGLState)* state, Vector4f coord
 
 struct MGLState
 {
+    // The *Index/*Id fields are the source of truth for bindings.
+    // fbCurrent, vbCurrent and texture[] are cached pointers into the arrays,
+    // and must be refreshed with resolveBindings() whenever the arrays can move.
     Array!MGLFrameBuffer framebuffers;
     MGLFrameBuffer* fbCurrent;
+    uint fbIndex; // 0-based
 
     Array!MGLVertexBuffer vertexbuffers;
     MGLVertexBuffer* vbCurrent;
+    uint vbId; // 1-based, 0 = none
 
     Array!MGLTexture textures;
     MGLTexture*[32] texture;
+    uint[32] textureId; // 1-based, 0 = none
 
     Matrix4x4f mvMatrix;
     Matrix4x4f projMatrix;
@@ -428,6 +434,14 @@ struct MGLState
             texSample(tex, uv);
     }
 
+    void resolveBindings()
+    {
+        fbCurrent = fbIndex < framebuffers.length? &framebuffers.data[fbIndex] : null;
+        vbCurrent = vbId? &vertexbuffers.data[vbId-1] : null;
+        foreach(i, id; textureId)
+            texture[i] = id? &textures.data[id-1] : null;
+    }
+
     pragma(inline, true)
     void release()
     {
@@ -446,6 +460,8 @@ struct MGLState
                 Delete(vb.vertexbuf);
             if (vb.texcoordbuf.length)
                 Delete(vb.texcoordbuf);
+            if (vb.indexbuf.length)
+                Delete(vb.indexbuf);
         }
         vertexbuffers.free();
 
@@ -455,6 +471,13 @@ struct MGLState
                 Delete(tex.buffer);
         }
         textures.free();
+
+        fbCurrent = null;
+        fbIndex = 0;
+        vbCurrent = null;
+        vbId = 0;
+        texture[] = null;
+        textureId[] = 0;
     }
 
     this(uint frameWidth, uint frameHeight)
@@ -465,7 +488,7 @@ struct MGLState
         fbMain.colorbuf = New!(ubyte[])(fbMain.width * fbMain.height * 4);
         fbMain.depthbuf = New!(float[])(fbMain.width * fbMain.height);
         framebuffers.append(fbMain);
-        fbCurrent = &framebuffers.data[0];
+        resolveBindings();
 
         mvMatrix = Matrix4x4f.identity;
         projMatrix = Matrix4x4f.identity;
@@ -489,6 +512,7 @@ struct MGLState
     {
         MGLFrameBuffer fb;
         framebuffers.append(fb);
+        resolveBindings();
         return cast(uint)framebuffers.length;
     }
 
@@ -496,11 +520,10 @@ struct MGLState
     void bindFrameBuffer(uint fb)
     {
         if (fb == 0)
-        {
-            fbCurrent = &framebuffers.data[0];
-        }
+            fbIndex = 0;
         else if (fb <= framebuffers.length)
-            fbCurrent = &framebuffers.data[fb-1];
+            fbIndex = fb - 1;
+        resolveBindings();
     }
 
     pragma(inline, true)
@@ -527,18 +550,18 @@ struct MGLState
         MGLFrameBuffer* pfb2;
 
         if (fb1 == 0)
-        {
             pfb1 = &framebuffers.data[0];
-        }
         else if (fb1 <= framebuffers.length)
             pfb1 = &framebuffers.data[fb1-1];
+        else
+            return;
 
         if (fb2 == 0)
-        {
             pfb2 = &framebuffers.data[0];
-        }
         else if (fb2 <= framebuffers.length)
             pfb2 = &framebuffers.data[fb2-1];
+        else
+            return;
 
         if (!pfb1.colorbuf.length || !pfb2.colorbuf.length)
             return;
@@ -551,18 +574,16 @@ struct MGLState
     {
         MGLVertexBuffer vb;
         vertexbuffers.append(vb);
+        resolveBindings();
         return cast(uint)vertexbuffers.length;
     }
 
     pragma(inline, true)
     void bindVertexBuffer(uint vb)
     {
-        if (vb == 0)
-        {
-            vbCurrent = null;
-        }
-        else if (vb <= vertexbuffers.length)
-            vbCurrent = &vertexbuffers.data[vb-1];
+        if (vb <= vertexbuffers.length)
+            vbId = vb;
+        resolveBindings();
     }
 
     pragma(inline, true)
@@ -665,23 +686,24 @@ struct MGLState
     {
         MGLTexture tex;
         textures.append(tex);
+        resolveBindings();
         return cast(uint)textures.length;
     }
 
     pragma(inline, true)
     void bindTexture(uint unit, uint tex)
     {
-        if (tex == 0)
-        {
-            texture[unit] = null;
-        }
-        else if (tex <= textures.length)
-            texture[unit] = &textures.data[tex-1];
+        if (tex <= textures.length)
+            textureId[unit] = tex;
+        resolveBindings();
     }
 
     pragma(inline, true)
     void setTextureData(uint tex, ubyte* data, uint width, uint height, uint numChannels)
     {
+        if (tex == 0 || tex > textures.length)
+            return;
+        
         MGLTexture* t = &textures.data[tex-1];
         
         if (!t)
@@ -861,8 +883,8 @@ void mglInit(uint fwidth, uint fheight)
 {
     state.release();
     state = MGLState(fwidth, fheight);
-    // The constructor made fbCurrent point into the temporary that was copied into `state`
-    state.bindFrameBuffer(0);
+    // The constructor resolved pointers into the temporary that was copied into `state`
+    state.resolveBindings();
 }
 
 void mglRelease()
