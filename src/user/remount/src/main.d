@@ -41,7 +41,7 @@ int main(string[] args)
     bool rw = false;
     if (args[1] == "rw")
         rw = true;
-    else if (args[1] == "r")
+    else if (args[1] == "r" || args[1] == "ro")
         rw = false;
     else
     {

@@ -63,7 +63,7 @@ int main(string[] args)
     {
         if (args[2] == "rw")
             rw = true;
-        else if (args[2] == "r")
+        else if (args[2] == "r" || args[2] == "ro")
             rw = false;
         else
         {

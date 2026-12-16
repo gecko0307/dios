@@ -574,7 +574,7 @@ void shellDisk(const(char)* args) @nogc nothrow
         BlockDev* b = &blockDevs[d];
         if (!b.present)
             continue;
-        if (!shellStartsWith(b.name.ptr, filter[0 .. filterLen]))
+        if (!shellStartsWith(b.name.ptr, filter[0..filterLen]))
             continue;
         matched++;
         cprintf("%s: %s, %llu MiB, %u-byte sectors\n", b.name.ptr, b.model.ptr,
@@ -2586,8 +2586,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  gfx [CMD]           Graphics server: status, start [NAME], stop, show, hide\n");
         cprintf("  clear               Clear the screen\n");
         cprintf("  crash pf|ud|div|gp  Trigger a CPU exception (kernel halts)\n");
-        //cprintf("  reboot              Restart the computer\n");
-        //cprintf("  poweroff / shutdown Shut down the computer\n");
         cprintf("Keys: arrows/Home/End/Del edit, Up/Down history, Tab completes,\n");
         cprintf("      Ctrl+A/E start/end, Ctrl+U clear line, Ctrl+L redraw, Ctrl+C cancel\n");
         cprintf("      Ctrl+F1 shows the shell, Ctrl+F2 shows the graphics server, Ctrl+F3 stops the graphics server\n");
