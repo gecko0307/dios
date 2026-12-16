@@ -752,72 +752,85 @@ struct MGLState
             bboxmin[j] = max2(0,          min2(bboxmin[j], pts[i][j]));
             bboxmax[j] = min2(clamped[j], max2(bboxmax[j], pts[i][j]));
         } 
+        
+        int minX = cast(int)bboxmin.x, maxX = cast(int)bboxmax.x;
+        int minY = cast(int)bboxmin.y, maxY = cast(int)bboxmax.y;
 
-        float px, py, pz, pw;
-        float u, v;
+        double x0 = pts[0].x, y0 = pts[0].y;
+        double x1 = pts[1].x, y1 = pts[1].y;
+        double x2 = pts[2].x, y2 = pts[2].y;
 
-        float[3] invW;
-        invW[0] = 1.0f / clipw[0];
-        invW[1] = 1.0f / clipw[1];
-        invW[2] = 1.0f / clipw[2];
+        double area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+        if (area == 0)
+            return;
 
-        float iw;
+        // Make "inside" mean all edge values >= 0, for either winding
+        double s = area < 0? -1 : 1;
+        float invArea = cast(float)(s / area);
 
-        tcs[0] /= clipw[0];
-        tcs[1] /= clipw[1];
-        tcs[2] /= clipw[2];
-    
-        for (px = bboxmin.x; px <= bboxmax.x; px++)
-        for (py = bboxmin.y; py <= bboxmax.y; py++)
+        double dx0 = s * (y1 - y2), dy0 = s * (x2 - x1);
+        double dx1 = s * (y2 - y0), dy1 = s * (x0 - x2);
+        double dx2 = s * (y0 - y1), dy2 = s * (x1 - x0);
+
+        double row0 = dx0 * (minX - x1) + dy0 * (minY - y1);
+        double row1 = dx1 * (minX - x2) + dy1 * (minY - y2);
+        double row2 = dx2 * (minX - x0) + dy2 * (minY - y0);
+
+        float[3] invW = [1.0f / clipw[0], 1.0f / clipw[1], 1.0f / clipw[2]];
+        tcs[0] *= invW[0];
+        tcs[1] *= invW[1];
+        tcs[2] *= invW[2];
+
+        const bool depthTest = options[MGL_DEPTH_TEST];
+        const bool depthWrite = options[MGL_DEPTH_WRITE];
+        const bool blend = options[MGL_BLEND];
+
+        for (int y = minY; y <= maxY; y++, row0 += dy0, row1 += dy1, row2 += dy2)
         {
-            Vector3f bc = barycentric(pts, Vector3f(px, py, pz));
-            if (bc.x < 0 || bc.y < 0 || bc.z < 0)
-                continue;
+            double w0 = row0, w1 = row1, w2 = row2;
+            float* depth = fbCurrent.depthbuf.ptr + y * fbCurrent.width + minX;
+            bool entered = false;
 
-            uint xcoord = cast(uint)(ceil(px));
-            uint ycoord = cast(uint)(ceil(py));
-
-            pz = 0.0f;
-            u = 0.0f;
-            v = 0.0f;
-            iw = 0.0f;
-            for (uint i = 0; i < 3; i++)
+            for (int x = minX; x <= maxX; x++, depth++, w0 += dx0, w1 += dx1, w2 += dx2)
             {
-                pz += pts[i][2] * bc[i];
-                u += tcs[i][0] * bc[i];
-                v += tcs[i][1] * bc[i];
-                iw += invW[i] * bc[i];
-            }
-
-            iw = 1.0f / iw;
-
-            u *= iw;
-            v *= iw;
-
-            if (!options[MGL_DEPTH_TEST] || (pz < fbGetPixelDepth(fbCurrent, xcoord, ycoord) && pz > 0.0f && iw > znear && iw < zfar))
-            {
-                PSOutput fragment = pixelShaderFunc(&this, Vector4f(px, py, pz, iw), Vector2f(u, v));
-                Color4f pixColor = fragment.color;
-                
-                if (options[MGL_BLEND])
+                if (w0 < 0 || w1 < 0 || w2 < 0)
                 {
-                    if (blendMode == MGL_BLEND_ALPHA)
-                        fbAlphaPixColor(fbCurrent, xcoord, ycoord, pixColor);
-                    else if (blendMode == MGL_BLEND_ADDITIVE)
-                        fbAddPixColor(fbCurrent, xcoord, ycoord, pixColor);
-                    else if (blendMode == MGL_BLEND_MODULATE)
-                        fbModulatePixColor(fbCurrent, xcoord, ycoord, pixColor);
-                    else
-                        fbSetPixColor(fbCurrent, xcoord, ycoord, pixColor);
+                    if (entered) break; // triangles are convex
+                    continue;
                 }
-                else
-                    fbSetPixColor(fbCurrent, xcoord, ycoord, pixColor);
-                
-                if (options[MGL_DEPTH_WRITE])
-                    fbSetPixelDepth(fbCurrent, xcoord, ycoord, pz);
+                entered = true;
+
+                float b0 = w0 * invArea, b1 = w1 * invArea, b2 = w2 * invArea;
+
+                float pz = pts[0].z * b0 + pts[1].z * b1 + pts[2].z * b2;
+                if (depthTest && !(pz < *depth && pz > 0.0f))
+                    continue;
+
+                float w = 1.0f / (invW[0] * b0 + invW[1] * b1 + invW[2] * b2);
+                if (depthTest && !(w > znear && w < zfar))
+                    continue;
+
+                Vector2f uv = Vector2f(
+                    (tcs[0].x * b0 + tcs[1].x * b1 + tcs[2].x * b2) * w,
+                    (tcs[0].y * b0 + tcs[1].y * b1 + tcs[2].y * b2) * w);
+
+                Color4f c = pixelShaderFunc(&this, Vector4f(x, y, pz, w), uv).color;
+
+                if (!blend)
+                    fbSetPixColor(fbCurrent, x, y, c);
+                else switch (blendMode)
+                {
+                    case MGL_BLEND_ALPHA:    fbAlphaPixColor(fbCurrent, x, y, c); break;
+                    case MGL_BLEND_ADDITIVE: fbAddPixColor(fbCurrent, x, y, c); break;
+                    case MGL_BLEND_MODULATE: fbModulatePixColor(fbCurrent, x, y, c); break;
+                    default:                 fbSetPixColor(fbCurrent, x, y, c); break;
+                }
+
+                if (depthWrite)
+                    *depth = pz;
             }
         }
-    } 
+    }
 }
 
 __gshared MGLState state;
