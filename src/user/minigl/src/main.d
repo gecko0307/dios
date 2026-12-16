@@ -28,8 +28,7 @@ DEALINGS IN THE SOFTWARE.
 module main;
 
 /**
- * MiniGL port for DIOS.
- * Demonstrates a small first-person 3D scene rasterized in software.
+ * Demonstrates a small first-person 3D scene rasterized in software using MiniGL.
  *
  * Textures are TGA files loaded from /etc/minigl/textures/. A texture that
  * cannot be loaded is replaced with a generated one, so the demo runs without any files.
@@ -51,8 +50,8 @@ import ulib.math.interpolation;
 
 enum uint REAL_WIDTH = 320; // the size of the picture MiniGL draws
 enum uint REAL_HEIGHT = 240;
-enum uint VIDEO_WIDTH = 640;  // the size of the window
-enum uint VIDEO_HEIGHT = 480;
+enum uint VIDEO_WIDTH = 1280;  // the size of the window
+enum uint VIDEO_HEIGHT = 960;
 
 enum string TEXTURE_DIR = "/etc/minigl/textures/";
 enum uint PATH_MAX = 128;
