@@ -1,7 +1,10 @@
 DIOS 0.23.0 - TBD
 -----------------
+- **Kernel**:
+  - New system calls `SYS_PART_COUNT`, `SYS_BLKDEV_COUNT`, `SYS_BLKDEV_INFO`
 - **ulib**:
   - Quoted arguments support
+  - New system functions `upartCount`, `ublkDeviceCount`, `ublkDeviceInfo`
 - **GTerm**:
   - Changing cursor position with arrow keys
 - **New programs**:

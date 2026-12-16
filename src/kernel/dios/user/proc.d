@@ -158,7 +158,7 @@ enum ulong SYS_POWERCTL      = SYS_GROUP0 + 27;
 
 enum uint SPAWN_INHERIT = 0xFFFFFFFF; // SYS_SPAWN: use the caller's own stdout
 
-// System calls group 1 (100..199): filesystem control
+// System calls group 1 (100..199): filesystem and disks control
 enum ulong SYS_GROUP1   = 100;
 enum ulong SYS_OPEN     = SYS_GROUP1 + 0;
 enum ulong SYS_READ     = SYS_GROUP1 + 1;
@@ -183,7 +183,9 @@ enum ulong SYS_UMOUNT     = SYS_GROUP1 + 19;
 enum ulong SYS_REMOUNT    = SYS_GROUP1 + 20;
 enum ulong SYS_SETROOT    = SYS_GROUP1 + 21;
 enum ulong SYS_PART_FIND  = SYS_GROUP1 + 22;
-// SYS_GROUP1 + 22-31 are reserved for further disk and volume administration (partitioning, formatting...)
+enum ulong SYS_PART_COUNT = SYS_GROUP1 + 23;
+enum ulong SYS_BLKDEV_COUNT = SYS_GROUP1 + 24;
+enum ulong SYS_BLKDEV_INFO  = SYS_GROUP1 + 25;
 
 // System calls group 2 (200-299): channel control
 enum ulong SYS_GROUP2    = 200;
@@ -1752,6 +1754,12 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysSetRoot(a0);
         case SYS_PART_FIND:
             return sysPartFind(a0);
+        case SYS_PART_COUNT:
+            return sysPartCount();
+        case SYS_BLKDEV_COUNT:
+            return sysBlkDevCount();
+        case SYS_BLKDEV_INFO:
+            return sysBlkDevInfo(a0, a1);
         
         // Group 2:
         case SYS_CH_CREATE:

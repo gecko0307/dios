@@ -40,6 +40,8 @@ enum uint FS_MAX_MOUNTS = 32;
 enum uint PROC_NAME_MAX = 64;
 enum uint PROC_PATH_MAX = FS_PATH_MAX;
 enum ulong PROC_ARGS_MAX = 256;
+enum uint BLK_MAX_DEVICES = 8;
+enum uint BLK_MAX_PARTITIONS = 32;
 
 // System calls group 0 (0..99): process and memory management, system info
 enum ulong SYS_GROUP0   = 0;
@@ -72,7 +74,7 @@ enum ulong SYS_GETSCANCODE   = SYS_GROUP0 + 25;
 enum ulong SYS_INT           = SYS_GROUP0 + 26;
 enum ulong SYS_POWERCTL      = SYS_GROUP0 + 27;
 
-// System calls group 1 (100..199): filesystem
+// System calls group 1 (100..199): filesystem and disks control
 enum ulong SYS_GROUP1   = 100;
 enum ulong SYS_OPEN     = SYS_GROUP1 + 0;
 enum ulong SYS_READ     = SYS_GROUP1 + 1;
@@ -97,6 +99,9 @@ enum ulong SYS_UMOUNT     = SYS_GROUP1 + 19;
 enum ulong SYS_REMOUNT    = SYS_GROUP1 + 20;
 enum ulong SYS_SETROOT    = SYS_GROUP1 + 21;
 enum ulong SYS_PART_FIND  = SYS_GROUP1 + 22;
+enum ulong SYS_PART_COUNT = SYS_GROUP1 + 23;
+enum ulong SYS_BLKDEV_COUNT = SYS_GROUP1 + 24;
+enum ulong SYS_BLKDEV_INFO  = SYS_GROUP1 + 25;
 
 // System calls group 2 (200-299): stdout/channel control
 enum ulong SYS_GROUP2    = 200;
@@ -414,6 +419,16 @@ struct UDirent
     char[256] name;
 }
 
+/// Block device information. Strings are null-terminated.
+struct UBlockDeviceInfo
+{
+    bool present;
+    char[16] name;   // "usb0"
+    char[48] model;  // vendor + product, null-terminated
+    ulong sectors;
+    uint sectorSize;
+}
+
 /// Partition information. Strings are null-terminated.
 struct UPartInfo
 {
@@ -427,7 +442,7 @@ struct UPartInfo
     uint volumeId;
     int mountSlot;   // the mount slot, or -1 if it is not mounted
     uint flags;      // PART_*
-    uint reserved;
+    uint deviceId;   // index for SYS_BLKDEV_INFO
 }
 
 /// Mount information. Strings are null-terminated.
@@ -1047,6 +1062,29 @@ int upartSetRoot(int slot) @nogc nothrow
 int upartFind(const(char)* name) @nogc nothrow
 {
     return cast(int)sys_call(SYS_PART_FIND, cast(ulong)name, 0, 0);
+}
+
+/// Returns the total number of known partitions.
+uint upartCount() @nogc nothrow
+{
+    return cast(uint)sys_call(SYS_PART_COUNT, 0, 0, 0);
+}
+
+/**
+ * Returns the total number of registered block devices 
+ * (including ones that were removed - check `UBlockDeviceInfo.present`).
+ */
+uint ublkDeviceCount() @nogc nothrow
+{
+    return cast(uint)sys_call(SYS_BLKDEV_COUNT, 0, 0, 0);
+}
+
+/**
+ * Fills a `UBlockDeviceInfo` structure for a given block device ID.
+ */
+int ublkDeviceInfo(uint id, UBlockDeviceInfo* outInfo) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_BLKDEV_INFO, id, cast(ulong)outInfo, 0);
 }
 
 /// Returns the number of registered Ethernet controllers.

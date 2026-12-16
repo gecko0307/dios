@@ -68,6 +68,16 @@ enum uint MNT_FAT32    = 1;     // info only: else exFAT
 enum uint MNT_WRITABLE = 2;     // SYS_MOUNT, SYS_REMOUNT: read-write (FAT32 only); info: it is
 enum uint MNT_ROOT     = 4;     // info only: this volume is "/"
 
+///
+struct UserBlockDeviceInfo
+{
+    bool present;               // is plugged in
+    char[16] name;              // "usb0"
+    char[48] model;             // vendor + product, null-terminated
+    ulong sectors;
+    uint sectorSize;
+}
+
 /// SYS_PART_INFO. Strings are null-terminated.
 struct UserPartInfo
 {
@@ -81,7 +91,7 @@ struct UserPartInfo
     uint volumeId;              // the 1A2B-3C4D of an exFAT/FAT32 volume (as an integer), if PART_HAS_VOLID
     int mountSlot;              // the mount slot, -1 if it is not mounted
     uint flags;                 // PART_*
-    uint reserved;
+    uint deviceId;              // index for SYS_BLKDEV_INFO
 }
 
 /// SYS_MOUNT_INFO. Strings are null-terminated.
@@ -306,6 +316,7 @@ long sysPartInfo(ulong index, ulong out_) @nogc nothrow
             info.flags |= PART_HAS_VOLID;
             info.volumeId = id;
         }
+        info.deviceId = p.dev;
     }
     *cast(UserPartInfo*)out_ = info;
     return 0;
@@ -428,4 +439,42 @@ long sysPartFind(ulong name) @nogc nothrow
     if (name == 0)
         return -1;
     return fsFindPartitionByName(cast(const(char)*)name);
+}
+
+/// `SYS_PART_COUNT`. Returns the number of partitions.
+long sysPartCount() @nogc nothrow
+{
+    return partitionCount;
+}
+
+/// `SYS_BLKDEV_COUNT`. Returns the number of registered block devices.
+long sysBlkDevCount() @nogc nothrow
+{
+    return blockDevCount;
+}
+
+/// `SYS_BLKDEV_INFO`. Retrieves information about a block device.
+long sysBlkDevInfo(ulong id, ulong outDevInfo) @nogc nothrow
+{
+    if (!opAllowed(Op.MountInfo))
+        return MNT_EPERM;
+    if (outDevInfo == 0)
+        return MNT_EINVAL;
+    if (!procUserOk(outDevInfo, UserBlockDeviceInfo.sizeof, true))
+        return MNT_EFAULT;
+    if (id >= blockDevCount)
+        return MNT_EINVAL;
+    
+    BlockDev* b = &blockDevs[id];
+    
+    UserBlockDeviceInfo info;
+    mntZero(&info, UserBlockDeviceInfo.sizeof);
+    info.present = b.present;
+    mntCopyStr(info.name.ptr, info.name.length, b.name.ptr);
+    mntCopyStr(info.model.ptr, info.model.length, b.model.ptr);
+    info.sectors = b.sectors;
+    info.sectorSize = b.sectorSize;
+    *cast(UserBlockDeviceInfo*)outDevInfo = info;
+    
+    return 0;
 }
