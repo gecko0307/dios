@@ -165,7 +165,7 @@ float clampf(float v, float mi, float ma) @nogc nothrow
     else return v;
 }
 
-PSOut psRed(const ref MGLPipelineState state, Vector4f coords, Vector2f uv)
+extern(C) PSOut psRed(const ref MGLPipelineState state, Vector4f coords, Vector2f uv)
 {
     float t = state.shaderParameters[0].x;
     Color4f col = state.textureSample(state.texture[0], uv) *

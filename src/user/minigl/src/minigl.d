@@ -333,17 +333,17 @@ struct PSOutput
     Color4f color;
 }
 
-alias VertexShaderFunc = VSOutput function(const ref MGLState state, Vector4f coords, Vector2f uv);
-alias PixelShaderFunc = PSOutput function(const ref MGLState state, Vector4f coords, Vector2f uv);
+alias VertexShaderFunc = extern(C) VSOutput function(const(MGLState)* state, Vector4f coords, Vector2f uv);
+alias PixelShaderFunc = extern(C) PSOutput function(const(MGLState)* state, Vector4f coords, Vector2f uv);
 
-VSOutput defaultVertexShaderFunc(const ref MGLState state, Vector4f coords, Vector2f uv)
+extern(C) VSOutput defaultVertexShaderFunc(const(MGLState)* state, Vector4f coords, Vector2f uv)
 {
     Vector4f pos = coords * state.mvpMatrix;
     Vector2f texcoord = uv;
     return VSOutput(pos, texcoord);
 }
 
-PSOutput defaultPixelShaderFunc(const ref MGLState state, Vector4f coords, Vector2f uv)
+extern(C) PSOutput defaultPixelShaderFunc(const(MGLState)* state, Vector4f coords, Vector2f uv)
 {
     Color4f pixColor;
     if (state.options[MGL_TEXTURE] && state.texture[0])
@@ -669,9 +669,9 @@ struct MGLState
 
     void drawTriangle(MGLTriangle* tri)
     {
-        VSOutput v1 = vertexShaderFunc(this, tri.pos[0], tri.texcoord[0].xy);
-        VSOutput v2 = vertexShaderFunc(this, tri.pos[1], tri.texcoord[1].xy);
-        VSOutput v3 = vertexShaderFunc(this, tri.pos[2], tri.texcoord[2].xy);
+        VSOutput v1 = vertexShaderFunc(&this, tri.pos[0], tri.texcoord[0].xy);
+        VSOutput v2 = vertexShaderFunc(&this, tri.pos[1], tri.texcoord[1].xy);
+        VSOutput v3 = vertexShaderFunc(&this, tri.pos[2], tri.texcoord[2].xy);
         Vector4f cs1 = v1.position;
         Vector4f cs2 = v2.position;
         Vector4f cs3 = v3.position;
@@ -761,7 +761,7 @@ struct MGLState
 
             if (!options[MGL_DEPTH_TEST] || (pz < fbGetPixelDepth(fbCurrent, xcoord, ycoord) && pz > 0.0f && iw > znear && iw < zfar))
             {
-                PSOutput fragment = pixelShaderFunc(this, Vector4f(px, py, pz, iw), Vector2f(u, v));
+                PSOutput fragment = pixelShaderFunc(&this, Vector4f(px, py, pz, iw), Vector2f(u, v));
                 Color4f pixColor = fragment.color;
                 
                 if (options[MGL_BLEND])
@@ -804,8 +804,10 @@ alias VSOut = VSOutput;
 alias PSOut = PSOutput;
 alias MGLPipelineState = MGLState;
 
-alias VertexShaderEntry = VSOut function(const ref MGLPipelineState state, Vector4f coords, Vector2f uv);
-alias PixelShaderEntry = PSOut function(const ref MGLPipelineState state, Vector4f coords, Vector2f uv);
+alias VertexShaderEntry = extern(C) VSOut function(const(MGLPipelineState)* state, Vector4f coords, Vector2f uv);
+alias PixelShaderEntry = extern(C) PSOut function(const(MGLPipelineState)* state, Vector4f coords, Vector2f uv);
+
+extern(C):
 
 void mglInit(uint fwidth, uint fheight)
 {
