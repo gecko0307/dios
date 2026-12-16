@@ -177,22 +177,19 @@ python build.py usb
 Then run
 
 ```
-qemu-system-x86_64 -cpu max,+rdrand -m 512M -bios OVMF.fd -vga std -device qemu-xhci,id=xhci -device usb-mouse,bus=xhci.0,port=1 -drive if=none,id=usbstick,file=usbstick.img,format=raw -device usb-storage,bus=xhci.0,port=2,drive=usbstick -display sdl,gl=on -d guest_errors
+qemu-system-x86_64 -cpu max,+rdrand -m 512M -bios OVMF.fd -vga std ^
+-device qemu-xhci,id=xhci ^
+-device usb-mouse,bus=xhci.0,port=1 ^
+-drive if=none,id=usbstick,file=usbstick.img,format=raw ^
+-device usb-storage,bus=xhci.0,port=2,drive=usbstick,bootindex=1 ^
+-drive if=none,id=hd0,file=disk.img,format=raw ^
+-device ich9-ahci,id=ahci ^
+-device ide-hd,drive=hd0,bus=ahci.0,bootindex=2 ^
+-netdev user,id=net0 ^
+-device e1000,netdev=net0 ^
+-object filter-dump,id=dump0,netdev=net0,file=dios-net.pcap ^
+-display sdl,gl=on -rtc base=localtime -d guest_errors
 ```
-
-To test the installation, create a disk image:
-
-```
-qemu-img create -f raw disk.img 256M
-```
-
-Then run
-
-```
-qemu-system-x86_64 -cpu max,+rdrand -m 512M -bios OVMF.fd -vga std -device qemu-xhci,id=xhci -device usb-mouse,bus=xhci.0,port=1 -drive if=none,id=usbstick,file=usbstick.img,format=raw -device usb-storage,bus=xhci.0,port=2,drive=usbstick -drive if=none,id=hd0,file=disk.img,format=raw -device ich9-ahci,id=ahci -device ide-hd,drive=hd0,bus=ahci.0 -display sdl,gl=on -d guest_errors
-```
-
-This disk will be seen by the system as `sata0`.
 
 ## Running in VirtualBox
 
