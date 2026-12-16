@@ -27,6 +27,7 @@ module main;
 
 import ulib.sys.dios;
 import ulib.core.io;
+import ulib.text.utils;
 
 /// `out_` needs 10 bytes: "1A2B-3C4D" and the NUL.
 void formatVolumeId(uint id, char* out_) @nogc nothrow
@@ -51,6 +52,10 @@ int main(string[] args)
         return 0;
     }
     
+    string diskNameFilter;
+    if (args.length > 0)
+        diskNameFilter = args[0];
+    
     uint numPartitions = upartCount();
     
     foreach(deviceId; 0..numDevices)
@@ -59,8 +64,11 @@ int main(string[] args)
         if (ublkDeviceInfo(deviceId, &devInfo) == 0 && devInfo.present)
         {
             string name = cast(string)devInfo.name[0..strlen(devInfo.name.ptr)];
+            if (diskNameFilter.length > 0 && !name.startsWith(diskNameFilter))
+                continue;
+            
             string model = cast(string)devInfo.model[0..strlen(devInfo.model.ptr)];
-            printFmtLn("{0}) {1}: {2}, {3} MiB, {4}-byte sectors",
+            printFmtLn("Device {0}: {1}: {2}, {3} MiB, {4}-byte sectors",
                 deviceId, name, model,
                 (devInfo.sectors * devInfo.sectorSize) >> 20,
                 devInfo.sectorSize);

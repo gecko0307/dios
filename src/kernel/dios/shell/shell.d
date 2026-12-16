@@ -57,9 +57,9 @@ import dios._version;
 enum size_t SHELL_LINE_CAPACITY = 128;
 enum size_t SHELL_HISTORY_CAPACITY = 16;
 
-immutable string[51] SHELL_COMMANDS = [
+immutable string[50] SHELL_COMMANDS = [
     "help", "memmap", "hexdump", "irq", "irqstat", "pci", "history", "dmesg", "crash",
-    "net", "ping", "nslookup", "udp", "usb", "disk", "ptable", "padd",
+    "net", "ping", "nslookup", "udp", "usb", "ptable", "padd",
     "pdel", "makebootable", "mkfs", "sync", "cd", "mount", "remount", "umount", "rmount", "copytree",
     "run", "ps", "kill", "fg", "gfx", "passwd", "exec", "clear", "acpi", 
     "set", "unset", "read", "confirm", "shift", "exit", "if", "elif", "else", "fi",
@@ -2560,7 +2560,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  history             Show recent commands\n");
         cprintf("  dmesg [N [SKIP]]    Kernel log (last N lines, SKIP lines before the end)\n");
         cprintf("  usb                 List the USB devices (hubs, keyboards, disks...)\n");
-        cprintf("  disk [FILTER]       Show disks (USB, SATA) and partitions; FILTER: start of a disk name (sata, usb)\n");
         cprintf("  mount [PART [NAME] [rw]]  Mount partition PART as /mnt/NAME, read-only unless 'rw' (FAT32 only);\n");
         cprintf("                      no args: mount all volumes found (read-only)\n");
         cprintf("  remount NAME rw|ro  Switch a mounted volume between read-write and read-only\n");
@@ -2707,10 +2706,6 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     else if (shellEquals(shellLine.ptr, "dmesg"))
     {
         shellDmesg(args);
-    }
-    else if (shellEquals(shellLine.ptr, "disk"))
-    {
-        shellDisk(args);
     }
     else if (shellEquals(shellLine.ptr, "mount"))
     {

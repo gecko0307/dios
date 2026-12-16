@@ -33,7 +33,6 @@ Network:
 Disk tools:
 
 - `usb` - list recognized USB devices (hubs, keyboards, removable disks...)
-- `disk [FILTER]` - show disks and partitions. `FILTER` is the start of a disk type (`sata` or `usb`)
 - `ptable DISK gpt|mbr yes` - new empty partition table (erases the disk's partitions)
 - `padd DISK SIZE|rest [esp|data]` - add a partition (SIZE in MiB). `padd DISK bios` - adds a BIOS boot partition
 - `pdel PART yes` - delete partition `PART`

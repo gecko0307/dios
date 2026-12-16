@@ -92,6 +92,18 @@ unittest
     Delete(cat);
 }
 
+///
+bool startsWith(const(char)[] s, const(char)[] prefix) pure nothrow @nogc @safe
+{
+    if (prefix.length > s.length)
+        return false;
+    
+    for (size_t i = 0; i < prefix.length; i++)
+        if (s[i] == 0 || s[i] != prefix[i])
+            return false;
+    return true;
+}
+
 /// Returns true if `s` ends with `suffix`. An empty suffix always matches.
 bool endsWith(const(char)[] s, const(char)[] suffix) pure nothrow @nogc @safe
 {

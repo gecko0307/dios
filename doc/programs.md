@@ -26,6 +26,7 @@ Files:
 - `write PATH TEXT` - replace file's content by TEXT
 - `append PATH TEXT` - add a line to the file
 - `file PATH [OFFSET]` - prints a text file, optionally starting at a byte offset
+- `disk [FILTER]` - show disks and partitions. `FILTER` is the start of a disk type (`sata` or `usb`)
 - `mount PARTITION NAME [r|rw]` - mounts a partition to the filesystem under a mount point `/mnt/NAME`. **Requires privilege level 2**
 - `umount PARTITION|NAME` - unmounts a partition (or a mount point name). **Requires privilege level 2**
 - `remount NAME r|rw` - remounts a partition (or a mount point) with new access flags. **Requires privilege level 2**
