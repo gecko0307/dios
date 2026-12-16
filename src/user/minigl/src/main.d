@@ -49,8 +49,6 @@ import ulib.core.memory;
 import ulib.math;
 import ulib.math.interpolation;
 
-import minigl;
-
 enum uint REAL_WIDTH = 320; // the size of the picture MiniGL draws
 enum uint REAL_HEIGHT = 240;
 enum uint VIDEO_WIDTH = 640;  // the size of the window

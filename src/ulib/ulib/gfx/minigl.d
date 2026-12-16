@@ -25,7 +25,11 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module minigl;
+
+/**
+ * MiniGL - a tiny software rasterizer.
+ */
+module ulib.gfx.minigl;
 
 import ulib.core.memory;
 import ulib.math.base;
@@ -67,6 +71,7 @@ struct MGLTexture
     ubyte[] buffer;
 }
 
+pragma(inline, true)
 Vector3f viewportCoord(Vector3f ndc, int width, int height, float znear, float zfar)
 {
     Vector3f v;
@@ -77,6 +82,7 @@ Vector3f viewportCoord(Vector3f ndc, int width, int height, float znear, float z
     return v;
 }
 
+pragma(inline, true)
 float clampf(float v, float mi, float ma)
 {
     if (v < mi) return mi;
@@ -84,6 +90,7 @@ float clampf(float v, float mi, float ma)
     else return v; 
 }
 
+pragma(inline, true)
 Vector3f clampVector3f(Vector3f v, float mi, float ma)
 {
     return Vector3f(
@@ -92,16 +99,19 @@ Vector3f clampVector3f(Vector3f v, float mi, float ma)
         clampf(v.z, mi, ma));
 }
 
+pragma(inline, true)
 T min2(T)(T a, T b)
 {
     return (a < b)? a : b;
 }
 
+pragma(inline, true)
 T max2(T)(T a, T b)
 {
     return (a > b)? a : b;
 }
 
+pragma(inline, true)
 Vector3f barycentric(Vector3f[3] pts, Vector3f P)
 { 
     Vector3f u = cross(
@@ -112,6 +122,7 @@ Vector3f barycentric(Vector3f[3] pts, Vector3f P)
     return Vector3f(1.0f-(u.x+u.y)/u.z, u.y/u.z, u.x/u.z); 
 } 
 
+pragma(inline, true)
 void fbSetPixColor(MGLFrameBuffer* fb, int x, int y, Color4f p)
 {
     if (x >= 0 && y >= 0 && x < fb.width && y < fb.height)
@@ -129,6 +140,7 @@ void fbSetPixColor(MGLFrameBuffer* fb, int x, int y, Color4f p)
     }
 }
 
+pragma(inline, true)
 void fbAlphaPixColor(MGLFrameBuffer* fb, int x, int y, Color4f p)
 {
     if (x >= 0 && y >= 0 && x < fb.width && y < fb.height)
@@ -147,6 +159,7 @@ void fbAlphaPixColor(MGLFrameBuffer* fb, int x, int y, Color4f p)
     }
 }
 
+pragma(inline, true)
 void fbAddPixColor(MGLFrameBuffer* fb, int x, int y, Color4f p)
 {
     if (x >= 0 && y >= 0 && x < fb.width && y < fb.height)
@@ -164,6 +177,7 @@ void fbAddPixColor(MGLFrameBuffer* fb, int x, int y, Color4f p)
     }
 }
 
+pragma(inline, true)
 void fbModulatePixColor(MGLFrameBuffer* fb, int x, int y, Color4f p)
 {
     if (x >= 0 && y >= 0 && x < fb.width && y < fb.height)
@@ -181,12 +195,14 @@ void fbModulatePixColor(MGLFrameBuffer* fb, int x, int y, Color4f p)
     }
 }
 
+pragma(inline, true)
 void fbSetPixelDepth(MGLFrameBuffer* fb, int x, int y, float z)
 {
     if (x >= 0 && y >= 0 && x < fb.width && y < fb.height)
         fb.depthbuf.ptr[y * fb.width + x] = z;
 }
 
+pragma(inline, true)
 float fbGetPixelDepth(MGLFrameBuffer* fb, int x, int y)
 {
     if (x >= 0 && y >= 0 && x < fb.width && y < fb.height)
@@ -195,6 +211,7 @@ float fbGetPixelDepth(MGLFrameBuffer* fb, int x, int y)
         return 1.0f;
 }
 
+pragma(inline, true)
 void fbClearColor(MGLFrameBuffer* fb, Color4f col)
 {
     enum m = (2 ^^ 8) - 1;
@@ -212,12 +229,14 @@ void fbClearColor(MGLFrameBuffer* fb, Color4f col)
     }
 }
 
+pragma(inline, true)
 void fbClearDepth(MGLFrameBuffer* fb, float v)
 {
     for (size_t i = 0; i < fb.depthbuf.length; i++)
         fb.depthbuf.ptr[i] = v;
 }
 
+pragma(inline, true)
 void fbBlitColor(MGLFrameBuffer* fb1, MGLFrameBuffer* fb2)
 {
     float scaleWidth  = cast(float)fb1.width / cast(float)fb2.width;
@@ -401,6 +420,7 @@ struct MGLState
     
     Vector4f[32] shaderParameters;
     
+    pragma(inline, true)
     Color4f textureSample(const(MGLTexture)* tex, Vector2f uv) const
     {
         return options[MGL_BILINEAR_FILTER]?
@@ -408,6 +428,7 @@ struct MGLState
             texSample(tex, uv);
     }
 
+    pragma(inline, true)
     void release()
     {
         foreach(fb; framebuffers)
@@ -463,6 +484,7 @@ struct MGLState
         pixelShaderFunc = &defaultPixelShaderFunc;
     }
 
+    pragma(inline, true)
     uint addFrameBuffer()
     {
         MGLFrameBuffer fb;
@@ -470,6 +492,7 @@ struct MGLState
         return cast(uint)framebuffers.length;
     }
 
+    pragma(inline, true)
     void bindFrameBuffer(uint fb)
     {
         if (fb == 0)
@@ -480,6 +503,7 @@ struct MGLState
             fbCurrent = &framebuffers.data[fb-1];
     }
 
+    pragma(inline, true)
     void setFrameBuffer(uint width, uint height)
     {
         if (!fbCurrent)
@@ -496,6 +520,7 @@ struct MGLState
         fbCurrent.depthbuf = New!(float[])(fbCurrent.width * fbCurrent.height);
     }
 
+    pragma(inline, true)
     void blitFrameBuffer(uint fb1, uint fb2)
     {
         MGLFrameBuffer* pfb1;
@@ -521,6 +546,7 @@ struct MGLState
         fbBlitColor(pfb1, pfb2);
     }
 
+    pragma(inline, true)
     uint addVertexBuffer()
     {
         MGLVertexBuffer vb;
@@ -528,6 +554,7 @@ struct MGLState
         return cast(uint)vertexbuffers.length;
     }
 
+    pragma(inline, true)
     void bindVertexBuffer(uint vb)
     {
         if (vb == 0)
@@ -538,6 +565,7 @@ struct MGLState
             vbCurrent = &vertexbuffers.data[vb-1];
     }
 
+    pragma(inline, true)
     void setVertexBufferPositions(float* adr, uint numElements, uint len)
     {
         if (!vbCurrent)
@@ -557,6 +585,7 @@ struct MGLState
         }
     }
 
+    pragma(inline, true)
     void setVertexBufferTexcoords(float* adr, uint numElements, uint len)
     {
         if (!vbCurrent)
@@ -576,6 +605,7 @@ struct MGLState
         }
     }
 
+    pragma(inline, true)
     void setVertexBufferIndices(uint* adr, uint len)
     {
         if (!vbCurrent)
@@ -594,6 +624,7 @@ struct MGLState
         }
     }
 
+    pragma(inline, true)
     void drawVertexBuffer()
     {
         if (!vbCurrent)
@@ -629,6 +660,7 @@ struct MGLState
         }
     }
 
+    pragma(inline, true)
     uint addTexture()
     {
         MGLTexture tex;
@@ -636,6 +668,7 @@ struct MGLState
         return cast(uint)textures.length;
     }
 
+    pragma(inline, true)
     void bindTexture(uint unit, uint tex)
     {
         if (tex == 0)
@@ -646,6 +679,7 @@ struct MGLState
             texture[unit] = &textures.data[tex-1];
     }
 
+    pragma(inline, true)
     void setTextureData(uint tex, ubyte* data, uint width, uint height, uint numChannels)
     {
         MGLTexture* t = &textures.data[tex-1];
@@ -667,6 +701,7 @@ struct MGLState
         }
     }
 
+    pragma(inline, true)
     void drawTriangle(MGLTriangle* tri)
     {
         VSOutput v1 = vertexShaderFunc(&this, tri.pos[0], tri.texcoord[0].xy);

@@ -32,6 +32,7 @@ public
 {
     import ulib.gfx.canvas;
     import ulib.gfx.image;
+    import ulib.gfx.minigl;
     import ulib.gfx.proto;
     import ulib.gfx.text;
     import ulib.gfx.textcell;
