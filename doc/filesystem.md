@@ -8,16 +8,17 @@ DIOS implements a virtual filesystem conceptually analogous to Unix filesystem. 
 - `/etc` - contains data and configuration files used by the programs:
   - `/etc/desktop` - data used by the desktop manager;
   - `/etc/gfxd` - data used by the graphics server;
-  - `/etc/gterm` - data used by the GTerm terminal.
+  - `/etc/gterm` - data used by the GTerm terminal;
+  - `/etc/minigl` - data used by MiniGL demo.
 - `/home` - user's home folder, contains custom files.
   - `/home/desktop` - desktop shortcuts (`*.link` files);
   - `/home/scripts` - contains example GScript3 scripts.
 - `/kernel` - contains optional files used by the kernel.
-  - `/kernel/init.ss` script, if exists, is executed automatically at system startup. You can place your own commands here;
+  - `/kernel/init.ss` script, if exists, is executed automatically at system startup. It usually launches core services. You can place your own commands here;
   - `/kernel/timezone.txt` - a plain text file that defines the system timezone as a signed offset from UTC in minutes. For example, for UTC+3 this file should say `180`. A missing or invalid file defaults to `0`, meaning that the reported local time will be in UTC.
 - `/lib` - contains libraries.
-- `/log` - log files.
-- `/mnt` - contains mount points for disks (e.g. `/mnt/sata0p1`, `/mnt/usb0p1`).
+- `/log` - contains log files.
+- `/mnt` - virtual directory that contains mount points for disk partitions (e.g. `/mnt/sata0p1`, `/mnt/usb0p1`).
 
 The initial, in-memory root filesystem (RAM FS) is loaded from a TAR archive (`/boot/rootfs.tar`) provided by the bootloader. You can put any custom files to this archive to make them available to the kernel immediately after the boot, before any storage devices are mounted.
 
@@ -27,14 +28,14 @@ After successfull startup, the kernel finds its own boot volume through Limine a
 
 For versatility reasons, all computer storage media such as hard drives and solid-state drives are treated by the operating system as a set of regions called partitions. Partition is an isolated part of the disk that can have its own file system. DIOS recognizes GPT and MBR partition tables which are the most common on PC. GPT is a modern UEFI standard, and MBR is a legacy BIOS standard.
 
-A "volume" is a logical representation of a physical partition in the system. For example, the first partition on a SATA disk at port 0 is a volume `sata0p1`. Currently supported interface names are `sata` and `usb`.
+A "volume" is a logical representation of a physical partition in the system. For example, the first partition on a SATA disk at port 0 is a volume `sata0p1`. Currently supported interface names are `sata` and `usb`. NVMe and IDE are not supported.
 
-Unlike Unix, DIOS doesn't represent disks as device files: volumes known to the kernel are not part of the filesystem.
+Unlike Unix, DIOS doesn't represent disks as device files.
 
 For a volume to be accessed, it must be mounted. Mounting means creating a virtual directory (a mount point) under `/mnt` that becomes a root of a given partition. For example, the following command mounts `sata0p1` as `/mnt/satadisk1` with read-write access:
 
 ```
-admin mount sata0p1 satadisk1 rw
+mount sata0p1 satadisk1 rw
 ```
 
 ## Functions

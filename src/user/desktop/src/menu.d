@@ -36,7 +36,8 @@ enum MenuAction
     terminal,
     blackboard,
     imageViewer,
-    clock
+    clock,
+    minigl
 }
 
 private struct MenuEntry
@@ -51,6 +52,7 @@ private __gshared immutable(MenuEntry)[] entries =
     MenuEntry("Blackboard", MenuAction.blackboard),
     MenuEntry("Image Viewer", MenuAction.imageViewer),
     MenuEntry("Clock", MenuAction.clock),
+    MenuEntry("MiniGL", MenuAction.minigl),
     MenuEntry("Reboot", MenuAction.reboot),
     MenuEntry("Shutdown", MenuAction.shutdown)
 ];

@@ -81,6 +81,12 @@ void launchMenuAction(MenuAction action)
         if (clockId == -1)
             logError("Failed to run /bin/clock.elf. Clock is not installed");
     }
+    else if (action == MenuAction.minigl)
+    {
+        int miniglId = uspawn("/bin/minigl.elf", "", STDOUT_INHERIT);
+        if (miniglId == -1)
+            logError("Failed to run /bin/minigl.elf. MiniGL Demo is not installed");
+    }
 }
 
 /*
