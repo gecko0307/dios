@@ -8,7 +8,7 @@ DIOS 0.23.0 - TBD
 - **GTerm**:
   - Changing cursor position with arrow keys
 - **New programs**:
-  - `remount`, `root`, `unroot`, `minigl`.
+  - `remount`, `root`, `unroot`, `disk`, `minigl`.
 
 DIOS 0.22.0 - 15 Dec, 2026
 --------------------------
