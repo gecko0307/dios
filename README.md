@@ -61,8 +61,9 @@ Userland:
 - Desktop toast notifications
 - TTF font rasterization (with subpixel rendering) based on D port of [stb_truetype](https://github.com/nothings/stb/blob/master/stb_truetype.h)
 - UTF-8 support
+- Software 3D rendering API - MiniGL
 - Experimental [GScript 3](https://github.com/gecko0307/gscript3) scripting language port
-- A number of basic built-in desktop apps, including a 3D game demo with software rasterization.
+- A number of basic built-in desktop apps, including a 3D game demo.
 
 ## Major Architectural Quirks
 
