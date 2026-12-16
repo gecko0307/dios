@@ -1,10 +1,11 @@
-DIOS 0.23.0 - TBD
------------------
+DIOS 0.23.0 - 17 Dec, 2026
+--------------------------
 - **Kernel**:
   - New system calls `SYS_PART_COUNT`, `SYS_BLKDEV_COUNT`, `SYS_BLKDEV_INFO`
 - **ulib**:
   - Quoted arguments support
   - New system functions `upartCount`, `ublkDeviceCount`, `ublkDeviceInfo`
+  - New module `ulib.gfx.minigl`
 - **GTerm**:
   - Changing cursor position with arrow keys
 - **New programs**:
