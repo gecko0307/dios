@@ -168,8 +168,6 @@ class UIWindow: Owner, UIHost
         return id != 0 && (id == win.id || id == prevId);
     }
 
-    // ---- UIHost ----
-
     void invalidate()
     {
         dirty = true;

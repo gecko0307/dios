@@ -170,8 +170,6 @@ class Widget: Owner
             removeChild(children[children.length - 1]);
     }
 
-    // ---- layout ----
-
     /// The size the widget would like to have. `avail` is the space the parent could give it (informational).
     Size measure(Size avail)
     {
@@ -198,8 +196,6 @@ class Widget: Owner
         layout();
     }
 
-    // ---- painting ----
-
     void paint(Canvas c)
     {
     }
@@ -219,8 +215,6 @@ class Widget: Owner
                 ch.paintTree(cc);
         }
     }
-
-    // ---- events ----
 
     /// Handle an event. Return true if it was used up.
     bool event(ref UIEvent e)
