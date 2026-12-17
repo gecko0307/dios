@@ -1,3 +1,8 @@
+DIOS 0.24.0 - TBD
+-----------------
+- **Kernel**
+  - VirtualBox HGCM client.
+
 DIOS 0.23.0 - 17 Dec, 2026
 --------------------------
 - **Kernel**:
