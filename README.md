@@ -40,10 +40,9 @@ Kernel:
 - xHCI driver. USB keyboard and mouse; mass storage devices; USB hot-plug support; USB hubs support
 - PS/2 keyboard and mouse
 - A shell with built-in kernel commands; shell scripts
-- Basic multi-tasking userspace in Ring 3; multithreading; system calls; spawning processes from other processes
-- Process privileges management
-- Standard output channels
-- Inter-process communication
+- Multi-tasking userspace; multithreading; system calls; process privilege management
+- I/O channels
+- Inter-process communication based on message passing
 - Virtual filesystem; multiple mount points; any detected volume can be mounted as the filesystem root
 - RAM filesystem image loaded from a TAR archive (`rootfs.tar`) provided by the bootloader
 - SATA disk partitioning and FAT32 formatting
