@@ -51,8 +51,7 @@ Kernel:
 
 Userland:
 
-- Work-in-progress application runtime library (ulib)
-- Work-in-progress libc
+- Application runtime library (ulib), work-in-progress libc
 - System Broker, a service for managing centralized public information in the system and connecting applications with each other
 - Graphics server (GFXD), windowed applications, transparent windows
 - Work-in-progress desktop manager with a taskbar and shortcuts
