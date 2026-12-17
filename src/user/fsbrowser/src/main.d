@@ -126,7 +126,7 @@ class Demo
 
     bool build()
     {
-        win = app.createWindow(520, 360, "FS Browser", true);
+        win = app.createWindow(520, 360, "Filesystem Browser", true);
         if (win is null)
             return false;
         win.setSizeLimits(300, 200, 0, 0);
