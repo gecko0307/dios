@@ -27,22 +27,7 @@ DEALINGS IN THE SOFTWARE.
 */
 
 /**
- * The base class of everything on screen.
- *
- * A widget is an Owner (ulib.core.ownership): create it with its parent as the first constructor argument,
- * `New!Button(row, "OK")`, and it is deleted together with the parent. Never keep a Canvas: the window's
- * canvas is replaced when the window is resized, `paint` receives the current one.
- *
- * Life of a frame:
- *   1. measure()  - what size would you like? (containers ask their children)
- *   2. arrange()  - here is your rectangle (relative to your parent); containers then place their children
- *   3. paint()    - draw yourself into `c`, whose (0, 0) is the top left corner of your rectangle and which
- *                   clips to it. Children are painted afterwards, on top (see paintTree).
- *   Events travel the other way: UIWindow hit-tests, then calls event() on the target and, if it returns
- *   false, on its parents (mouse down, wheel and keys bubble up this way).
- *
- * Rule for callbacks: do not Delete() the widget whose event handler is running, or one of its parents.
- * Use UIHost-level timers (App.addTimer with 0 ms) to remove it a moment later.
+ * Abstract UI element.
  */
 module ulib.ui.widget;
 
@@ -63,42 +48,68 @@ interface UIHost
 {
     /// Something changed visually: repaint before the next wait.
     void invalidate();
+    
     /// Something changed the size a widget wants: lay out again (and repaint).
     void requestLayout();
+    
+    ///
     void setFocus(Widget w);
+    
+    ///
     Widget focusedWidget();
+    
     /// Drop all references to `w` and to its descendants (hover, focus, mouse capture).
     void forget(Widget w);
+    
     /// Send all mouse events to `w` until releaseMouse(). A mouse button press does this by itself until the button is up.
     void captureMouse(Widget w);
+    
+    ///
     void releaseMouse(Widget w);
 }
 
+/**
+ * The base class for UI widgets.
+ */
 class Widget: Owner
 {
+    ///
     Widget parent;
+    
+    ///
     Array!Widget children;
-
+    
     /// Position and size inside the parent. Set by arrange(), not by you.
     Rect rect;
-    /// Free space around the widget, respected by boxes
+    
+    /// Free space around the widget, respected by boxes.
     Insets margin;
-    /// Lower bound of the size the widget asks for (0: none)
+    
+    /// Lower bound of the size the widget asks for (0: none).
     Size minSize;
+    
     /// Share of the spare space this widget takes in a box. 0: keep the natural size.
     int flex;
-
+    
+    ///
     bool visible = true;
+    
+    ///
     bool enabled = true;
+    
+    ///
     bool focusable;
-    /// The pointer is over the widget (kept by UIWindow)
+    
+    /// The pointer is over the widget (kept by UIWindow).
     bool hot;
-    /// The widget has the keyboard focus (kept by UIWindow)
+    
+    /// The widget has the keyboard focus (kept by UIWindow).
     bool focused;
 
-    /// Set on the root widget of a window only
+    /// Set on the root widget of a window only.
     UIHost host;
 
+    ///
     this(Widget parent)
     {
         super(parent);
@@ -107,9 +118,9 @@ class Widget: Owner
             parent.children.insertBack(this);
     }
 
+    /// Only reached with a host when the widget is deleted while its window lives on (see removeChild).
     ~this()
     {
-        // Only reached with a host when this widget is deleted while its window lives on, see removeChild
         UIHost h = hostOf();
         if (h !is null)
             h.forget(this);
@@ -154,7 +165,7 @@ class Widget: Owner
     {
         UIHost h = hostOf();
         if (h !is null)
-            h.forget(w);        // while w is still linked: the host walks up from its focus/hover widget
+            h.forget(w); // while w is still linked: the host walks up from its focus/hover widget
         if (children.removeFirst(w))
         {
             w.parent = null;
@@ -222,7 +233,7 @@ class Widget: Owner
         return false;
     }
 
-    /// The keyboard focus came or went (see `focused`)
+    /// The keyboard focus came or went (see `focused`).
     void focusChanged()
     {
         invalidate();
@@ -240,7 +251,7 @@ class Widget: Owner
         return this;
     }
 
-    /// Position of the widget's top left corner in window coordinates
+    /// Position of the widget's top left corner in window coordinates.
     final void absoluteOrigin(out int ox, out int oy)
     {
         ox = 0;

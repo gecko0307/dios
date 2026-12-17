@@ -54,25 +54,35 @@ import ulib.ui.theme;
 import ulib.ui.widget;
 import ulib.ui.layout;
 
+///
 class UIWindow: Owner, UIHost
 {
     /// The window of the graphics layer. Do not keep copies of win.canvas.
     Window win;
+    
     /// The root of the widget tree: a VBox that fills the window. Add your widgets to it.
     VBox root;
-
+    
+    ///
     bool popup;
+    
+    ///
     bool dead;              /// close() was called; App deletes the window after the current event
+    
+    ///
     bool active;            /// the window has the keyboard focus
+    
     /// Where the drawable area is on the screen. Known for popups (you gave it); for normal windows the window
     /// manager does not report it yet, so it stays 0, 0.
     int screenX;
     int screenY;
-
+    
     /// The user asked to close the window. Return false to keep it open. Without a handler the window closes.
     bool delegate(UIWindow) onCloseRequest;
+    
     /// Popups: the user clicked elsewhere. Without a handler the popup closes.
     void delegate(UIWindow) onFocusLost;
+    
     /// Keys nobody in the focus chain used: shortcuts (Ctrl+O...). Return true if used.
     bool delegate(ref UIEvent) onKey;
 
