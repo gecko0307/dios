@@ -46,6 +46,12 @@ import ulib.gfx.image;
 import ulib.text;
 import ulib.ui;
 
+// Icon
+import ldc.attributes: section;
+private enum _iconData = cast(immutable(ubyte)[]) import("icon.tga");
+@(section(".icon"))
+immutable ubyte[_iconData.length] embeddedIcon = _iconData;
+
 /// The entries of one directory as rows of a ListView
 class DirModel: ListModel
 {
