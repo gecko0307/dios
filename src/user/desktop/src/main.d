@@ -43,6 +43,12 @@ import toast;
 import ulib.sys.dios.notification;
 import ulib.sys.dios.powerctl;
 
+// Icon
+import ldc.attributes: section;
+private enum _iconData = cast(immutable(ubyte)[]) import("icon.tga");
+@(section(".icon"))
+immutable ubyte[_iconData.length] embeddedIcon = _iconData;
+
 void openApplication(string name, string elfPath, string args = "")
 {
     int pid = uspawn(elfPath.ptr, args.ptr, STDOUT_INHERIT);
