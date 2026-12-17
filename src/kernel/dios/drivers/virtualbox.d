@@ -62,10 +62,10 @@ enum VBOX_HGCM_REQ_DONE = 1;
 
 enum VBOX_HGCM_LOC_LOCALHOST_EXISTING = 2;
 
-enum VBOX_HGCM_PARM_32BIT    = 1;
-enum VBOX_HGCM_PARM_64BIT    = 2;
-enum VBOX_HGCM_PARM_PTR      = 3;
-enum VBOX_HGCM_PARM_PAGELIST = 5;
+enum VBOX_HGCM_PARM_32BIT = 1;
+enum VBOX_HGCM_PARM_64BIT = 2;
+enum VBOX_HGCM_PARM_PTR = 4;
+enum VBOX_HGCM_PARM_PAGELIST = 10;
 
 struct VBHeader
 {
@@ -128,7 +128,27 @@ struct VBHGCMDisconnect
     uint clientId;
 }
 
-struct VBHGCMCall
+align(1) struct VBHGCMParamPointer
+{
+    uint size;
+    uint addressLow;
+    uint addressHigh;
+}
+
+align(1) union VBHGCMParamValue
+{
+    uint value32;
+    uint[2] value64;
+    VBHGCMParamPointer pointer;
+}
+
+align(1) struct VBHGCMParam
+{
+    uint type;
+    VBHGCMParamValue value;
+}
+
+align(1) struct VBHGCMCall
 {
     VBHGCMHeader header;
     uint clientId;
@@ -137,6 +157,7 @@ struct VBHGCMCall
 }
 
 static assert(VBHGCMHeader.sizeof == 32);
+static assert(VBHGCMParam.sizeof == 16);
 static assert(VBHGCMCall.sizeof == 44);
 
 // Shared folders mappings
@@ -189,6 +210,7 @@ __gshared void* bgaLfb;     // mapped BAR0
 __gshared ulong bgaVram;    // BAR0 size = video memory the device can scan out
 
 __gshared uint hgcmClientId;
+__gshared SHFLMapping[SHFL_MAX_MAPPINGS] mappings;
 
 extern(C):
 
@@ -241,8 +263,18 @@ void vmmdevInit(uint port, void* vmmdevmem) nothrow @nogc
         return;
     }
     
-    rc = vboxHgcmTestCall();
-    kprintf("HGCM test result: %d\n", rc);
+    uint numMappings;
+    rc = vboxShflQueryMappings(mappings.ptr, mappings.length, &numMappings);
+    if (rc != VINF_SUCCESS)
+    {
+        kprintf("vboxShflQueryMappings error: %d\n", rc);
+        return;
+    }
+    kprintf("  SHFL mappings: %u\n", numMappings);
+    if (numMappings == 0)
+        return;
+    
+    // TODO: SHFL_FN_QUERY_MAP_NAME
 }
 
 void vmmdevPrepare(uint size, uint type) nothrow @nogc
@@ -433,39 +465,57 @@ bool vboxHgcmConnect(uint* clientId) nothrow @nogc
     return true;
 }
 
-int vboxHgcmTestCall() nothrow @nogc
+// Shared folders
+
+int vboxShflQueryMappings(SHFLMapping* mappings, uint capacity, uint* count) nothrow @nogc
 {
+    *count = 0;
+
     auto r = cast(VBHGCMCall*)reqVirt;
-
-    vmmdevPrepare(
-        VBHGCMCall.sizeof,
-        VBOX_REQUEST_HGCM_CALL64
-    );
-
+    vmmdevPrepare(VBHGCMCall.sizeof + 3 * VBHGCMParam.sizeof, VBOX_REQUEST_HGCM_CALL64);
+    
     r.header.flags = 0;
     r.header.result = 0;
-
     r.clientId = hgcmClientId;
     r.func = SHFL_FN_QUERY_MAPPINGS;
-    r.parmCount = 0;
+    r.parmCount = 3;
+
+    auto p = cast(VBHGCMParam*)(cast(ubyte*)reqVirt + VBHGCMCall.sizeof);
+
+    // flags
+    p[0].type = VBOX_HGCM_PARM_32BIT;
+    p[0].value.value32 = 0;
+
+    // number of mappings
+    p[1].type = VBOX_HGCM_PARM_32BIT;
+    p[1].value.value32 = capacity;
+
+    // mappings pointer
+    ulong address = cast(ulong)mappings;
+
+    p[2].type = VBOX_HGCM_PARM_PTR;
+    p[2].value.pointer.size = cast(uint)(capacity * SHFLMapping.sizeof);
+    p[2].value.pointer.addressLow = cast(uint)address;
+    p[2].value.pointer.addressHigh = cast(uint)(address >> 32);
 
     int rc = vmmdevSend();
 
-    kprintf("HGCM transport rc: %d\n", rc);
+    //kprintf("SHFL transport rc: %d\n", rc);
 
     if (rc == VINF_HGCM_ASYNC_EXECUTE)
     {
         if (!vboxHgcmWait(&r.header))
-        {
-            kprintf("HGCM timeout\n");
             return -1;
-        }
     }
     else if (rc != VINF_SUCCESS)
         return rc;
 
-    kprintf("HGCM flags: %u\n", r.header.flags);
-    kprintf("HGCM result: %d\n", r.header.result);
+    //kprintf("SHFL flags: %u\n", r.header.flags);
+    //kprintf("SHFL result: %d\n", r.header.result);
 
-    return r.header.result;
+    if (r.header.result != VINF_SUCCESS)
+        return r.header.result;
+
+    *count = p[1].value.value32;
+    return VINF_SUCCESS;
 }
