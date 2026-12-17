@@ -128,6 +128,17 @@ struct VBHGCMDisconnect
     uint clientId;
 }
 
+struct VBHGCMCall
+{
+    VBHGCMHeader header;
+    uint clientId;
+    uint func;
+    uint parmCount;
+}
+
+static assert(VBHGCMHeader.sizeof == 32);
+static assert(VBHGCMCall.sizeof == 44);
+
 // Shared folders mappings
 
 enum uint SHFL_FN_QUERY_MAPPINGS = 1;
@@ -225,7 +236,13 @@ void vmmdevInit(uint port, void* vmmdevmem) nothrow @nogc
         kprintf("  HGCM client ID = %u\n", hgcmClientId);
     }
     else
+    {
         kprintf("vboxHgcmConnect error\n");
+        return;
+    }
+    
+    rc = vboxHgcmTestCall();
+    kprintf("HGCM test result: %d\n", rc);
 }
 
 void vmmdevPrepare(uint size, uint type) nothrow @nogc
@@ -414,4 +431,41 @@ bool vboxHgcmConnect(uint* clientId) nothrow @nogc
 
     *clientId = r.clientId;
     return true;
+}
+
+int vboxHgcmTestCall() nothrow @nogc
+{
+    auto r = cast(VBHGCMCall*)reqVirt;
+
+    vmmdevPrepare(
+        VBHGCMCall.sizeof,
+        VBOX_REQUEST_HGCM_CALL64
+    );
+
+    r.header.flags = 0;
+    r.header.result = 0;
+
+    r.clientId = hgcmClientId;
+    r.func = SHFL_FN_QUERY_MAPPINGS;
+    r.parmCount = 0;
+
+    int rc = vmmdevSend();
+
+    kprintf("HGCM transport rc: %d\n", rc);
+
+    if (rc == VINF_HGCM_ASYNC_EXECUTE)
+    {
+        if (!vboxHgcmWait(&r.header))
+        {
+            kprintf("HGCM timeout\n");
+            return -1;
+        }
+    }
+    else if (rc != VINF_SUCCESS)
+        return rc;
+
+    kprintf("HGCM flags: %u\n", r.header.flags);
+    kprintf("HGCM result: %d\n", r.header.result);
+
+    return r.header.result;
 }
