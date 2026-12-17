@@ -21,3 +21,7 @@
 ## GScript3
 
 - Creator and maintainer of GScript3 - [Timur Gafarov aka gecko0307](https://github.com/gecko0307/)
+
+## Artwork
+
+- [TaskDock Business Icon Set](https://www.wincustomize.com/explore/icons/4878/) by JuniorCrooks
