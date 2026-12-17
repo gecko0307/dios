@@ -235,7 +235,9 @@ void openFile(string workingDir, string filename)
     scope(exit)
         path.free();
     printLn(path);
-    if (path.endsWith(".tga"))
+    if (path.endsWith(".elf"))
+        openApplication(filename, path);
+    else if (path.endsWith(".tga"))
         openImage(path);
 }
 
