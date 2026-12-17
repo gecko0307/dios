@@ -48,6 +48,7 @@ Services:
 Desktop applications:
 
 - `gterm` - graphical terminal
+- `fsbrowser` - a simple directory browser
 - `image [PATH]` - displays an image (only TGA format is supported currently)
 - `blackboard` - a tiny sketching application
 - `clock` - a desktop digital clock
