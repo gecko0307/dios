@@ -43,6 +43,7 @@ import ulib.core.io;
 import ulib.container.array;
 import ulib.sys.dios;
 import ulib.gfx.image;
+import ulib.text;
 import ulib.ui;
 
 /// The entries of one directory as rows of a ListView
@@ -179,8 +180,15 @@ class Demo
     void openSelected(Widget sender)
     {
         int row = list.selected;
-        if (row < 0 || !model.isDir(cast(size_t)row))
+        if (row < 0)
             return;
+        if (!model.isDir(cast(size_t)row))
+        {
+            string workingDir = cast(string)cwd[0..strlen(cwd.ptr)];
+            string filename = cast(string)model.text(cast(size_t)row);
+            openFile(workingDir, filename);
+            return;
+        }
         if (uchdir(model.text(cast(size_t)row).ptr) == 0)
             reload();
     }
@@ -219,6 +227,28 @@ size_t putNumber(char[] buf, ulong v)
     for (size_t i = 0; i < n; i++)
         buf[i] = tmp[n - 1 - i];
     return n;
+}
+
+void openFile(string workingDir, string filename)
+{
+    String path = format("{0}/{1}", workingDir, filename);
+    scope(exit)
+        path.free();
+    printLn(path);
+    if (path.endsWith(".tga"))
+        openImage(path);
+}
+
+void openApplication(string name, string elfPath, string args = "")
+{
+    int pid = uspawn(elfPath.ptr, args.ptr, STDOUT_INHERIT);
+    if (pid == -1)
+        printFmtLn("Failed to run {0}. {1} is not installed", elfPath, name);
+}
+
+void openImage(string path)
+{
+    openApplication("Image Viewer", "/bin/image.elf", path);
 }
 
 int main(string[] args)

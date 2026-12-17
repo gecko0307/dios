@@ -110,7 +110,11 @@ int main(string[] args)
     Window window;
     bool running = true;
     
-    if (!windowCreate(&window, img.width, img.height))
+    uint winWidth = img.width;
+    uint winHeight = img.height;
+    if (winWidth < 100) winWidth = 100;
+    if (winHeight < 100) winHeight = 100;
+    if (!windowCreate(&window, winWidth, winHeight))
     {
         uprintf("Error: could not create a window\n");
         return 1;
@@ -123,9 +127,8 @@ int main(string[] args)
     {
         GfxInfo gfxInfo;
         ugfxInfo(&gfxInfo);
-
-        int windowX = gfxInfo.width / 2 - img.width / 2;
-        int windowY = gfxInfo.height / 2 - img.height / 2;
+        int windowX = gfxInfo.width / 2 - winWidth / 2;
+        int windowY = gfxInfo.height / 2 - winHeight / 2;
         windowSetPosition(&window, windowX, windowY);
     }
 
