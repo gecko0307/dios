@@ -4,8 +4,6 @@ A desktop operating system in less than 6 MiB.
 
 DIOS stands for *Desktop-oriented Independent Operating System*. It is a graphical multi-tasking x86_64 OS written in [D language](https://dlang.org) with some small parts in NASM assembly, and it allows to write applications in D as well. It is tested on a real hardware and emulators like VirtualBox and QEMU.
 
-DIOS is an experimental platform for exploring system software architecture. It does not aim to replicate either Unix or Windows. While some parts of the system are modeled after Unix and others are inspired by Windows, these design choices are primarily intended to maintain familiarity with existing systems and provide a better user experience.
-
 You can use DIOS as a basis for creating your own OS! PRs implementing new features and applications are welcome.
 
 [![Screenshot20](media/screenshot20.jpg?raw=true)](media/screenshot20.jpg?raw=true)
@@ -14,6 +12,7 @@ You can use DIOS as a basis for creating your own OS! PRs implementing new featu
 
 ## Notes
 
+- DIOS is an experimental platform for exploring system software architecture. It does not aim to replicate either Unix or Windows. While some parts of the system are modeled after Unix and others are inspired by Windows, these design choices are primarily intended to maintain familiarity with existing systems and provide a better user experience.
 - DIOS uses a monolithic kernel with all device drivers built in. It is primarily designed for modern computers and does not support legacy hardware.
 - DIOS is now x86_64-only; 32-bit x86 support has been dropped.
 - DIOS is an ELF kernel that requires a bootloader. Currently, only the [Limine](https://github.com/limine-bootloader/limine) bootloader is supported.
