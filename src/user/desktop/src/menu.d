@@ -34,6 +34,7 @@ enum MenuAction
     shutdown,
     reboot,
     terminal,
+    fsbrowser,
     blackboard,
     imageViewer,
     clock,
@@ -49,6 +50,7 @@ private struct MenuEntry
 private __gshared immutable(MenuEntry)[] entries =
 [
     MenuEntry("Terminal", MenuAction.terminal),
+    MenuEntry("FS Browser", MenuAction.fsbrowser),
     MenuEntry("Blackboard", MenuAction.blackboard),
     MenuEntry("Image Viewer", MenuAction.imageViewer),
     MenuEntry("Clock", MenuAction.clock),

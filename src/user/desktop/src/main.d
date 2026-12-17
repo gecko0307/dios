@@ -43,20 +43,11 @@ import toast;
 import ulib.sys.dios.notification;
 import ulib.sys.dios.powerctl;
 
-void openTerminal()
+void openApplication(string name, string elfPath, string args = "")
 {
-    // TODO: make configurable
-    int terminalId = uspawn("/bin/gterm.elf", "", STDOUT_INHERIT);
-    if (terminalId == -1)
-        logError("Failed to run /bin/gterm.elf. GTerm is not installed");
-}
-
-void openBlackboard()
-{
-    // TODO: make configurable
-    int blackboardId = uspawn("/bin/blackboard.elf", "", STDOUT_INHERIT);
-    if (blackboardId == -1)
-        logError("Failed to run /bin/blackboard.elf. Blackboard is not installed");
+    int pid = uspawn(elfPath.ptr, args.ptr, STDOUT_INHERIT);
+    if (pid == -1)
+        logFmt(LogLevel.Error, "Failed to run {0}. {1} is not installed", elfPath, name);
 }
 
 void launchMenuAction(MenuAction action)
@@ -66,27 +57,17 @@ void launchMenuAction(MenuAction action)
     else if (action == MenuAction.reboot)
         upowerAction(ACTION_PC_REBOOT, 0);
     else if (action == MenuAction.terminal)
-        openTerminal();
+        openApplication("GTerm", "/bin/gterm.elf");
+    else if (action == MenuAction.fsbrowser)
+        openApplication("FS Browser", "/bin/fsbrowser.elf");
     else if (action == MenuAction.blackboard)
-        openBlackboard();
+        openApplication("Blackboard", "/bin/blackboard.elf");
     else if (action == MenuAction.imageViewer)
-    {
-        int imageViewerId = uspawn("/bin/image.elf", "/home/lake.tga", STDOUT_INHERIT);
-        if (imageViewerId == -1)
-            logError("Failed to run /bin/image.elf. Image Viewer is not installed");
-    }
+        openApplication("Image Viewer", "/bin/image.elf", "/home/lake.tga");
     else if (action == MenuAction.clock)
-    {
-        int clockId = uspawn("/bin/clock.elf", "", STDOUT_INHERIT);
-        if (clockId == -1)
-            logError("Failed to run /bin/clock.elf. Clock is not installed");
-    }
+        openApplication("Clock", "/bin/clock.elf");
     else if (action == MenuAction.minigl)
-    {
-        int miniglId = uspawn("/bin/minigl.elf", "", STDOUT_INHERIT);
-        if (miniglId == -1)
-            logError("Failed to run /bin/minigl.elf. MiniGL Demo is not installed");
-    }
+        openApplication("MiniGL Demo", "/bin/minigl.elf");
 }
 
 /*
@@ -499,7 +480,7 @@ int main(string[] args)
                     logError("Could not open applications menu\n");
             }
             else if (action == TaskbarAction.terminal)
-                openTerminal();
+                openApplication("GTerm", "/bin/gterm.elf");
             else if (clickedSurface == taskbarWindow.id)
             {
                 uint taskId = taskbarTaskAt(&taskbar, mouseX, mouseY);
