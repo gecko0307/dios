@@ -38,7 +38,7 @@ DEALINGS IN THE SOFTWARE.
  *     auto ok = New!Button(row, "OK");
  *     ok.onClick = &this.done;
  *
- * Popups (menus, tooltips) are separate WM windows, see App.createPopup.
+ * Popups (menus, tooltips) are separate WM windows, see `App.createPopup`.
  */
 module ulib.ui.window;
 
@@ -85,38 +85,67 @@ class UIWindow: Owner, UIHost
     
     /// Keys nobody in the focus chain used: shortcuts (Ctrl+O...). Return true if used.
     bool delegate(ref UIEvent) onKey;
-
+    
+    ///
     private Widget focusWidget;
+    
+    ///
     private Widget hoverWidget;
+    
+    ///
     private Widget capturedWidget;
-    private uint prevId;            // surface id before the last resize: events already on their way still carry it
+    
+    /// Surface ID before the last resize: events already on their way still carry it.
+    private uint prevId;
+    
+    ///
     private bool dirty = true;
+    
+    ///
     private bool layoutDirty = true;
-
+    
+    ///
     private uint prevButtons;
+    
+    ///
     private int prevX = -1;
+    
+    ///
     private int prevY = -1;
+    
+    ///
     private ulong lastClickTime;
+    
+    ///
     private int lastClickX;
+    
+    ///
     private int lastClickY;
+    
+    ///
     private uint lastClickButton;
+    
+    ///
     private int lastClickCount;
-
+    
+    ///
     this(Owner owner)
     {
         super(owner);
     }
-
+    
+    ///
     ~this()
     {
         if (root !is null)
         {
-            root.host = null;       // its destructors must not call back into a dying window
+            root.host = null; // its destructors must not call back into a dying window
             Delete(root);
         }
         windowClose(&win);
     }
-
+    
+    ///
     bool create(uint w, uint h, const(char)[] title, bool resizable)
     {
         if (!windowCreate(&win, w, h))
@@ -127,7 +156,8 @@ class UIWindow: Owner, UIHost
         makeRoot();
         return true;
     }
-
+    
+    ///
     bool createPopup(uint w, uint h, int x, int y)
     {
         if (!windowCreatePopup(&win, w, h, x, y))
@@ -138,7 +168,8 @@ class UIWindow: Owner, UIHost
         makeRoot();
         return true;
     }
-
+    
+    ///
     private void makeRoot()
     {
         root = New!VBox(cast(Widget)null);
@@ -146,17 +177,19 @@ class UIWindow: Owner, UIHost
         root.background = Background.Window;
         root.padding = Insets.all(uiTheme.padding);
     }
-
+    
+    ///
     void setTitle(const(char)[] title)
     {
         windowSetTitle(&win, title);
     }
-
+    
+    ///
     void setSizeLimits(uint minW, uint minH, uint maxW, uint maxH)
     {
         windowSetSizeLimits(&win, minW, minH, maxW, maxH);
     }
-
+    
     /// Resizes the window to what its contents ask for. Call it once the widgets are in, before the first paint.
     bool fitToContent()
     {
@@ -167,28 +200,33 @@ class UIWindow: Owner, UIHost
         dirty = true;
         return windowResize(&win, cast(uint)s.w, cast(uint)s.h);
     }
-
+    
+    ///
     void close()
     {
         dead = true;
     }
-
+    
+    ///
     bool ownsSurface(uint id) const
     {
         return id != 0 && (id == win.id || id == prevId);
     }
-
+    
+    ///
     void invalidate()
     {
         dirty = true;
     }
-
+    
+    ///
     void requestLayout()
     {
         layoutDirty = true;
         dirty = true;
     }
-
+    
+    ///
     void setFocus(Widget w)
     {
         if (w is focusWidget)
@@ -207,12 +245,14 @@ class UIWindow: Owner, UIHost
         }
         dirty = true;
     }
-
+    
+    ///
     Widget focusedWidget()
     {
         return focusWidget;
     }
-
+    
+    ///
     void forget(Widget w)
     {
         if (w.contains(focusWidget))
@@ -223,18 +263,20 @@ class UIWindow: Owner, UIHost
             capturedWidget = null;
         dirty = true;
     }
-
+    
+    ///
     void captureMouse(Widget w)
     {
         capturedWidget = w;
     }
-
+    
+    ///
     void releaseMouse(Widget w)
     {
         if (capturedWidget is w)
             capturedWidget = null;
     }
-
+    
     /// Lays out and repaints if needed. App calls this once per loop iteration.
     void update()
     {
@@ -250,14 +292,15 @@ class UIWindow: Owner, UIHost
             windowCommit(&win);     // the first commit also shows the window
         }
     }
-
+    
+    ///
     private void doLayout()
     {
         layoutDirty = false;
         dirty = true;
         root.arrange(Rect(0, 0, win.canvas.width, win.canvas.height));
     }
-
+    
     /// One event for this window, from App's loop.
     void handle(GfxEvent* ev)
     {
@@ -295,7 +338,8 @@ class UIWindow: Owner, UIHost
                 break;
         }
     }
-
+    
+    ///
     private void setHover(Widget w)
     {
         if (w is hoverWidget)
@@ -307,8 +351,8 @@ class UIWindow: Owner, UIHost
             w.hot = true;
         dirty = true;
     }
-
-    // Delivers `e` (window coordinates) to `target`; coordinates are made relative to each receiver.
+    
+    /// Delivers `e` (window coordinates) to `target`; coordinates are made relative to each receiver.
     private bool deliverMouse(Widget target, ref UIEvent e, bool bubble)
     {
         for (Widget w = target; w !is null; w = w.parent)
@@ -327,7 +371,8 @@ class UIWindow: Owner, UIHost
         }
         return false;
     }
-
+    
+    ///
     private void mouse(int x, int y, uint buttons, int wheel)
     {
         Widget under = root.hitTest(x, y);
@@ -392,7 +437,8 @@ class UIWindow: Owner, UIHost
             deliverMouse(under, e, true);
         }
     }
-
+    
+    ///
     private int countClicks(uint button, int x, int y)
     {
         ulong now = uticks();
@@ -407,14 +453,16 @@ class UIWindow: Owner, UIHost
         lastClickY = y;
         return lastClickCount;
     }
-
+    
+    ///
     private void mouseLeave()
     {
         setHover(null);
         prevX = -1;
         prevY = -1;
     }
-
+    
+    ///
     private void key(GfxEvent* ev)
     {
         uint c = cast(uint)ev.c;
@@ -458,7 +506,8 @@ class UIWindow: Owner, UIHost
             focusWidget.event(t);
         }
     }
-
+    
+    ///
     private void focusEvent(bool gained)
     {
         active = gained;
