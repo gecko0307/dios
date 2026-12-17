@@ -23,6 +23,11 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/*
+ * Oracle VirtualBox's Virtual Machine Monitor Device driver.
+ * Currently used for dynamic screen resizing; shared folders are WIP.
+ */
 module dios.drivers.virtualbox;
 
 import core.volatile;
@@ -36,15 +41,31 @@ import dios.gfx.display;
 import dios.io.stdio;
 
 enum VBOX_VMMDEV_VERSION = 0x00010003;
-enum VBOX_REQUEST_HEADER_VERSION = 0x10001;
+
+enum VBOX_REQUEST_HEADER_VERSION   = 0x10001;
 enum VBOX_REQUEST_GUEST_INFO       = 50;
 enum VBOX_REQUEST_GET_DISPLAY_REQ2 = 54;
 enum VBOX_REQUEST_SET_GUEST_CAPS   = 56;
+
+enum VBOX_REQUEST_HGCM_CONNECT     = 60;
+enum VBOX_REQUEST_HGCM_DISCONNECT  = 61;
+enum VBOX_REQUEST_HGCM_CALL32      = 62;
+enum VBOX_REQUEST_HGCM_CALL64      = 63;
 
 enum VINF_SUCCESS = 0;
 
 enum VMMDEV_GUEST_SUPPORTS_GRAPHICS = 1 << 2;
 enum VMMDEV_EVENT_DISPLAY_CHANGE_REQUEST = 1 << 2;
+
+enum VINF_HGCM_ASYNC_EXECUTE = 2903;
+enum VBOX_HGCM_REQ_DONE = 1;
+
+enum VBOX_HGCM_LOC_LOCALHOST_EXISTING = 2;
+
+enum VBOX_HGCM_PARM_32BIT    = 1;
+enum VBOX_HGCM_PARM_64BIT    = 2;
+enum VBOX_HGCM_PARM_PTR      = 3;
+enum VBOX_HGCM_PARM_PAGELIST = 5;
 
 struct VBHeader
 {
@@ -86,6 +107,48 @@ struct VBDisplayChange
     uint display;   // monitor index
 }
 
+struct VBHGCMHeader
+{
+    VBHeader header;
+    uint flags;
+    int result;
+}
+
+struct VBHGCMConnect
+{
+    VBHGCMHeader header;
+    uint locationType;
+    ubyte[128] location;
+    uint clientId;
+}
+
+struct VBHGCMDisconnect
+{
+    VBHGCMHeader header;
+    uint clientId;
+}
+
+// Shared folders mappings
+
+enum uint SHFL_FN_QUERY_MAPPINGS = 1;
+enum uint SHFL_FN_QUERY_MAP_NAME = 2;
+
+enum uint SHFL_MS_NEW       = 1; // The mapping has been added since last query.
+enum uint SHFL_MS_DELETED   = 2; // The mapping has been deleted since last query.
+
+enum uint SHFL_MF_MASK      = 0x00000011; // Validation mask. Needs to be adjusted whenever a new SHFL_MF_* flag is added.
+enum uint SHFL_MF_UCS2      = 0x00000000; // UTF-16 enconded strings
+enum uint SHFL_MF_UTF8      = 0x00000001; // Guest uses UTF8 strings, if not set then the strings are UTF-16 (UCS2).
+enum uint SHFL_MF_AUTOMOUNT = 0x00000010; // Just handle the auto-mounted folders.
+
+enum uint SHFL_MAX_MAPPINGS = 64;
+
+struct SHFLMapping
+{
+    uint status; // SHFL_MS_NEW, SHFL_MS_DELETED
+    uint root;   // Root handle
+}
+
 __gshared VBoxVMMDev vmmdev;
 __gshared ulong reqPhys;
 __gshared void* reqVirt;
@@ -113,6 +176,8 @@ enum ushort VBE_DISPI_ID_MAX = 0xB0C5;
 
 __gshared void* bgaLfb;     // mapped BAR0
 __gshared ulong bgaVram;    // BAR0 size = video memory the device can scan out
+
+__gshared uint hgcmClientId;
 
 extern(C):
 
@@ -153,6 +218,14 @@ void vmmdevInit(uint port, void* vmmdevmem) nothrow @nogc
     }
     
     displayAddPoller(&vmmdevDisplayPoll);
+    
+    if (vboxHgcmConnect(&hgcmClientId))
+    {
+        kprintf("VBoxSharedFolders connected!\n");
+        kprintf("  HGCM client ID = %u\n", hgcmClientId);
+    }
+    else
+        kprintf("vboxHgcmConnect error\n");
 }
 
 void vmmdevPrepare(uint size, uint type) nothrow @nogc
@@ -234,7 +307,7 @@ void vmmdevDisplayPoll() nothrow @nogc
         displayRequestMode(w, h);   // ignored when it equals the current mode
 }
 
-// BGA
+// Bochs Graphics Adapter (BGA)
 
 void bgaWriteReg(ushort index, ushort value) nothrow @nogc
 {
@@ -297,4 +370,48 @@ void vboxvgaInit(void* fbVirt, ulong vramSize) nothrow @nogc
     ops.maxWidth = 8192;
     ops.maxHeight = 8192;
     displayAttach(&ops);
+}
+
+// Host-Guest Communication Manager (HGCM)
+
+bool vboxHgcmWait(VBHGCMHeader* h) nothrow @nogc
+{
+    ulong start = nowMs();
+
+    while ((volatileLoad(&h.flags) & VBOX_HGCM_REQ_DONE) == 0)
+    {
+        if (nowMs() - start >= 5000)
+            return false;
+    }
+
+    return true;
+}
+
+bool vboxHgcmConnect(uint* clientId) nothrow @nogc
+{
+    auto r = cast(VBHGCMConnect*)reqVirt;
+    vmmdevPrepare(VBHGCMConnect.sizeof, VBOX_REQUEST_HGCM_CONNECT);
+    r.header.flags = 0;
+    r.header.result = 0;
+    r.locationType = VBOX_HGCM_LOC_LOCALHOST_EXISTING;
+    auto name = "VBoxSharedFolders";
+    foreach (i; 0..name.length)
+        r.location[i] = name[i];
+    r.location[name.length] = 0;
+
+    int rc = vmmdevSend();
+    if (rc < 0)
+        return false;
+
+    if (rc == VINF_HGCM_ASYNC_EXECUTE)
+    {
+        if (!vboxHgcmWait(&r.header))
+            return false;
+    }
+
+    if (r.header.result != VINF_SUCCESS)
+        return false;
+
+    *clientId = r.clientId;
+    return true;
 }
