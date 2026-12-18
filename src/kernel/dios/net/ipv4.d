@@ -28,8 +28,9 @@ DEALINGS IN THE SOFTWARE.
 
 /*
  * Minimal IPv4 module.
- * Receive: header validation + demultiplexing to ICMP and UDP (no fragmentation, no TCP yet).
+ * Receive: header validation + demultiplexing to ICMP, UDP and TCP (no fragmentation).
  * Send: raw IPv4 packets and UDP datagrams (enough for DHCP, which runs before the device has an address).
+ * TCP segments are built by dios.net.tcp and sent with ipv4Send().
  */
 module dios.net.ipv4;
 
@@ -38,12 +39,14 @@ import dios.net.ethernet;
 import dios.net.dhcp;
 import dios.net.icmp;
 import dios.net.udp;
+import dios.net.tcp;
 
 __gshared immutable(ubyte)[4] IPV4_ADDR_ZERO = [0, 0, 0, 0];
 __gshared immutable(ubyte)[4] IPV4_ADDR_BROADCAST = [255, 255, 255, 255];
 
 enum IPV4_MIN_HDR = 20;
 enum IPV4_PROTO_ICMP = 1;
+enum IPV4_PROTO_TCP = 6;
 enum IPV4_PROTO_UDP = 17;
 enum IPV4_MAX_PAYLOAD = ETH_MAX_FRAME - ETH_HDR - IPV4_MIN_HDR;
 enum UDP_HDR = 8;
@@ -67,6 +70,7 @@ struct Ipv4Stats
     ulong rx;              // IPv4 packets handed to ipv4HandlePacket
     ulong rxDropped;       // rejected (see lastDrop)
     ulong rxUdp;           // UDP datagrams passed up
+    ulong rxTcp;           // TCP segments passed up
     const(char)* lastDrop; // reason of the most recent rejection
 }
 
@@ -284,6 +288,21 @@ private void ipv4HandleUdp(EthDevice* dev, const(ubyte)* srcMac,
     icmpSendPortUnreachable(dev, srcMac, ipPkt, ipLen);
 }
 
+/// TCP demultiplexer: only unicast segments for this host's address are accepted.
+private void ipv4HandleTcp(EthDevice* dev, const(ubyte)* srcIp, const(ubyte)* dstIp,
+                           const(ubyte)* tcp, size_t tcpLen) @nogc nothrow
+{
+    if (!dev.ipv4Configured)
+        return ipv4Drop("TCP on an unconfigured device");
+    if (memcmp(dstIp, dev.ipv4.address.ptr, 4) != 0)
+        return ipv4Drop("TCP segment to a broadcast address");
+    // A connection needs a unicast peer
+    if (srcIp[0] == 0 || srcIp[0] >= 224 || ipv4IsBroadcast(dev, srcIp))
+        return ipv4Drop("TCP segment from a non-unicast address");
+    ipv4Stats.rxTcp++;
+    tcpInput(srcIp, dstIp, tcp, tcpLen);
+}
+
 /// IPv4 packet handler.
 void ipv4HandlePacket(EthDevice* dev,
     const(ubyte)* srcMac, const(ubyte)* payload, size_t payloadLen) @nogc nothrow
@@ -340,9 +359,11 @@ void ipv4HandlePacket(EthDevice* dev,
             }
             icmpHandlePacket(dev, srcMac, srcIp, dstIp, payload[8], payload + hdrLen, totalLen - hdrLen);
             break;
+        case IPV4_PROTO_TCP:
+            ipv4HandleTcp(dev, srcIp, dstIp, payload + hdrLen, totalLen - hdrLen);
+            break;
         default:
-            ipv4Drop("protocol not supported (only ICMP, UDP)");
+            ipv4Drop("protocol not supported (only ICMP, UDP, TCP)");
             break;
     }
-    // TODO: TCP
 }

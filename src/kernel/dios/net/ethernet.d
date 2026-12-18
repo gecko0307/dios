@@ -37,6 +37,7 @@ import dios.net.arp;
 import dios.net.ipv4;
 import dios.net.ipv6;
 import dios.net.dhcp;
+import dios.net.tcp;
 
 enum ETH_HDR = 14;
 enum ETH_CRC = 4;
@@ -185,6 +186,7 @@ void ethPoll() @nogc nothrow
             ethDevices[i].ops.poll(ethDevices[i].driverCtx);
     }
     dhcpPoll();
+    tcpPoll();
 }
 
 ///

@@ -96,6 +96,7 @@ import dios.io.stdio;
 import dios.io.error;
 import dios.time.datetime;
 import dios.net.udp;
+import dios.net.tcp;
 import dios.user.tty;
 public
 {
@@ -1293,6 +1294,7 @@ void taskReap() @nogc nothrow
         ttyDropWriter(p.stdoutId);
         ttyReaderGone(id);
         udpCloseAll(id);
+        tcpCloseAll(id);
         if (taskDeathHook !is null)
             taskDeathHook(p.ownerSlot, id);
 

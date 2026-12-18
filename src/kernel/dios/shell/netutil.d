@@ -55,6 +55,7 @@ import dios.net.arp;
 import dios.net.dhcp;
 import dios.net.icmp;
 import dios.net.udp;
+import dios.net.tcp;
 import dios.net.dns;
 import dios.x86_64.clock;
 import dios.shell.ctrl;
@@ -244,8 +245,8 @@ private void netShowStats() @nogc nothrow
         cast(uint)ethStats.rxFrames, cast(uint)ethStats.rxIpv4, cast(uint)ethStats.rxArp,
         cast(uint)ethStats.rxIpv6, cast(uint)ethStats.rxOther,
         cast(uint)ethStats.txFrames, cast(uint)ethStats.txFailed);
-    cprintf("IPv4:     rx %u, udp %u, dropped %u\n",
-        cast(uint)ipv4Stats.rx, cast(uint)ipv4Stats.rxUdp, cast(uint)ipv4Stats.rxDropped);
+    cprintf("IPv4:     rx %u, udp %u, tcp %u, dropped %u\n",
+        cast(uint)ipv4Stats.rx, cast(uint)ipv4Stats.rxUdp, cast(uint)ipv4Stats.rxTcp, cast(uint)ipv4Stats.rxDropped);
     if (ipv4Stats.lastDrop !is null)
         cprintf("          last drop: %s\n", ipv4Stats.lastDrop);
     cprintf("ICMP:     rx %u, echo requests answered %u, echo replies %u, dropped %u\n",
@@ -256,6 +257,17 @@ private void netShowStats() @nogc nothrow
     cprintf("UDP:      delivered %u, no listener %u, queue full %u, bad checksum %u, tx %u (failed %u)\n",
         cast(uint)udpStats.rxDelivered, cast(uint)udpStats.rxNoListener, cast(uint)udpStats.rxQueueFull,
         cast(uint)udpStats.rxBadChecksum, cast(uint)udpStats.tx, cast(uint)udpStats.txFailed);
+    cprintf("TCP:      rx %u, tx %u (loopback %u, failed %u, ARP miss %u), bad checksum %u, out of order %u\n",
+        cast(uint)tcpStats.rx, cast(uint)tcpStats.tx, cast(uint)tcpStats.txLoopback, cast(uint)tcpStats.txFailed,
+        cast(uint)tcpStats.txArpMiss, cast(uint)tcpStats.rxBadChecksum, cast(uint)tcpStats.rxOutOfOrder);
+    cprintf("          opens: active %u, passive %u (SYNs dropped %u), resets: sent %u, received %u\n",
+        cast(uint)tcpStats.activeOpens, cast(uint)tcpStats.passiveOpens, cast(uint)tcpStats.synDropped,
+        cast(uint)tcpStats.rstSent, cast(uint)tcpStats.rstRecv);
+    cprintf("          retransmits %u (fast %u), timeouts %u, dropped %u\n",
+        cast(uint)tcpStats.retransmits, cast(uint)tcpStats.fastRetransmits, cast(uint)tcpStats.timeouts,
+        cast(uint)tcpStats.rxDropped);
+    if (tcpStats.lastDrop !is null)
+        cprintf("          last drop: %s\n", tcpStats.lastDrop);
     cprintf("DNS:      queries %u, cache hits %u, tx %u, rx %u, timeouts %u, dropped %u\n",
         cast(uint)dnsStats.queries, cast(uint)dnsStats.cacheHits, cast(uint)dnsStats.tx,
         cast(uint)dnsStats.rx, cast(uint)dnsStats.timeouts, cast(uint)dnsStats.rxDropped);
@@ -828,6 +840,356 @@ void netNslookup(const(char)* args) @nogc nothrow
     }
 }
 
+// TCP
+
+private __gshared int netTcpSd = -1; // socket the wait callbacks look at
+
+private extern(C) bool netTcpSettled() @nogc nothrow
+{
+    int st = tcpGetState(0, netTcpSd);
+    return st != TCPS_SYN_SENT && st != TCPS_SYN_RCVD;
+}
+
+private extern(C) bool netTcpDataReady() @nogc nothrow
+{
+    return tcpReadable(0, netTcpSd) > 0 || tcpAtEof(0, netTcpSd) || tcpGetState(0, netTcpSd) <= TCPS_CLOSED;
+}
+
+private const(char)* netTcpErrorText(long e) @nogc nothrow
+{
+    switch (cast(int)e)
+    {
+        case TCP_ENOROUTE:     return "network is unreachable (see 'net')";
+        case TCP_EADDRINUSE:   return "port already in use";
+        case TCP_ENOSOCKETS:   return "no free sockets";
+        case TCP_ENOTCONN:     return "not connected";
+        case TCP_ECONNRESET:   return "connection reset by peer";
+        case TCP_ECONNREFUSED: return "connection refused";
+        case TCP_ETIMEDOUT:    return "connection timed out";
+        case TCP_EPIPE:        return "connection closed for writing";
+        case TCP_EIO:          return "the network card refused the frame";
+        default:               return "socket error";
+    }
+}
+
+/// Prints received bytes as text (CR dropped, unprintable bytes as '.').
+private void netTcpShow(const(ubyte)* buf, size_t n) @nogc nothrow
+{
+    char[161] line;
+    size_t k = 0;
+    foreach (i; 0..n)
+    {
+        ubyte c = buf[i];
+        char o;
+        if (c == '\n')
+            o = '\n';
+        else if (c == '\r')
+            continue;
+        else if (c == '\t')
+            o = ' ';
+        else if (c >= 32 && c < 127)
+            o = cast(char)c;
+        else
+            o = '.';
+        line[k++] = o;
+        if (k == 160)
+        {
+            line[k] = 0;
+            cprintf("%s", line.ptr);
+            k = 0;
+        }
+    }
+    if (k > 0)
+    {
+        line[k] = 0;
+        cprintf("%s", line.ptr);
+    }
+}
+
+/// "tcp listen PORT" / "tcp echo PORT": accepts connections until Ctrl+C.
+private void netTcpServe(bool isEcho, ushort port) @nogc nothrow
+{
+    int lsd = tcpOpen(0);
+    int r = lsd < 0 ? lsd : tcpBind(0, lsd, port);
+    if (r >= 0)
+        r = tcpListen(0, lsd, 4);
+    if (r < 0)
+    {
+        cmdStatus = 1;
+        cprintf("Cannot listen: %s\n", netTcpErrorText(r));
+        if (lsd >= 0)
+            tcpClose(0, lsd);
+        return;
+    }
+    cprintf("%s on TCP port %u (Ctrl+C to stop)\n", isEcho ? "Echoing".ptr : "Listening".ptr, cast(uint)port);
+
+    int[4] conns = [-1, -1, -1, -1];
+    ubyte[1024] buf;
+    for (;;)
+    {
+        if (diagWaitUntil(20, null) < 0)
+        {
+            cprintf("^C\n");
+            break;
+        }
+
+        for (;;)
+        {
+            ubyte[4] ip;
+            ushort peerPort;
+            int c = tcpAccept(0, lsd, ip.ptr, &peerPort);
+            if (c < 0)
+                break;
+            int slot = -1;
+            foreach (i; 0..conns.length)
+                if (conns[i] < 0) { slot = cast(int)i; break; }
+            if (slot < 0)
+            {
+                tcpClose(0, c); // too many at once
+                continue;
+            }
+            conns[slot] = c;
+            cprintf("Connection from %u.%u.%u.%u:%u\n",
+                cast(uint)ip[0], cast(uint)ip[1], cast(uint)ip[2], cast(uint)ip[3], cast(uint)peerPort);
+        }
+
+        foreach (i; 0..conns.length)
+        {
+            int c = conns[i];
+            if (c < 0)
+                continue;
+            for (;;)
+            {
+                size_t cap = buf.length;
+                if (isEcho)
+                {
+                    int room = tcpWritable(0, c);
+                    if (room <= 0)
+                        break;
+                    if (cast(size_t)room < cap)
+                        cap = room;
+                }
+                long n = tcpRecv(0, c, buf.ptr, cap);
+                if (n > 0)
+                {
+                    netTcpShow(buf.ptr, cast(size_t)n);
+                    if (isEcho)
+                        tcpSend(0, c, buf.ptr, cast(size_t)n);
+                    continue;
+                }
+                if (n == TCP_EAGAIN)
+                    break;
+                if (n == 0)
+                    cprintf("Connection closed by peer\n");
+                else
+                    cprintf("Connection error: %s\n", netTcpErrorText(n));
+                tcpClose(0, c);
+                conns[i] = -1;
+                break;
+            }
+        }
+    }
+
+    foreach (i; 0..conns.length)
+        if (conns[i] >= 0)
+            tcpClose(0, conns[i]);
+    tcpClose(0, lsd);
+}
+
+/// "tcp send HOST PORT TEXT": connects, sends TEXT (\r \n \t \\ escapes work), prints what comes back.
+private void netTcpSendCmd(const(ubyte)* ip, ushort port, const(char)* text) @nogc nothrow
+{
+    ubyte[512] msg;
+    size_t len = 0;
+    while (*text != 0 && len < msg.length - 1)
+    {
+        char c = *text++;
+        if (c == '\\' && *text != 0)
+        {
+            char n = *text++;
+            if (n == 'n') c = '\n';
+            else if (n == 'r') c = '\r';
+            else if (n == 't') c = '\t';
+            else if (n == '\\') c = '\\';
+            else
+            {
+                msg[len++] = '\\';
+                c = n;
+            }
+        }
+        msg[len++] = cast(ubyte)c;
+    }
+
+    int sd = tcpOpen(0);
+    if (sd < 0)
+    {
+        cmdStatus = 1;
+        cprintf("Cannot connect: %s\n", netTcpErrorText(sd));
+        return;
+    }
+    netTcpSd = sd;
+
+    long r = tcpConnect(0, sd, ip, port);
+    if (r != TCP_EINPROGRESS)
+    {
+        cmdStatus = 1;
+        cprintf("Cannot connect: %s\n", netTcpErrorText(r));
+        goto done;
+    }
+
+    {
+        int w = diagWaitUntil(15000, &netTcpSettled);
+        if (w < 0)
+        {
+            cprintf("^C\n");
+            goto done;
+        }
+        if (w == 0 || tcpGetState(0, sd) != TCPS_ESTABLISHED)
+        {
+            cmdStatus = 1;
+            long e = w == 0 ? TCP_ETIMEDOUT : tcpSend(0, sd, null, 0); // the pending error, if any
+            cprintf("Connect failed: %s\n", netTcpErrorText(e < 0 ? e : TCP_ECONNREFUSED));
+            goto done;
+        }
+        ushort localPort;
+        tcpPeer(0, sd, null, null, &localPort);
+        cprintf("Connected (local port %u)\n", cast(uint)localPort);
+
+        size_t off = 0;
+        while (off < len)
+        {
+            long n = tcpSend(0, sd, msg.ptr + off, len - off);
+            if (n == TCP_EAGAIN)
+            {
+                if (diagWaitUntil(100, null) < 0)
+                {
+                    cprintf("^C\n");
+                    goto done;
+                }
+                continue;
+            }
+            if (n < 0)
+            {
+                cmdStatus = 1;
+                cprintf("Send failed: %s\n", netTcpErrorText(n));
+                goto done;
+            }
+            off += cast(size_t)n;
+        }
+        if (len > 0)
+            cprintf("Sent %u bytes\n", cast(uint)len);
+
+        ubyte[1024] rbuf;
+        for (;;)
+        {
+            long n = tcpRecv(0, sd, rbuf.ptr, rbuf.length);
+            if (n > 0)
+            {
+                netTcpShow(rbuf.ptr, cast(size_t)n);
+                continue;
+            }
+            if (n == 0)
+            {
+                cprintf("\nConnection closed by peer\n");
+                break;
+            }
+            if (n != TCP_EAGAIN)
+            {
+                cmdStatus = 1;
+                cprintf("\nReceive failed: %s\n", netTcpErrorText(n));
+                break;
+            }
+            int rw = diagWaitUntil(3000, &netTcpDataReady);
+            if (rw < 0)
+            {
+                cprintf("^C\n");
+                break;
+            }
+            if (rw == 0)
+            {
+                cprintf("\nNo data for 3 s, closing\n");
+                break;
+            }
+        }
+    }
+done:
+    tcpClose(0, sd);
+    netTcpSd = -1;
+}
+
+private void netShowTcp() @nogc nothrow
+{
+    TcpConnInfo ci;
+    size_t n = 0;
+    bool any = false;
+    while (tcpConnInfo(n++, &ci))
+    {
+        any = true;
+        cprintf("%s%s  ", tcpStateName(ci.state), ci.orphan ? " (closing)".ptr : (ci.embryo ? " (not accepted)".ptr : "".ptr));
+        if (ci.localIp[0] | ci.localIp[1] | ci.localIp[2] | ci.localIp[3])
+            netPrintIp(ci.localIp.ptr);
+        else
+            cprintf("*");
+        cprintf(":%u", cast(uint)ci.localPort);
+        if (ci.state >= TCPS_SYN_SENT)
+        {
+            cprintf(" <-> ");
+            netPrintIp(ci.remoteIp.ptr);
+            cprintf(":%u  rx %u tx %u rto %u ms cwnd %u", cast(uint)ci.remotePort,
+                cast(uint)ci.rxQueued, cast(uint)ci.txQueued, cast(uint)ci.rto, cast(uint)ci.cwnd);
+        }
+        cprintf("\n");
+    }
+    if (!any)
+        cprintf("No TCP sockets.\n");
+}
+
+/// Implements the shell command "tcp". `args` is everything after the command name.
+void netTcp(const(char)* args) @nogc nothrow
+{
+    const(char)* rest;
+    ushort port;
+    const(char)* after;
+
+    bool isListen = netMatchWord(args, "listen", &rest);
+    bool isEcho = !isListen && netMatchWord(args, "echo", &rest);
+    if (isListen || isEcho)
+    {
+        if (!netParsePort(rest, &port, &after) || !netAtEnd(after))
+        {
+            cmdStatus = 2;
+            cprintf("Usage: tcp %s PORT   (1-65535)\n", isListen ? "listen".ptr : "echo".ptr);
+            return;
+        }
+        netTcpServe(isEcho, port);
+        return;
+    }
+
+    if (netMatchWord(args, "send", &rest))
+    {
+        ubyte[4] ip;
+        char[DNS_MAX_NAME + 1] hostName;
+        bool resolved;
+        const(char)* p;
+        int hr = netHostArg(rest, ip.ptr, &p, hostName.ptr, &resolved);
+        if (hr < 0)
+            return;
+        if (hr == 0 || !netParsePort(p, &port, &after))
+        {
+            cmdStatus = 2;
+            cprintf("Usage: tcp send HOST PORT [TEXT]\n");
+            return;
+        }
+        while (*after == ' ' || *after == '\t')
+            after++;
+        netTcpSendCmd(ip.ptr, port, after);
+        return;
+    }
+
+    cmdStatus = 2;
+    cprintf("Usage: tcp listen PORT | tcp echo PORT | tcp send HOST PORT [TEXT]\n");
+}
+
 /// Implements the shell command "net". `args` is everything after the command name.
 void netCommand(const(char)* args) @nogc nothrow
 {
@@ -900,6 +1262,10 @@ void netCommand(const(char)* args) @nogc nothrow
             cprintf("Usage: net arp [clear]\n");
         }
     }
+    else if (netMatchWord(args, "tcp", &rest) && netAtEnd(rest))
+    {
+        netShowTcp();
+    }
     else if (netMatchWord(args, "dns", &rest))
     {
         const(char)* r2;
@@ -919,6 +1285,6 @@ void netCommand(const(char)* args) @nogc nothrow
     else
     {
         cmdStatus = 2;
-        cprintf("Usage: net [status] | net dhcp [N] | net arp [clear] | net dns [clear] | net stats\n");
+        cprintf("Usage: net [status] | net dhcp [N] | net arp [clear] | net dns [clear] | net tcp | net stats\n");
     }
 }

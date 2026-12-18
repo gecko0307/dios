@@ -57,9 +57,9 @@ import dios._version;
 enum size_t SHELL_LINE_CAPACITY = 128;
 enum size_t SHELL_HISTORY_CAPACITY = 16;
 
-immutable string[50] SHELL_COMMANDS = [
+immutable string[51] SHELL_COMMANDS = [
     "help", "memmap", "hexdump", "irq", "irqstat", "pci", "history", "dmesg", "crash",
-    "net", "ping", "nslookup", "udp", "usb", "ptable", "padd",
+    "net", "ping", "nslookup", "udp", "tcp", "usb", "ptable", "padd",
     "pdel", "makebootable", "mkfs", "sync", "cd", "mount", "remount", "umount", "rmount", "copytree",
     "run", "ps", "kill", "fg", "gfx", "passwd", "exec", "clear", "acpi", 
     "set", "unset", "read", "confirm", "shift", "exit", "if", "elif", "else", "fi",
@@ -2555,6 +2555,10 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  udp listen PORT     Print UDP datagrams arriving on PORT\n");
         cprintf("  udp echo PORT       Send every datagram back to its sender\n");
         cprintf("  udp send HOST PORT TEXT  Send TEXT in a datagram and show a reply, if any\n");
+        cprintf("  tcp listen PORT     Print data received on TCP connections to PORT\n");
+        cprintf("  tcp echo PORT       Send every byte back to the connection it came from\n");
+        cprintf("  tcp send HOST PORT [TEXT]  Connect, send TEXT (\\r \\n escapes) and show the reply\n");
+        cprintf("  net tcp             Show TCP sockets and connections\n");
         cprintf("  acpi                ACPI tables, MADT, FADT summary\n");
         cprintf("  hexdump [-p] ADDR [LEN]  Dump memory (-p: physical address)\n");
         cprintf("  history             Show recent commands\n");
@@ -2650,6 +2654,10 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     else if (shellEquals(shellLine.ptr, "udp"))
     {
         netUdp(args);
+    }
+    else if (shellEquals(shellLine.ptr, "tcp"))
+    {
+        netTcp(args);
     }
     else if (shellEquals(shellLine.ptr, "nslookup"))
     {
