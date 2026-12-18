@@ -164,7 +164,7 @@ class Demo
         if (n < 0)
             n = 0;
         cwd[cast(size_t)n] = 0;
-        pathField.setText(cwd[0 .. cast(size_t)n]);
+        pathField.setText(cwd[0..cast(size_t)n]);
 
         model.load(cwd.ptr);
         list.modelChanged();
@@ -174,7 +174,7 @@ class Demo
         const(char)[] tail = " items";
         for (size_t i = 0; i < tail.length; i++)
             msg[len++] = tail[i];
-        status.setText(msg[0 .. len]);
+        status.setText(msg[0..len]);
     }
 
     void goUp(Widget sender)
