@@ -71,7 +71,7 @@ Userland:
 
 ## User Interface
 
-After successful initialization, the kernel immediately starts the graphics server and runs its own shell at the background. You can always switch to the shell with `Ctrl+F1` and back to graphics with `Ctrl+F2`. Available shell commands are listed [here](doc/commands.md).
+DIOS can be used in two modes: the kernel shell mode and the graphics mode. After successful initialization, given the `gfx` agrument, the kernel immediately starts the graphics server and the desktop manager and runs the shell at the background. You can always switch to the shell with `Ctrl+F1` and back to graphics with `Ctrl+F2`. Available shell commands are listed [here](doc/commands.md).
 
 In the graphics mode, you can open a terminal window by pressing a launcher button. Terminal's possibilities are quite limited at the moment, but you already can run built-in programs. For example:
 
