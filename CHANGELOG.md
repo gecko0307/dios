@@ -2,6 +2,10 @@ DIOS 0.24.0 - TBD
 -----------------
 - **Kernel**
   - VirtualBox HGCM client.
+- **ulib**:
+  - New widget: `TileGrid`
+- **Desktop**:
+  - New Saturn menu with application icons and interactive search.
 
 DIOS 0.23.0 - 17 Dec, 2026
 --------------------------
