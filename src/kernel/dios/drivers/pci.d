@@ -40,6 +40,7 @@ import dios.drivers.ahci;
 import dios.drivers.xhci;
 import dios.drivers.rtl8168;
 import dios.drivers.e1000;
+import dios.drivers.ac97;
 import dios.drivers.gpu.intel;
 import dios.drivers.virtualbox;
 import dios.io.stdio;
@@ -261,6 +262,27 @@ bool pciGetBar1(uint bus, uint device, uint func, ulong* outPhys, ulong* outSize
 
     *outPhys = phys;
     *outSize = size32;
+    return true;
+}
+
+// Find size and physical address of an I/O BAR1.
+// Find physical I/O base port of an I/O BAR1.
+bool pciGetBar1_IO(uint bus, uint device, uint func, uint* outPort) @nogc nothrow
+{
+    uint orig0 = pciConfigRead32(bus, device, func, PCI_CONFIG_BAR0);
+    // BAR1 is the upper half of BAR0 when BAR0 is a 64-bit memory BAR.
+    if (!(orig0 & 1) && ((orig0 >> 1) & 3) == 2)
+        return false;
+
+    uint bar1 = pciConfigRead32(bus, device, func, PCI_CONFIG_BAR1);
+    if (!(bar1 & 1) || bar1 == 0xFFFFFFFF)
+        return false;
+
+    uint port = bar1 & 0xFFFC; // x86 I/O space is 16-bit (bits 1:0 are flags)
+    if (port == 0)
+        return false;
+
+    *outPort = port;
     return true;
 }
 
@@ -661,6 +683,36 @@ void pciInitEthernet(uint bus, uint device, uint func, ushort vendorID, ushort d
     }
 }
 
+void pciInitAc97(uint bus, uint device, uint func, ushort vendorID, ushort deviceID) @nogc nothrow
+{
+    kprintf("AC'97 sound card @ %u:%u.%u  %x:%x\n", bus, device, func,
+        cast(uint)vendorID, cast(uint)deviceID);
+    
+    pciWakeDevice(bus, device, func);
+    
+    uint bar0;
+    if (!pciGetBar0_IO(bus, device, func, &bar0))
+    {
+        kprintf("  no usable BAR0 I/O port\n");
+        return;
+    }
+    
+    uint bar1;
+    if (!pciGetBar1_IO(bus, device, func, &bar1))
+    {
+        kprintf("  no usable BAR1 I/O port\n");
+        return;
+    }
+    
+    kprintf("  NAM I/O %x, NABM I/O %x\n", bar0, bar1);
+    
+    // Enable I/O space and Bus Mastering for DMA; add PCI_CMD_INTX_OFF only if polling
+    pciWriteCommand(bus, device, func,
+        cast(ushort)(pciReadCommand(bus, device, func) | PCI_CMD_IO | PCI_CMD_BUSMASTER));
+
+    ac97Init(cast(ushort)bar0, cast(ushort)bar1);
+}
+
 void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow
 {
     ushort vendorID = pciReadVendorID(bus, device, func);
@@ -693,6 +745,8 @@ void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow
         else if (vendorID == PCI_VENDOR_VIRTUALBOX)
             pciInitVBoxVGA(bus, device, func, vendorID, deviceID);
     }
+    else if (dClass == 0x04 && dSubclass == 0x01)
+        pciInitAc97(bus, device, func, vendorID, deviceID);
 }
 
 void pciScan() @nogc nothrow
