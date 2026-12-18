@@ -274,7 +274,7 @@ void ac97StartPlayback(uint bdlPhys, ubyte lastValidIndex, bool enableIrq) @nogc
     nabmWrite8(NABM_PO_CR, cr);
 }
 
-/// Call from your IRQ handler (or poll in a timer tick) to acknowledge completed buffers.
+/// Should be called from the IRQ handler (or polled in a timer tick) to acknowledge completed buffers.
 ushort ac97PollOrAckIrq() @nogc nothrow
 {
     ushort sr = nabmRead16(NABM_PO_SR);

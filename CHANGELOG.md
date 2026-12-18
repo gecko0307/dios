@@ -1,7 +1,8 @@
 DIOS 0.24.0 - TBD
 -----------------
 - **Kernel**
-  - VirtualBox HGCM client.
+  - AC'97 driver
+  - VirtualBox HGCM client
 - **ulib**:
   - New widget: `TileGrid`
 - **Desktop**:
