@@ -8,7 +8,6 @@ You can use DIOS as a basis for creating your own OS! PRs implementing new featu
 
 [![Screenshot20](media/screenshot20.jpg?raw=true)](media/screenshot20.jpg?raw=true)
 [![Screenshot22](media/screenshot22.jpg?raw=true)](media/screenshot22.jpg?raw=true)
-[![Screenshot21](media/screenshot21.jpg?raw=true)](media/screenshot21.jpg?raw=true)
 
 ## Notes
 
