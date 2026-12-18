@@ -383,6 +383,11 @@ class StartMenu
     ulong confirmUntil;
     int lastOpacity = -1;
     bool fadeDone;
+    
+    int x = 0;
+    int y = 0;
+    //int yOffsetStart = 32;
+    //int yOffset = 32;
 
     ~this()
     {
@@ -408,8 +413,8 @@ class StartMenu
             rows--;
         int height = fixed + rows * mTileH;
 
-        int x = anchorX;
-        int y = anchorY - height;
+        x = anchorX;
+        y = anchorY - height;
         if (x + cast(int)width > cast(int)screenWidth)
             x = cast(int)screenWidth - cast(int)width;
         if (x < 0)
@@ -586,9 +591,11 @@ class StartMenu
                 opacity = cast(int)(cast(ulong)menuOpacity * elapsed / menuFadeInMs);
             else
                 fadeDone = true;
+            //yOffset = yOffsetStart - yOffsetStart * cast(int)(elapsed / menuFadeInMs);
             if (opacity != lastOpacity)
             {
                 lastOpacity = opacity;
+                //windowSetPosition(&window.win, x, y + yOffset);
                 windowSetOpacity(&window.win, cast(ubyte)opacity);
             }
         }

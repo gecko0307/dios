@@ -23,15 +23,21 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
 */
-module main;
 
 /*
  * DIOS image viewer.
  * Supports only TGA format at the moment (both raw RGB and RLE-compressed).
  */
+module main;
 
 import ulib.sys.dios;
 import ulib.gfx;
+
+// Icon
+import ldc.attributes: section;
+private enum _iconData = cast(immutable(ubyte)[]) import("icon.tga");
+@(section(".icon"))
+immutable ubyte[_iconData.length] embeddedIcon = _iconData;
 
 int main(string[] args)
 {
