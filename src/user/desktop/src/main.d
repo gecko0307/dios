@@ -30,9 +30,12 @@ module main;
  * Work-in-progress.
  */
 
+import ulib.core.io;
 import ulib.logger;
 import ulib.sys.dios;
 import ulib.gfx;
+import ulib.sys.dios.notification;
+import ulib.sys.dios.powerctl;
 import image;
 import config;
 import wallpaper;
@@ -40,8 +43,6 @@ import links;
 import taskbar;
 import menu;
 import toast;
-import ulib.sys.dios.notification;
-import ulib.sys.dios.powerctl;
 
 // Icon
 import ldc.attributes: section;
@@ -144,16 +145,17 @@ void applyScreen(
 
 int main(string[] args)
 {
+    auto desktopTaskId = utaskfind("desktop");
+    if (desktopTaskId != 0 && desktopTaskId != ugetpid())
+    {
+        printLn("Desktop manager is already running");
+        return 1;
+    }
+    
     enableLogToStdout(false);
     setLogFilename("/log/desktop.log");
     scope(exit)
         logFinalize();
-    
-    if (utaskfind("desktop") != ugetpid())
-    {
-        logFatalError("Desktop manager is already running");
-        return 0;
-    }
     
     ugfxInfo(&gfxInfo);
     
