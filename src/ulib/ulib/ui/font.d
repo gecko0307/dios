@@ -27,11 +27,15 @@ DEALINGS IN THE SOFTWARE.
 */
 
 /**
- * A font at a fixed size.
+ * A font at a fixed size, for the toolkit.
  *
  * ulib.gfx.text keeps the text size in module-level globals (textPixelHeight), so every call here sets
- * them first. That is a stop-gap: the clean fix is a size parameter (and a glyph cache) in ulib.gfx.text,
+ * them first and puts the previous values back afterwards: code that draws text without this module is not
+ * disturbed. That is a stop-gap: the clean fix is a size parameter (and a glyph cache) in ulib.gfx.text,
  * after which only the bodies of these functions change.
+ *
+ * A Font either loads its own file (fontLoad) or shares a TextFont that the program already has
+ * (fontAttach): several Fonts of different sizes can use one loaded face.
  */
 module ulib.ui.font;
 
@@ -40,27 +44,44 @@ import ulib.gfx.text;
 
 struct Font
 {
-    TextFont face;
-    uint height = 14;       /// glyph height in pixels
-    uint lineHeight = 18;   /// distance between lines
+    TextFont* face;
+    TextFont storage;       // where fontLoad puts its face
+    uint height = 14;       // glyph height in pixels
+    uint lineHeight = 18;   // distance between lines
     bool loaded;
+    bool owned;
 }
 
 /// Loads a TrueType font file. On failure the font stays unusable: text measures roughly and draws nothing.
+/// The Font must not be moved or copied afterwards (`face` points into it).
 bool fontLoad(Font* f, const(char)* path, uint height)
 {
     f.height = height;
     f.lineHeight = height + height / 4 + 1;
-    f.loaded = textFontLoad(&f.face, path);
+    f.loaded = textFontLoad(&f.storage, path);
+    f.face = &f.storage;
+    f.owned = true;
     return f.loaded;
+}
+
+/// Uses an already loaded face at the given size. The face must outlive the Font.
+void fontAttach(Font* f, TextFont* face, uint height)
+{
+    f.face = face;
+    f.height = height;
+    f.lineHeight = height + height / 4 + 1;
+    f.loaded = face !is null;
+    f.owned = false;
 }
 
 void fontDispose(Font* f)
 {
     if (f is null)
         return;
-    textFontDispose(&f.face);
+    if (f.owned && f.loaded)
+        textFontDispose(&f.storage);
     f.loaded = false;
+    f.face = null;
 }
 
 /**
@@ -78,16 +99,23 @@ int fontWidth(Font* f, const(char)[] s)
 {
     if (f is null || !f.loaded)
         return cast(int)s.length * 7;
+    uint oldHeight = textPixelHeight;
+    uint oldLine = textLineHeight;
     textSetHeight(f.height, f.lineHeight);
-    return textMeasure(&f.face, s);
+    int w = textMeasure(f.face, s);
+    textSetHeight(oldHeight, oldLine);
+    return w;
 }
 
 void fontDraw(Font* f, Canvas* c, const(char)[] s, int x, int y, uint color)
 {
     if (f is null || !f.loaded || c is null || s.length == 0)
         return;
+    uint oldHeight = textPixelHeight;
+    uint oldLine = textLineHeight;
     textSetHeight(f.height, f.lineHeight);
-    textDraw(&f.face, c, s, x, y, color);
+    textDraw(f.face, c, s, x, y, color);
+    textSetHeight(oldHeight, oldLine);
 }
 
 // Moves `i` back to the start of the UTF-8 sequence it is inside of.

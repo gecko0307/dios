@@ -57,15 +57,25 @@ enum uint taskbarTitleMaxChars = 26; // longest title shown on a task button; a 
 
 enum int taskbarClockWidth = 112;
 
-__gshared uint menuWidth = 220;
-__gshared int headerHeight = 30;
-__gshared int rowHeight = 30;
-__gshared uint menuBackground = 0x00161616;
+// The Saturn menu (menu.d)
+__gshared uint menuWidth = 440;
 __gshared ubyte menuOpacity = 240;
-__gshared uint menuHeader = 0x001E2D48;
+__gshared ulong menuFadeInMs = 120;         // the menu fades in when it opens
+__gshared ulong menuConfirmMs = 3000;       // how long "Confirm?" waits for the second click on Restart / Shut down
+
+__gshared uint menuBackground = 0x00161616;
+__gshared uint menuPanel = 0x001D1D1D;      // the footer
+__gshared uint menuField = 0x00101010;      // the search field
 __gshared uint menuBorder = 0x00353535;
 __gshared uint menuText = 0x00FFFFFF;
-__gshared uint menuHover = 0x00163961;
+__gshared uint menuDim = 0x008C919A;        // secondary text, placeholder
+__gshared uint menuAccent = 0x0080A0C0;     // focus ring, selected tile underline (same as the taskbar underline)
+__gshared uint menuHover = 0x00163961;      // selected tile
+__gshared uint menuTileHover = 0x00262D38;  // tile under the pointer
+__gshared uint menuHeader = 0x001E2D48;     // header gradient: left ...
+__gshared uint menuHeaderEnd = 0x0035255E;  // ... to right
+__gshared uint menuDanger = 0x00B03A3A;     // "Confirm?"
+__gshared uint menuDangerHover = 0x00703030;
 
 __gshared uint toastDurationMs = 4000;
 __gshared uint toastMaxWidth = 360;

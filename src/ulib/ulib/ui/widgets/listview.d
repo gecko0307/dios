@@ -42,22 +42,15 @@ import ulib.ui.types;
 import ulib.ui.font;
 import ulib.ui.theme;
 import ulib.ui.widget;
-
-/// The data of a ListView. Implement it on your own class (a directory, a process list...).
-interface ListModel
-{
-    size_t count();
-    /// Row text. The slice only has to stay valid until the next call to the model.
-    const(char)[] text(size_t row);
-    /// A 16 x 16 icon, or null
-    const(ImageBGRA)* icon(size_t row);
-}
+public import ulib.ui.model;
 
 class ListView: Widget
 {
     ListModel model;
+    
     /// Called when the selection changes (mouse or keyboard)
     Callback onSelect;
+    
     /// Called on double click and Enter
     Callback onActivate;
 
@@ -65,7 +58,7 @@ class ListView: Widget
     private int scrollY;
     private int selectedRow = -1;
     private int hotRow = -1;
-    private bool dragging;      // the scrollbar thumb is being dragged
+    private bool dragging; // the scrollbar thumb is being dragged
     private int dragStartY;
     private int dragStartScroll;
 
@@ -154,7 +147,7 @@ class ListView: Widget
 
     override Size measure(Size avail)
     {
-        return Size(0, 0);      // minSize and flex decide
+        return Size(0, 0); // minSize and flex decide
     }
 
     override void paint(Canvas c)
@@ -262,7 +255,7 @@ class ListView: Widget
             }
             else
             {
-                scrollTo(scrollY + (e.y < top ? -rect.h : rect.h));     // click in the track: one page
+                scrollTo(scrollY + (e.y < top ? -rect.h : rect.h)); // click in the track: one page
             }
             return true;
         }

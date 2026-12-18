@@ -27,11 +27,18 @@ DEALINGS IN THE SOFTWARE.
 */
 module ulib.ui;
 
+/**
+ * The UI toolkit for DIOS programs: widgets, layout and an event loop on top of ulib.gfx.
+ * See README.md in this directory for the design.
+ */
+
 public
 {
     import ulib.ui.app;
+    import ulib.ui.draw;
     import ulib.ui.font;
     import ulib.ui.layout;
+    import ulib.ui.model;
     import ulib.ui.textbuf;
     import ulib.ui.theme;
     import ulib.ui.types;

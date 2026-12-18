@@ -34,4 +34,5 @@ public
     import ulib.ui.widgets.label;
     import ulib.ui.widgets.listview;
     import ulib.ui.widgets.textfield;
+    import ulib.ui.widgets.tilegrid;
 }

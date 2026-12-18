@@ -44,9 +44,16 @@ import ulib.ui.widget;
 class TextField: Widget
 {
     TextBuf content;
+    
+    /// Shown dimmed while the field is empty
+    TextBuf hint;
+    
     Callback onChange;
+    
     Callback onSubmit;
+    
     private size_t caret; // byte offset
+    
     private int scrollX;  // pixels of the text that are scrolled out to the left
 
     enum int padX = 5;
@@ -63,6 +70,13 @@ class TextField: Widget
     ~this()
     {
         content.free();
+        hint.free();
+    }
+
+    void setPlaceholder(const(char)[] s)
+    {
+        hint.set(s);
+        invalidate();
     }
 
     const(char)[] text() const
@@ -100,7 +114,10 @@ class TextField: Widget
             scrollX = caretX;
 
         int ty = (inner.height - fontHeight(uiTheme.font)) / 2;
-        fontDraw(uiTheme.font, &inner, s, -scrollX, ty, enabled ? uiTheme.text : uiTheme.textDim);
+        if (s.length == 0)
+            fontDraw(uiTheme.font, &inner, hint.text, 0, ty, uiTheme.textDim);
+        else
+            fontDraw(uiTheme.font, &inner, s, -scrollX, ty, enabled ? uiTheme.text : uiTheme.textDim);
 
         if (focused)
             inner.fillRect(caretX - scrollX, 2, 1, inner.height - 4, uiTheme.text);

@@ -62,18 +62,13 @@ void launchMenuAction(MenuAction action)
         upowerAction(ACTION_PC_SHUTDOWN, 0);
     else if (action == MenuAction.reboot)
         upowerAction(ACTION_PC_REBOOT, 0);
-    else if (action == MenuAction.terminal)
-        openApplication("GTerm", "/bin/gterm.elf");
-    else if (action == MenuAction.fsbrowser)
-        openApplication("FS Browser", "/bin/fsbrowser.elf");
-    else if (action == MenuAction.blackboard)
-        openApplication("Blackboard", "/bin/blackboard.elf");
-    else if (action == MenuAction.imageViewer)
-        openApplication("Image Viewer", "/bin/image.elf", "/home/lake.tga");
-    else if (action == MenuAction.clock)
-        openApplication("Clock", "/bin/clock.elf");
-    else if (action == MenuAction.minigl)
-        openApplication("MiniGL Demo", "/bin/minigl.elf");
+    else
+    {
+        // the applications (name, ELF, arguments) are listed in menu.d
+        const(AppEntry)* app = menuAppFor(action);
+        if (app !is null)
+            openApplication(app.label, app.elf, app.args);
+    }
 }
 
 /*
@@ -200,6 +195,7 @@ int main(string[] args)
         deskLinksRelease();
     }
     deskLinksScan("/home/desktop");
+    menuInit(&iconsImg);    // icons of the applications; the Saturn icon for the header
     
     Window desktop;
     if (!windowCreateDesktop(&desktop, gfxInfo.width, gfxInfo.height, 0, 0))
@@ -295,8 +291,13 @@ int main(string[] args)
             else if (event.surface == taskbarWindow.id)
                 windowHandleEvent(&taskbarWindow, &event);
             toastHandleEvent(&toast, &event);
-            if (menuIsOpen(&menu) && event.surface == menu.window.id)
-                windowHandleEvent(&menu.window, &event);
+            if (menuIsOpen(&menu) && menuOwnsSurface(&menu, event.surface))
+            {
+                MenuAction menuAction;
+                menuHandleEvent(&menu, &event, &menuAction);
+                if (menuAction != MenuAction.none)
+                    selectedAction = menuAction;
+            }
 
             if (event.surface == desktop.id && event.type == GFX_EV_CLOSE)
                 running = false;
@@ -342,25 +343,6 @@ int main(string[] args)
                     clickTime = uticks();
                     oldMouseX = mouseX;
                     oldMouseY = mouseY;
-                }
-            }
-            else if (menuIsOpen(&menu) && event.surface == menu.window.id)
-            {
-                if (event.type == GFX_EV_FOCUS && event.a == 0)
-                    menuClose(&menu);
-                else if (event.type == GFX_EV_CLOSE)
-                    menuClose(&menu);
-                else if (event.type == GFX_EV_KEY && event.b == 27)
-                    menuClose(&menu);
-                else if (event.type == GFX_EV_MOUSE)
-                {
-                    if (!menuHandleMouse(&menu, event.a, event.b, event.c, &selectedAction))
-                    {
-                        logFatalError("Could not rasterize applications menu text");
-                        running = false;
-                    }
-                    if (selectedAction != MenuAction.none)
-                        menuClose(&menu);
                 }
             }
             else if (event.surface == desktop.id && event.type == GFX_EV_MOUSE)
@@ -447,6 +429,7 @@ int main(string[] args)
             }
         }
         toastUpdate(&toast, uticks());
+        menuUpdate(&menu, uticks());
         if (uticks() >= nextClockCheck)
         {
             nextClockCheck = uticks() + 1000;

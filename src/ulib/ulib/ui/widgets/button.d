@@ -40,7 +40,7 @@ class Button: Widget
 {
     TextBuf caption;
     Callback onClick;
-    private bool pressed;
+    protected bool pressed;
 
     this(Widget parent, const(char)[] text)
     {
