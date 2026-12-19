@@ -340,9 +340,14 @@ enum uint UDP_HDR = 8;
 enum uint IPV4_MAX_UDP_PAYLOAD = IPV4_MAX_PAYLOAD - UDP_HDR;
 enum uint UDP_MAX_DGRAM = IPV4_MAX_UDP_PAYLOAD;
 
+// Socket protocol
+enum: uint
+{
+    SOC_PROTOCOL_UDP = 0,
+    SOC_PROTOCOL_TCP = 1
+}
+
 // Socket API constants
-enum uint SOC_PROTOCOL_UDP = 0;
-enum uint SOC_PROTOCOL_TCP = 1;
 enum uint SOC_MAX_PORT = 65535;
 enum uint SOC_UDP_MAX_SOCKETS_PER_PROCESS = 8;
 
@@ -1244,6 +1249,13 @@ long usrecvfrom(int sd, void* buffer, size_t capacity, UIPv4Addr* outIp, ushort*
             *outPort = outAddr.port;
     }
     return res;
+}
+
+///
+long usrecv(int sd, void* buffer, size_t capacity) @nogc nothrow
+{
+    UPacketBuffer buf = UPacketBuffer(buffer, capacity);
+    return sys_call(SYS_SOC_RECVFROM, cast(ulong)sd, cast(ulong)&buf, 0);
 }
 
 /**
