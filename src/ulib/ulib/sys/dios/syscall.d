@@ -342,6 +342,7 @@ enum uint UDP_MAX_DGRAM = IPV4_MAX_UDP_PAYLOAD;
 
 // Socket API constants
 enum uint SOC_PROTOCOL_UDP = 0;
+enum uint SOC_PROTOCOL_TCP = 1;
 enum uint SOC_MAX_PORT = 65535;
 enum uint SOC_UDP_MAX_SOCKETS_PER_PROCESS = 8;
 
@@ -1216,6 +1217,20 @@ int ussendto(int sd, UIPv4Addr ip, ushort port, const(void)* payload, size_t len
 }
 
 ///
+int ussend(int sd, const(void)* payload, size_t length) @nogc nothrow
+{
+    UPacketData data = UPacketData(payload, length);
+    return cast(int)sys_call(SYS_SOC_SENDTO, cast(ulong)sd, 0, cast(ulong)&data);
+}
+
+/**
+ * Receives data from a socket.
+ * UDP: takes one datagram (cut to the buffer's capacity; a connected socket only gets its peer's)
+ * and returns its length.
+ * TCP: returns the bytes that have arrived (up to SOC_MAX_IO), 0 at end of stream, SOC_EAGAIN if
+ * there is nothing yet.
+ * `outIp`/`outPort` (optional, may be null) receive the sender's endpoint address.
+ */
 long usrecvfrom(int sd, void* buffer, size_t capacity, UIPv4Addr* outIp, ushort* outPort) @nogc nothrow
 {
     UPacketBuffer buf = UPacketBuffer(buffer, capacity);
@@ -1243,7 +1258,7 @@ int uslisten(int sd, uint backlog) @nogc nothrow
  * On a server side, accepts a connection on a socket.
  * TCP: takes the oldest finished connection from the listener.
  * Returns the new socket's descriptor, or SOC_EAGAIN if none is waiting
- * (use `SYS_SOC_POLL` with SOC_POLLIN).
+ * (use `uspoll` with SOC_POLLIN).
  * `outIp`/`outPort` (optional, may be null) receive the peer's address/port.
  */
 int usaccept(int sd, UIPv4Addr* outIp, ushort* outPort) @nogc nothrow
@@ -1262,7 +1277,7 @@ int usaccept(int sd, UIPv4Addr* outIp, ushort* outPort) @nogc nothrow
 
 /**
  * TCP: starts the handshake and returns `SOC_EINPROGRESS`;
- * wait for `SOC_POLLOUT` with `SYS_SOC_POLL`, then `SYS_SOC_INFO` says
+ * wait for `SOC_POLLOUT` with `uspoll`, then `SYS_SOC_INFO` says
  * whether it worked (state SOC_ST_CONNECTED) or why not (`error`).
  * UDP: sets the default peer, so that `ussendto`/`usrecvfrom` work without an address
  * and only this peer's datagrams are received.
