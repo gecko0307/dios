@@ -1,6 +1,6 @@
 # DIOS
 
-A desktop operating system in less than 6 MiB.
+A desktop operating system in 6 MiB zipped.
 
 DIOS stands for *Desktop-oriented Independent Operating System*. It is a graphical multi-tasking x86_64 OS written in [D language](https://dlang.org) with some small parts in NASM assembly, and it allows to write applications in D as well. It is tested on a real hardware and emulators like VirtualBox and QEMU.
 
