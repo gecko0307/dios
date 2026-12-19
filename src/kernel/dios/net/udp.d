@@ -46,7 +46,7 @@ import dios.net.ipv4;
 import dios.net.dhcp;
 
 enum UDP_MAX_SOCKETS = 32;
-enum UDP_MAX_SOCKETS_PER_PROCESS = 8;
+enum UDP_MAX_SOCKETS_PER_PROCESS = 9;        // 8 sockets of the socket layer (SOC_MAX_PER_PROCESS) + 1 for a DNS lookup
 enum UDP_RX_QUEUE = 4;                       // datagrams kept per socket
 enum UDP_MAX_DGRAM = IPV4_MAX_UDP_PAYLOAD;   // 1472 bytes of data
 enum ushort UDP_EPHEMERAL_FIRST = 49152;

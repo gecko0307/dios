@@ -122,7 +122,13 @@ enum ulong SYS_SOC_BIND     = SYS_GROUP3 + 21;
 enum ulong SYS_SOC_CLOSE    = SYS_GROUP3 + 22;
 enum ulong SYS_SOC_SENDTO   = SYS_GROUP3 + 23;
 enum ulong SYS_SOC_RECVFROM = SYS_GROUP3 + 24;
-// SYS_GROUP3 + 25-39 are reserved for sockets
+enum ulong SYS_SOC_LISTEN   = SYS_GROUP3 + 25;
+enum ulong SYS_SOC_ACCEPT   = SYS_GROUP3 + 26;
+enum ulong SYS_SOC_CONNECT  = SYS_GROUP3 + 27;
+enum ulong SYS_SOC_SHUTDOWN = SYS_GROUP3 + 28;
+enum ulong SYS_SOC_POLL     = SYS_GROUP3 + 29;
+enum ulong SYS_SOC_INFO     = SYS_GROUP3 + 30;
+// SYS_GROUP3 + 31-39 are reserved for sockets
 enum ulong SYS_DNS_RESOLVE  = SYS_GROUP3 + 40;
 enum ulong SYS_DNS_SERVER   = SYS_GROUP3 + 41;
 
@@ -375,19 +381,72 @@ enum: int
     ADMIN_EHWD = -3     // hardware error
 }
 
-/// UDP socket error codes
+/// Socket error codes
 enum: int
 {
-    UDP_OK = 0,          // success
-    UDP_EBADF = -1,      // not an open socket
-    UDP_EMSGSIZE = -2,   // datagram too long
-    UDP_ENOROUTE = -3,   // no configured interface / gateway
-    UDP_EARP = -4,       // next hop not resolved yet: ARP request sent, retry
-    UDP_EAGAIN = -5,     // nothing received
-    UDP_EADDRINUSE = -6, // port already bound (or reserved)
-    UDP_ENOSOCKETS = -7, // table full
-    UDP_EINVAL = -8,     // invalid argument
-    UDP_EIO = -9         // the NIC refused the frame
+    SOC_OK = 0,
+    SOC_EBADF = -1,         // not an open socket of this process
+    SOC_EMSGSIZE = -2,      // datagram too long
+    SOC_ENOROUTE = -3,      // no configured interface / gateway
+    SOC_EARP = -4,          // UDP: next hop not resolved yet, an ARP request was sent
+    SOC_EAGAIN = -5,        // nothing to receive / no room to send / nothing to accept
+    SOC_EADDRINUSE = -6,    // port already taken
+    SOC_ENOSOCKETS = -7,    // no free socket (table full or per-process limit reached)
+    SOC_EINVAL = -8,
+    SOC_EIO = -9,           // the network card refused the frame
+    SOC_ENOTCONN = -10,
+    SOC_ECONNRESET = -11,
+    SOC_ECONNREFUSED = -12,
+    SOC_ETIMEDOUT = -13,
+    SOC_EISCONN = -14,
+    SOC_EPIPE = -15,        // sending after shutdown
+    SOC_EINPROGRESS = -16,  // TCP connect started: wait for SOC_POLLOUT, then read the error with socketInfo()
+    SOC_EOPNOTSUPP = -17    // the operation makes no sense for this protocol
+}
+
+/// Events for socket polling.
+enum: ushort
+{
+    SOC_POLLIN = 1,         // data to receive / connection to accept / EOF
+    SOC_POLLOUT = 2,        // send would not wait / connect finished
+    SOC_POLLERR = 4,        // an error is pending (see socketInfo)
+    SOC_POLLHUP = 8,        // the connection is over (or the socket never connected)
+    SOC_POLLNVAL = 16       // not an open socket
+}
+
+/// socketShutdown()
+enum: uint
+{
+    SOC_SHUT_WR = 1         // no more sending: the peer sees end of stream
+}
+
+/// General state in SocketInfo.state
+enum: uint
+{
+    SOC_ST_OPEN = 0,        // no port, no peer
+    SOC_ST_BOUND = 1,
+    SOC_ST_LISTENING = 2,
+    SOC_ST_CONNECTING = 3,
+    SOC_ST_CONNECTED = 4,   // TCP established, or UDP with a default peer
+    SOC_ST_CLOSING = 5,     // TCP: closing handshake (the peer or we have sent a FIN)
+    SOC_ST_CLOSED = 6       // TCP: connection over or failed
+}
+
+/// DNS status codes. `DNS_PENDING` is not an error
+enum: int
+{
+    DNS_OK = 0,
+    DNS_PENDING = 1,
+    DNS_EBADNAME = -1,     // not a valid host name
+    DNS_ENOSERVER = -2,    // no interface has a DNS server configured / unreachable network
+    DNS_ENOSOCKET = -3,
+    DNS_ETIMEOUT = -4,     // server did not answer
+    DNS_ENXDOMAIN = -5,    // the name does not exist
+    DNS_ENODATA = -6,      // the name exists but has no IPv4 address
+    DNS_ESERVFAIL = -7,    // the server reports an error (SERVFAIL, REFUSED, ...)
+    DNS_EMALFORMED = -8,   // unusable reply
+    DNS_ETRUNCATED = -9,   // reply did not fit into a UDP datagram
+    DNS_ESEND = -10        // could not send (NIC refused the frame, ARP unresolved)
 }
 
 /// 64-bit DIOS timestamp
@@ -459,10 +518,10 @@ struct UMountInfo
 /// Thread entry
 alias UThreadFunction = extern(C) void function(void*);
 
-///
+/// IPv4 address as four bytes
 alias UIPv4Addr = ubyte[4];
 
-///
+/// IPv4 configuration
 struct UIPv4Config
 {
     UIPv4Addr address;
@@ -471,7 +530,7 @@ struct UIPv4Config
     UIPv4Addr dns; // primary DNS server (0.0.0.0 if unknown)
 }
 
-///
+/// Ethernet controller info
 align(1) struct UEthDeviceInfo
 {
     char[ETH_MAX_DEVICE_NAME_LEN] name;
@@ -483,25 +542,56 @@ align(1) struct UEthDeviceInfo
     UIPv4Config ipv4;
 }
 
-///
-private align(1) struct UInternetAddress
+/// IPv4 address + port
+align(1) struct UInternetAddress
 {
     UIPv4Addr ipv4;
     ushort port;
 }
 
 /// Outgoing packet payload
-private struct UPacketData
+struct UPacketData
 {
     const(void)* ptr;
     size_t length;
 }
 
 /// Buffer for an incoming packet payload
-private struct UPacketBuffer
+struct UPacketBuffer
 {
     void* ptr;
     size_t capacity;
+}
+
+///
+align(1) struct UPollEntry
+{
+    int sd;
+    ushort events;          // in: what to wait for
+    ushort revents;         // out: what happened
+}
+
+///
+align(1) struct USocketInfo
+{
+    uint protocol;          // SOC_PROTOCOL_*
+    uint state;             // SOC_ST_*
+    uint tcpState;          // TCP only: TCPS_* (dios.net.tcp), else 0
+    ushort localPort;       // 0 if not bound
+    ushort reserved;
+    UInternetAddress peer;  // zeros if there is none (UDP: the default peer)
+    uint readable;          // TCP: bytes receive would return; UDP: datagrams queued
+    uint writable;          // TCP: bytes send would take; UDP: SOC_MAX_DGRAM
+    int error;              // pending TCP error (SOC_E*), cleared by reading it here
+}
+
+///
+struct USocketSummary
+{
+    uint pid;
+    uint protocol;
+    int sd;
+    USocketInfo info;
 }
 
 /// DNS resolution result
@@ -1141,7 +1231,91 @@ long usrecvfrom(int sd, void* buffer, size_t capacity, UIPv4Addr* outIp, ushort*
     return res;
 }
 
+/**
+ * TCP: turns a bound socket into a listener with room for `backlog` waiting connections.
+ */
+int uslisten(int sd, uint backlog) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_SOC_LISTEN, cast(ulong)sd, backlog, 0);
+}
+
+/**
+ * TCP: takes the oldest finished connection from the listener.
+ * Returns the new socket's descriptor, or SOC_EAGAIN if none is waiting
+ * (use `SYS_SOC_POLL` with SOC_POLLIN).
+ * `outIp`/`outPort` (optional, may be null) receive the peer's address/port.
+ */
+int usaccept(int sd, UIPv4Addr* outIp, ushort* outPort) @nogc nothrow
+{
+    UInternetAddress outAddr;
+    auto res = cast(int)sys_call(SYS_SOC_ACCEPT, cast(ulong)sd, cast(ulong)&outAddr, 0);
+    if (res >= 0)
+    {
+        if (outIp !is null)
+            *outIp = outAddr.ipv4;
+        if (outPort !is null)
+            *outPort = outAddr.port;
+    }
+    return res;
+}
+
+/**
+ * TCP: starts the handshake and returns `SOC_EINPROGRESS`;
+ * wait for `SOC_POLLOUT` with `SYS_SOC_POLL`, then `SYS_SOC_INFO` says
+ * whether it worked (state SOC_ST_CONNECTED) or why not (`error`).
+ * UDP: sets the default peer, so that `ussendto`/`usrecvfrom` work without an address
+ * and only this peer's datagrams are received.
+ */
+int usconnect(int sd, UIPv4Addr ip, ushort port) @nogc nothrow
+{
+    auto addr = UInternetAddress(ip, port);
+    return cast(int)sys_call(SYS_SOC_CONNECT, cast(ulong)sd, cast(ulong)&addr, 0);
+}
+
 ///
+int usdisconnect(int sd) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_SOC_CONNECT, cast(ulong)sd, 0, 0);
+}
+
+/// TCP: `how` = `SOC_SHUT_WR` sends end of stream after the queued data.
+int usshutdown(int sd, uint how) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_SOC_SHUTDOWN, cast(ulong)sd, how, 0);
+}
+
+/**
+ * Waits until one of `count` (1..`SOC_MAX_POLL`) sockets listed in the `UPollEntry`
+ * array is ready for what its `events` ask (`SOC_POLLIN`: something to receive, or a connection to
+ * accept, or end of stream; `SOC_POLLOUT`: send would not wait, or connect has finished), or an error
+ * or hang-up happened (always reported). `revents` of each entry is filled in.
+ * `timeoutMs`: 0 = just look, all ones (-1) = wait as long as it takes.
+ * Returns the number of ready entries (0 on timeout).
+ * An entry that is not an open socket has `SOC_POLLNVAL` in `revents`.
+ */
+int uspoll(UPollEntry* entries, size_t numEntries, ulong timeoutMs) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_SOC_POLL, cast(ulong)entries, numEntries, timeoutMs);
+}
+
+/**
+ * Fills a `USocketInfo` for the socket.
+ * For TCP it also returns and clears the pending error (a failed connect, a reset).
+ */
+int usinfo(int sd, USocketInfo* outInfo) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_SOC_INFO, cast(ulong)sd, cast(ulong)outInfo, 0);
+}
+
+/**
+ * Resolves a host name to an IPv4 address.
+ * `name` should be 1-254 bytes without a terminating null (it is non necessary).
+ * `outResult` points to an output `UDnsResult`.
+ * Blocks the calling thread until there is an answer (up to about 6 s).
+ * Returns 0 on success, else a negative `DNS_E*` code.
+ * `SOC_EINVAL` is returned for a bad pointer or length, so check the pointers first
+ * if the two must be told apart.
+ */
 int udnsResolve(const(char)* namePtr, size_t nameLen, UDnsResult* outResult) @nogc nothrow
 {
     return cast(int)sys_call(SYS_DNS_RESOLVE, cast(ulong)namePtr, nameLen, cast(ulong)outResult);

@@ -36,23 +36,11 @@ import dios.net.arp;
 import dios.net.dhcp;
 import dios.net.icmp;
 import dios.net.udp;
+import dios.net.socket;
 import dios.net.dns;
 import dios.x86_64.clock;
 import dios.memory.mem;
 import dios.shell.netutil;
-
-enum uint SOC_PROTOCOL_UDP = 0;
-
-enum uint SOC_MAX_PORT = 65535;
-
-enum int SOC_OK = 0;
-enum int SOC_EINVAL = -8;
-
-align(1) struct InternetAddress
-{
-    ubyte[4] ipv4;
-    ushort port;
-}
 
 align(1) struct PacketData
 {
@@ -95,28 +83,156 @@ long sysEthDevInfo(ulong devInd, ulong outDevInfo) @nogc nothrow
         return SOC_EINVAL;
 }
 
-/// `SYS_SOC_OPEN`
+/**
+ * `SYS_SOC_OPEN`. Opens a socket: `protocol` is SOC_PROTOCOL_UDP (0) or SOC_PROTOCOL_TCP (1).
+ * Returns the socket descriptor, or a negative SOC_E* code. All socket calls below work on
+ * descriptors of either protocol (see dios.net.socket); none of them blocks, except for the wait
+ * for an ARP answer in `SYS_SOC_SENDTO` (UDP) and `SYS_SOC_POLL`.
+ */
 long sysSocOpen(ulong protocol) @nogc nothrow
 {
-    if (cur.process is null || protocol != SOC_PROTOCOL_UDP)
+    if (cur.process is null || protocol > uint.max)
         return SOC_EINVAL;
-    return udpOpen(cur.process.id);
+    return socketOpen(cur.process.id, cast(uint)protocol);
 }
 
-/// `SYS_SOC_BIND`
+/// `SYS_SOC_BIND`. Binds to a local port (0 = any free one).
 long sysSocBind(ulong sd, ulong port) @nogc nothrow
 {
     if (cur.process is null || port > SOC_MAX_PORT || sd > int.max)
         return SOC_EINVAL;
-    return udpBind(cur.process.id, cast(int)sd, cast(ushort)port);
+    return socketBind(cur.process.id, cast(int)sd, cast(ushort)port);
 }
 
-/// `SYS_SOC_CLOSE`
+/// `SYS_SOC_CLOSE`. A TCP connection finishes its closing handshake in the background.
 long sysSocClose(ulong sd) @nogc nothrow
 {
     if (cur.process is null || sd > int.max)
         return SOC_EINVAL;
-    return udpClose(cur.process.id, cast(int)sd);
+    return socketClose(cur.process.id, cast(int)sd);
+}
+
+/// `SYS_SOC_LISTEN`. TCP: turns a bound socket into a listener with room for `backlog` waiting connections.
+long sysSocListen(ulong sd, ulong backlog) @nogc nothrow
+{
+    if (cur.process is null || sd > int.max)
+        return SOC_EINVAL;
+    return socketListen(cur.process.id, cast(int)sd, backlog > 1000 ? 1000 : cast(int)backlog);
+}
+
+/**
+ * `SYS_SOC_ACCEPT`. TCP: takes the oldest finished connection from the listener. Returns the new
+ * socket's descriptor, or SOC_EAGAIN if none is waiting (use `SYS_SOC_POLL` with SOC_POLLIN).
+ * `outAddr` (optional, may be 0) receives the peer's address.
+ */
+long sysSocAccept(ulong sd, ulong outAddr) @nogc nothrow
+{
+    if (cur.process is null || sd > int.max)
+        return SOC_EINVAL;
+    if (outAddr != 0 && !procUserOk(outAddr, InternetAddress.sizeof, true))
+        return SOC_EINVAL;
+    ubyte[4] ip;
+    ushort port;
+    long r = socketAccept(cur.process.id, cast(int)sd, ip.ptr, &port);
+    if (r >= 0 && outAddr != 0)
+    {
+        auto o = cast(InternetAddress*)outAddr;
+        memcpy(o.ipv4.ptr, ip.ptr, 4);
+        o.port = port;
+    }
+    return r;
+}
+
+/**
+ * `SYS_SOC_CONNECT`. TCP: starts the handshake and returns SOC_EINPROGRESS; wait for SOC_POLLOUT
+ * with `SYS_SOC_POLL`, then `SYS_SOC_INFO` says whether it worked (state SOC_ST_CONNECTED) or
+ * why not (`error`). UDP: sets the default peer, so that SENDTO/RECVFROM work without an address
+ * and only this peer's datagrams are received; `addr` = 0 removes it.
+ */
+long sysSocConnect(ulong sd, ulong addr) @nogc nothrow
+{
+    if (cur.process is null || sd > int.max)
+        return SOC_EINVAL;
+    if (addr == 0)
+        return socketConnect(cur.process.id, cast(int)sd, null, 0);
+    if (!procUserOk(addr, InternetAddress.sizeof, false))
+        return SOC_EINVAL;
+    InternetAddress iaddr = *cast(InternetAddress*)addr;
+    return socketConnect(cur.process.id, cast(int)sd, iaddr.ipv4.ptr, iaddr.port);
+}
+
+/// `SYS_SOC_SHUTDOWN`. TCP: `how` = SOC_SHUT_WR (1) sends end of stream after the queued data.
+long sysSocShutdown(ulong sd, ulong how) @nogc nothrow
+{
+    if (cur.process is null || sd > int.max || how > uint.max)
+        return SOC_EINVAL;
+    return socketShutdown(cur.process.id, cast(int)sd, cast(uint)how);
+}
+
+/**
+ * `SYS_SOC_INFO`. Fills a SocketInfo (protocol, state, local port, peer, bytes readable/writable)
+ * for the socket. For TCP it also returns and clears the pending error (a failed connect, a reset).
+ */
+long sysSocInfo(ulong sd, ulong outInfo) @nogc nothrow
+{
+    if (cur.process is null || sd > int.max || !procUserOk(outInfo, SocketInfo.sizeof, true))
+        return SOC_EINVAL;
+    SocketInfo info = void;
+    long r = socketInfo(cur.process.id, cast(int)sd, &info);
+    if (r == SOC_OK)
+        memcpy(cast(void*)outInfo, &info, SocketInfo.sizeof);
+    return r;
+}
+
+/**
+ * `SYS_SOC_POLL`. Waits until one of `count` (1..SOC_MAX_POLL) sockets listed in the PollEntry
+ * array is ready for what its `events` ask (SOC_POLLIN: something to receive, or a connection to
+ * accept, or end of stream; SOC_POLLOUT: send would not wait, or connect has finished), or an error
+ * or hang-up happened (always reported). `revents` of each entry is filled in. `timeoutMs`: 0 =
+ * just look, all ones (-1) = wait as long as it takes. Returns the number of ready entries
+ * (0 on timeout). An entry that is not an open socket has SOC_POLLNVAL in `revents`.
+ */
+long sysSocPoll(ulong entries, ulong count, ulong timeoutMs) @nogc nothrow
+{
+    if (cur.process is null || count == 0 || count > SOC_MAX_POLL)
+        return SOC_EINVAL;
+    size_t bytes = cast(size_t)count * PollEntry.sizeof;
+    if (!procUserOk(entries, bytes, true))
+        return SOC_EINVAL;
+
+    // Local copy: waiting yields, and other threads of the process run meanwhile
+    PollEntry[SOC_MAX_POLL] local = void;
+    memcpy(local.ptr, cast(const(void)*)entries, bytes);
+    uint pid = cur.process.id;
+
+    bool infinite = cast(long)timeoutMs < 0;
+    if (timeoutMs > 86_400_000UL)
+        timeoutMs = 86_400_000UL;
+    ulong deadline = clockNowNs() + timeoutMs * 1_000_000UL;
+
+    long ready;
+    for (;;)
+    {
+        ready = 0;
+        foreach (i; 0 .. cast(size_t)count)
+        {
+            local[i].revents = socketPollMask(pid, local[i].sd, local[i].events);
+            if (local[i].revents != 0)
+                ready++;
+        }
+        if (ready > 0 || (!infinite && clockNowNs() >= deadline))
+            break;
+        // ethPoll() runs in the main loop, which also delivers what we are waiting for
+        procYield();
+    }
+
+    // The program may have unmapped the array while we waited
+    if (!procUserOk(entries, bytes, true))
+        return SOC_EINVAL;
+    auto user = cast(PollEntry*)entries;
+    foreach (i; 0 .. cast(size_t)count)
+        user[i].revents = local[i].revents;
+    return ready;
 }
 
 /// Waits for the MAC of `ip` (the next hop) to show up in the ARP cache, asking up to 3 times.
@@ -144,27 +260,50 @@ private bool sysSocNetResolve(EthDevice* dev, const(ubyte)* ip, ubyte* mac, bool
     return false;
 }
 
-/// `SYS_SOC_SENDTO`
+/**
+ * `SYS_SOC_SENDTO`. `inData` points to a PacketData. UDP: sends one datagram to `addr` (an
+ * InternetAddress), or to the default peer if `addr` is 0 (needs SYS_SOC_CONNECT); returns the
+ * bytes sent. TCP: `addr` is ignored; queues up to SOC_MAX_IO bytes and returns how many were
+ * taken (possibly fewer than asked), or SOC_EAGAIN if the send buffer is full.
+ */
 long sysSocSendTo(ulong sd, ulong addr, ulong inData) @nogc nothrow
 {
-    if (cur.process is null || addr == 0 || inData == 0 || sd > int.max)
+    if (cur.process is null || inData == 0 || sd > int.max)
         return SOC_EINVAL;
-    
-    if (!procUserOk(addr, InternetAddress.sizeof, false))
-        return SOC_EINVAL;
+
     if (!procUserOk(inData, PacketData.sizeof, false))
         return SOC_EINVAL;
-    
+
     // Local copies: sysSocNetResolve yields, and other threads of the process run meanwhile.
-    // After this point user memory is not touched again.
-    InternetAddress iaddr = *cast(InternetAddress*)addr;
+    // After this point user memory is not touched again (the TCP case below does not yield).
+    InternetAddress iaddr;
+    bool haveAddr = addr != 0;
+    if (haveAddr)
+    {
+        if (!procUserOk(addr, InternetAddress.sizeof, false))
+            return SOC_EINVAL;
+        iaddr = *cast(InternetAddress*)addr;
+    }
     PacketData data = *cast(PacketData*)inData;
-    
+    uint pid = cur.process.id;
+
+    int protocol = socketProtocol(pid, cast(int)sd);
+    if (protocol < 0)
+        return protocol;
+
+    if (protocol == SOC_PROTOCOL_TCP)
+    {
+        size_t n = data.length < SOC_MAX_IO ? data.length : SOC_MAX_IO;
+        if (n > 0 && (data.ptr is null || !procUserOk(cast(ulong)data.ptr, n, false)))
+            return SOC_EINVAL;
+        return socketSend(pid, cast(int)sd, null, 0, data.ptr, n);
+    }
+
     // Must come before procUserOk(data): it walks the page tables and would freeze the kernel
     // for a huge data.length
     if (data.length > UDP_MAX_DGRAM)
-        return UDP_EMSGSIZE;
-    
+        return SOC_EMSGSIZE;
+
     ubyte[UDP_MAX_DGRAM] payload = void;
     if (data.length > 0)
     {
@@ -172,50 +311,68 @@ long sysSocSendTo(ulong sd, ulong addr, ulong inData) @nogc nothrow
             return SOC_EINVAL;
         memcpy(payload.ptr, data.ptr, data.length);
     }
-    
-    auto ip = iaddr.ipv4.ptr; // points into the local copy
-    auto r = udpSendTo(cur.process.id, cast(int)sd, ip, iaddr.port, payload.ptr, data.length);
-    if (r == UDP_EARP)
+
+    auto ip = haveAddr ? iaddr.ipv4.ptr : null; // points into the local copy
+    auto r = socketSend(pid, cast(int)sd, ip, iaddr.port, payload.ptr, data.length);
+    if (r == SOC_EARP)
     {
-        // udpSendTo has sent the ARP request. Wait for the answer, then send once more.
+        // The ARP request has been sent. Wait for the answer, then send once more.
+        ubyte[4] dst;
+        ushort dstPort;
+        if (haveAddr)
+            memcpy(dst.ptr, iaddr.ipv4.ptr, 4);
+        else if (socketPeer(pid, cast(int)sd, dst.ptr, &dstPort) != SOC_OK)
+            return SOC_ENOTCONN;
         EthDevice* dev;
         ubyte[4] nextHop;
         ubyte[6] mac;
-        if (!ipv4Route(ip, &dev, nextHop.ptr))
-            return UDP_ENOROUTE;
+        if (!ipv4Route(dst.ptr, &dev, nextHop.ptr))
+            return SOC_ENOROUTE;
         if (!sysSocNetResolve(dev, nextHop.ptr, mac.ptr, true))
-            return UDP_EARP; // nobody answered; don't send (and ARP) a third time
-        r = udpSendTo(cur.process.id, cast(int)sd, ip, iaddr.port, payload.ptr, data.length);
+            return SOC_EARP; // nobody answered; don't send (and ARP) a third time
+        r = socketSend(pid, cast(int)sd, ip, iaddr.port, payload.ptr, data.length);
     }
     return r;
 }
 
-/// `SYS_SOC_RECVFROM`
+/**
+ * `SYS_SOC_RECVFROM`. `buffer` points to a PacketBuffer. UDP: takes one datagram (cut to the
+ * buffer's capacity; a connected socket only gets its peer's) and returns its length. TCP: returns
+ * the bytes that have arrived (up to SOC_MAX_IO), 0 at end of stream. SOC_EAGAIN if there is
+ * nothing yet. `outaddr` (optional, may be 0) receives the sender's address.
+ */
 long sysSocRecvFrom(ulong sd, ulong buffer, ulong outaddr) @nogc nothrow
 {
     if (cur.process is null || buffer == 0 || sd > int.max)
         return SOC_EINVAL;
-    
+
     if (!procUserOk(buffer, PacketBuffer.sizeof, false))
         return SOC_EINVAL;
     auto buf = cast(PacketBuffer*)buffer;
-    
-    // A datagram never exceeds UDP_MAX_DGRAM, so don't validate (page by page) more than that
-    auto bufMaxCapacity = buf.capacity;
-    if (bufMaxCapacity > UDP_MAX_DGRAM)
-        bufMaxCapacity = UDP_MAX_DGRAM;
-    
+    uint pid = cur.process.id;
+
+    int protocol = socketProtocol(pid, cast(int)sd);
+    if (protocol < 0)
+        return protocol;
+
+    // A datagram never exceeds UDP_MAX_DGRAM, and a stream read is limited too, so don't
+    // validate (page by page) more than that
+    size_t bufMaxCapacity = buf.capacity;
+    size_t limit = protocol == SOC_PROTOCOL_TCP ? SOC_MAX_IO : UDP_MAX_DGRAM;
+    if (bufMaxCapacity > limit)
+        bufMaxCapacity = limit;
+
     if (buf.ptr is null || bufMaxCapacity == 0 || !procUserOk(cast(ulong)buf.ptr, bufMaxCapacity, true))
         return SOC_EINVAL;
-    
+
     if (outaddr == 0)
-        return udpRecvFrom(cur.process.id, cast(int)sd, buf.ptr, bufMaxCapacity, null, null);
-    
+        return socketRecv(pid, cast(int)sd, buf.ptr, bufMaxCapacity, null, null);
+
     if (!procUserOk(outaddr, InternetAddress.sizeof, true))
         return SOC_EINVAL;
     auto outIAddr = cast(InternetAddress*)outaddr;
-    
-    return udpRecvFrom(cur.process.id, cast(int)sd, buf.ptr, bufMaxCapacity, outIAddr.ipv4.ptr, &outIAddr.port);
+
+    return socketRecv(pid, cast(int)sd, buf.ptr, bufMaxCapacity, outIAddr.ipv4.ptr, &outIAddr.port);
 }
 
 /**

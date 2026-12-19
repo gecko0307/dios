@@ -90,6 +90,9 @@ Group 1 - filesystem control:
 - `SYS_REMOUNT` (120) - 
 - `SYS_SETROOT` (121) - 
 - `SYS_PART_FIND` (122) - 
+- `SYS_PART_COUNT` (123) -
+- `SYS_BLKDEV_COUNT` (124) -
+- `SYS_BLKDEV_INFO` (125) -
 
 Group 2 - channel control:
 
@@ -99,15 +102,21 @@ Group 2 - channel control:
 - `SYS_CH_CLOSE` (203) - closes a channel. Programs still writing to it lose their output (their `SYS_WRITE` calls fail). It is also closed at exit. `a0` is the channel descriptor
 - `SYS_CH_WRITE` (204) - sends keys to the programs that write to a channel
 
-Group 3 - network control:
+Group 3 - sockets and network control:
 
-- `SYS_ETH_NDEV` (300) - 
-- `SYS_ETH_DEVINFO` (301) - 
-- `SYS_SOC_OPEN` (320) - 
-- `SYS_SOC_BIND` (321) - 
-- `SYS_SOC_CLOSE` (322) - 
-- `SYS_SOC_SENDTO` (323) - 
-- `SYS_SOC_RECVFROM` (324) - 
+- `SYS_ETH_NDEV` (300) - returns the number of Ethernet controllers
+- `SYS_ETH_DEVINFO` (301) - fills the `UEthDeviceInfo` structure pointed by `a1` for the Ethernet device at index `a0`. Returns `SOC_OK` (0) on success, or `SOC_EINVAL` (-8) if a parameter is invalid
+- `SYS_SOC_OPEN` (320) - opens a socket. `a0` is the protocol: `SOC_PROTOCOL_UDP` (0) or `SOC_PROTOCOL_TCP` (1). Returns the socket descriptor, or a negative `SOC_E*` code on error
+- `SYS_SOC_BIND` (321) - binds the socket `a0` to a port `a1` (0 = any free one)
+- `SYS_SOC_CLOSE` (322) - closes the socket `a0`, A TCP connection finishes its closing handshake in the background
+- `SYS_SOC_SENDTO` (323) - UDP: sends one datagram to a `UInternetAddess` pointed by `a1`, or to the default peer if `a1` is null (needs `SYS_SOC_CONNECT`); returns the bytes sent. TCP: `a1` is ignored; queues up to `SOC_MAX_IO` bytes and returns how many were taken (possibly fewer than asked), or `SOC_EAGAIN` if the send buffer is full. `a2` points to a `UPacketData` structure
+- `SYS_SOC_RECVFROM` (324) - UDP: receives one datagram (cut to the buffer's capacity; a connected socket only gets its peer's) and returns its length. TCP: returns the bytes that have arrived (up to `SOC_MAX_IO`), 0 at end of stream. `SOC_EAGAIN` if there is nothing yet. `a1` points to an output `UPacketBuffer`. `a2` (optional, may be null) receives the sender's `UInternetAddress`
+- `SYS_SOC_LISTEN` (325) - TCP: turns a bound socket `a0` into a listener with room for `a1` waiting connections
+- `SYS_SOC_ACCEPT` (326) - TCP: takes the oldest finished connection from the listener socket `a0`. Returns the new socket's descriptor, or `SOC_EAGAIN` if none is waiting (use `SYS_SOC_POLL` with `SOC_POLLIN`). `UInternetAddress` pointed by `a1` (optional, may be null) is the peer's address.
+- `SYS_SOC_CONNECT` (327) - TCP: starts the handshake for the socket `a0` with the `UInternetAddress` pointed by `a1`. Returns `SOC_EINPROGRESS`; wait for `SOC_POLLOUT` with `SYS_SOC_POLL`, then `SYS_SOC_INFO` says whether it worked (state `SOC_ST_CONNECTED`) or why not (`error` field). UDP: sets the default peer, so that `SYS_SOC_SENDTO`/`SYS_SOC_RECVFROM` work without an address and only this peer's datagrams are received; `a1` = 0 removes it
+- `SYS_SOC_SHUTDOWN` (328) - TCP: `a1` = `SOC_SHUT_WR` (1) sends end of stream after the queued data
+- `SYS_SOC_POLL` (329) - waits until one of `a1` (1..`SOC_MAX_POLL`) sockets listed in the `UPollEntry` array (pointed by `a0`) is ready for what its `events` ask (`SOC_POLLIN`: something to receive, or a connection to accept, or end of stream; `SOC_POLLOUT`: send would not wait, or connect has finished), or an error or hang-up happened (always reported). `revents` of each entry is filled in. `a2` is a timeout in milliseconds: 0 = just look, all ones (-1) = wait as long as it takes. Returns the number of ready entries (0 on timeout). An entry that is not an open socket has `SOC_POLLNVAL` in `revents`
+- `SYS_SOC_INFO` (330) - fills a `USocketInfo` structure pointed by `a1` for the socket `a0`. For TCP it also returns and clears the pending error (a failed connect, a reset)
 - `SYS_DNS_RESOLVE` (340) - resolves a host name to an IPv4 address. `a0` is the pointer to a name; `a1` is the name length (1-254 byte(s)); `a2` is the pointer to `DnsResult` structure. Blocks the calling thread until there is an answer, up to about 6 seconds. Returns 0 on success, or a negative `DNS_E*` code on error
 - `SYS_DNS_SERVER` (341) - stores the IPv4 address of the DNS server (4 bytes) by the pointer `a0`. Returns 0 on success, or `DNS_ENOSERVER` if no server is configured
 

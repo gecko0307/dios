@@ -56,6 +56,7 @@ import dios.net.dhcp;
 import dios.net.icmp;
 import dios.net.udp;
 import dios.net.tcp;
+import dios.net.socket;
 import dios.net.dns;
 import dios.x86_64.clock;
 import dios.shell.ctrl;
@@ -1117,6 +1118,42 @@ done:
     netTcpSd = -1;
 }
 
+/// "net sockets": the descriptors of the unified socket layer, with their owners.
+private void netShowSockets() @nogc nothrow
+{
+    SocketSummary ss;
+    size_t n = 0;
+    bool any = false;
+    while (socketAt(n++, &ss))
+    {
+        any = true;
+        auto i = &ss.info;
+        cprintf("sd %u  pid %u  %s  ", cast(uint)ss.sd, cast(uint)ss.pid,
+            ss.protocol == SOC_PROTOCOL_TCP ? "tcp".ptr : "udp".ptr);
+        const(char)* st;
+        switch (i.state)
+        {
+            case SOC_ST_BOUND:      st = "bound"; break;
+            case SOC_ST_LISTENING:  st = "listening"; break;
+            case SOC_ST_CONNECTING: st = "connecting"; break;
+            case SOC_ST_CONNECTED:  st = "connected"; break;
+            case SOC_ST_CLOSING:    st = "closing"; break;
+            case SOC_ST_CLOSED:     st = "closed"; break;
+            default:                st = "open"; break;
+        }
+        cprintf("%s  :%u", st, cast(uint)i.localPort);
+        if (i.peer.port != 0)
+        {
+            cprintf(" <-> ");
+            netPrintIp(i.peer.ipv4.ptr);
+            cprintf(":%u", cast(uint)i.peer.port);
+        }
+        cprintf("  readable %u\n", cast(uint)i.readable);
+    }
+    if (!any)
+        cprintf("No sockets opened through the socket layer.\n");
+}
+
 private void netShowTcp() @nogc nothrow
 {
     TcpConnInfo ci;
@@ -1266,6 +1303,10 @@ void netCommand(const(char)* args) @nogc nothrow
     {
         netShowTcp();
     }
+    else if (netMatchWord(args, "sockets", &rest) && netAtEnd(rest))
+    {
+        netShowSockets();
+    }
     else if (netMatchWord(args, "dns", &rest))
     {
         const(char)* r2;
@@ -1285,6 +1326,6 @@ void netCommand(const(char)* args) @nogc nothrow
     else
     {
         cmdStatus = 2;
-        cprintf("Usage: net [status] | net dhcp [N] | net arp [clear] | net dns [clear] | net tcp | net stats\n");
+        cprintf("Usage: net [status] | net dhcp [N] | net arp [clear] | net dns [clear] | net tcp | net sockets | net stats\n");
     }
 }

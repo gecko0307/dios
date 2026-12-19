@@ -226,6 +226,7 @@ private __gshared uint tcpLoopHead, tcpLoopCount;
 private __gshared ushort tcpNextEphemeral = TCP_EPHEMERAL_FIRST;
 private __gshared uint tcpAcceptCounter;
 
+// ---------------------------------------------------------------------------
 // Helpers
 
 pragma(inline, true) private bool seqLT(uint a, uint b) @nogc nothrow { return cast(int)(a - b) < 0; }
@@ -1404,10 +1405,12 @@ int tcpConnect(uint pid, int sd, const(ubyte)* dstIp, ushort dstPort) @nogc noth
         return TCP_EBADF;
     if (dstIp is null || dstPort == 0 || dstIp[0] == 0 || dstIp[0] >= 224)
         return TCP_EINVAL;
-    if (t.state == TCPS_ESTABLISHED)
+    if (t.state == TCPS_SYN_SENT || t.state == TCPS_SYN_RCVD)
+        return TCP_EINPROGRESS; // the handshake is already under way
+    if (t.state >= TCPS_ESTABLISHED)
         return TCP_EISCONN;
     if (t.state != TCPS_CLOSED)
-        return TCP_EINVAL;
+        return TCP_EINVAL; // a listener
 
     ubyte[4] src;
     if (tcpIsLocal(dstIp))
@@ -1535,6 +1538,24 @@ long tcpRecv(uint pid, int sd, ubyte* buf, size_t len) @nogc nothrow
     if (t.state == TCPS_CLOSED)
         return TCP_ENOTCONN;
     return TCP_EAGAIN;
+}
+
+/// The pending asynchronous error (a negative TCP_E*), 0 if none. Does not clear it.
+int tcpPeekError(uint pid, int sd) @nogc nothrow
+{
+    auto t = tcpUser(pid, sd);
+    return t is null ? 0 : t.err;
+}
+
+/// Returns the pending asynchronous error and clears it (like SO_ERROR).
+int tcpTakeError(uint pid, int sd) @nogc nothrow
+{
+    auto t = tcpUser(pid, sd);
+    if (t is null)
+        return 0;
+    int e = t.err;
+    t.err = 0;
+    return e;
 }
 
 /// Bytes that tcpRecv() would return now.

@@ -2559,6 +2559,7 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  tcp echo PORT       Send every byte back to the connection it came from\n");
         cprintf("  tcp send HOST PORT [TEXT]  Connect, send TEXT (\\r \\n escapes) and show the reply\n");
         cprintf("  net tcp             Show TCP sockets and connections\n");
+        cprintf("  net sockets         Show user-process sockets (UDP and TCP)\n");
         cprintf("  acpi                ACPI tables, MADT, FADT summary\n");
         cprintf("  hexdump [-p] ADDR [LEN]  Dump memory (-p: physical address)\n");
         cprintf("  history             Show recent commands\n");

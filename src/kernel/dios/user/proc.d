@@ -97,6 +97,7 @@ import dios.io.error;
 import dios.time.datetime;
 import dios.net.udp;
 import dios.net.tcp;
+import dios.net.socket;
 import dios.user.tty;
 public
 {
@@ -206,7 +207,13 @@ enum ulong SYS_SOC_BIND     = SYS_GROUP3 + 21;
 enum ulong SYS_SOC_CLOSE    = SYS_GROUP3 + 22;
 enum ulong SYS_SOC_SENDTO   = SYS_GROUP3 + 23;
 enum ulong SYS_SOC_RECVFROM = SYS_GROUP3 + 24;
-// SYS_GROUP3 + 25-39 are reserved for sockets
+enum ulong SYS_SOC_LISTEN   = SYS_GROUP3 + 25;
+enum ulong SYS_SOC_ACCEPT   = SYS_GROUP3 + 26;
+enum ulong SYS_SOC_CONNECT  = SYS_GROUP3 + 27;
+enum ulong SYS_SOC_SHUTDOWN = SYS_GROUP3 + 28;
+enum ulong SYS_SOC_POLL     = SYS_GROUP3 + 29;
+enum ulong SYS_SOC_INFO     = SYS_GROUP3 + 30;
+// SYS_GROUP3 + 31-39 are reserved for sockets
 enum ulong SYS_DNS_RESOLVE  = SYS_GROUP3 + 40;
 enum ulong SYS_DNS_SERVER   = SYS_GROUP3 + 41;
 
@@ -1293,7 +1300,8 @@ void taskReap() @nogc nothrow
         p.pml4Phys = 0;
         ttyDropWriter(p.stdoutId);
         ttyReaderGone(id);
-        udpCloseAll(id);
+        socketCloseAll(id);
+        udpCloseAll(id);  // sockets opened by DNS lookups
         tcpCloseAll(id);
         if (taskDeathHook !is null)
             taskDeathHook(p.ownerSlot, id);
@@ -1790,6 +1798,18 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysSocSendTo(a0, a1, a2);
         case SYS_SOC_RECVFROM:
             return sysSocRecvFrom(a0, a1, a2);
+        case SYS_SOC_LISTEN:
+            return sysSocListen(a0, a1);
+        case SYS_SOC_ACCEPT:
+            return sysSocAccept(a0, a1);
+        case SYS_SOC_CONNECT:
+            return sysSocConnect(a0, a1);
+        case SYS_SOC_SHUTDOWN:
+            return sysSocShutdown(a0, a1);
+        case SYS_SOC_POLL:
+            return sysSocPoll(a0, a1, a2);
+        case SYS_SOC_INFO:
+            return sysSocInfo(a0, a1);
         case SYS_DNS_RESOLVE:
             return sysDnsResolve(a0, a1, a2);
         case SYS_DNS_SERVER:
