@@ -30,20 +30,8 @@ DEALINGS IN THE SOFTWARE.
  * A user API over dios.audio.audio: it validates user pointers, checks who may do what, and makes
  * writing and draining block (by sleeping, so other tasks and the main loop's audioPoll() run).
  *
- *   SYS_AUDIO_OPEN     (dev, AudioFormat*) 0, or AUDIO_E*. The format may be 0 (the device's own).
- *                                          One client per device; it is released when the process exits.
- *   SYS_AUDIO_CLOSE    (dev)               drops queued sound and releases the device
- *   SYS_AUDIO_WRITE    (dev, buf, len)     queues PCM, waiting while the queue is full. At most
- *                                          AUDIO_WRITE_MAX bytes per call, cut to whole frames; returns the
- *                                          bytes taken (so loop on short counts) or AUDIO_E*.
- *   SYS_AUDIO_WRITABLE (dev)               bytes a write would take without waiting
- *   SYS_AUDIO_FLUSH    (dev)               start playing what is queued, even if it is little
- *   SYS_AUDIO_DRAIN    (dev)               flush, then wait until everything has been played
- *   SYS_AUDIO_STOP     (dev)               drop queued and playing sound, stay open
- *   SYS_AUDIO_VOLUME   (dev, percent)      sets 0..100 and returns it; a negative percent only reads.
- *                                          Setting needs the owner or a LEVEL_SERVICE process.
- *
- * Typical client: open(0, 0); write(...) in a loop; drain(0); close(0).
+ * Typical client workflow:
+ * open(0, 0); write(...) in a loop; drain(0); close(0).
  */
 module dios.user.sys5;
 
@@ -122,6 +110,7 @@ long sysAudioOpen(ulong dev, ulong formatPtr) @nogc nothrow
 }
 
 /// `SYS_AUDIO_CLOSE`.
+/// Drops queued sound and releases the device.
 long sysAudioClose(ulong dev) @nogc nothrow
 {
     if (cur.process is null)
@@ -132,6 +121,9 @@ long sysAudioClose(ulong dev) @nogc nothrow
 }
 
 /// `SYS_AUDIO_WRITE`.
+/// Queues PCM, waiting while the queue is full. At most
+/// `AUDIO_WRITE_MAX` bytes per call, cut to whole frames; returns the
+/// bytes taken (so loop on short counts) or `AUDIO_E*`.
 long sysAudioWrite(ulong dev, ulong buf, ulong len) @nogc nothrow
 {
     if (cur.process is null)
@@ -180,6 +172,7 @@ long sysAudioWrite(ulong dev, ulong buf, ulong len) @nogc nothrow
 }
 
 /// `SYS_AUDIO_WRITABLE`.
+/// Returns bytes a write would take without waiting.
 long sysAudioWritable(ulong dev) @nogc nothrow
 {
     if (cur.process is null)
@@ -190,6 +183,7 @@ long sysAudioWritable(ulong dev) @nogc nothrow
 }
 
 /// `SYS_AUDIO_FLUSH`.
+/// Start playing what is queued (even if it is little).
 long sysAudioFlush(ulong dev) @nogc nothrow
 {
     if (cur.process is null)
@@ -200,6 +194,7 @@ long sysAudioFlush(ulong dev) @nogc nothrow
 }
 
 /// `SYS_AUDIO_DRAIN`.
+/// Flush, then wait until everything has been played.
 long sysAudioDrain(ulong dev) @nogc nothrow
 {
     if (cur.process is null)
@@ -226,6 +221,7 @@ long sysAudioDrain(ulong dev) @nogc nothrow
 }
 
 /// `SYS_AUDIO_STOP`.
+/// Drop queued and playing sound, stay open.
 long sysAudioStop(ulong dev) @nogc nothrow
 {
     if (cur.process is null)
@@ -236,6 +232,8 @@ long sysAudioStop(ulong dev) @nogc nothrow
 }
 
 /// `SYS_AUDIO_VOLUME`.
+/// Sets 0..100 and returns it; a negative percent only reads.
+/// Setting needs the owner or a `LEVEL_SERVICE` process.
 long sysAudioVolume(ulong dev, ulong percent) @nogc nothrow
 {
     if (cur.process is null)

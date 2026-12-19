@@ -115,8 +115,7 @@ enum ulong SYS_CH_WRITE  = SYS_GROUP2 + 4;
 enum ulong SYS_GROUP3      = 300;
 enum ulong SYS_ETH_NDEV    = SYS_GROUP3 + 0;
 enum ulong SYS_ETH_DEVINFO = SYS_GROUP3 + 1;
-// SYS_GROUP3 + 2-19 are reserved for Ethernet-related calls
-// (virtual controller management, custom protocol handlers, VPN...)
+// SYS_GROUP3 + 2-19 are reserved
 enum ulong SYS_SOC_OPEN     = SYS_GROUP3 + 20;
 enum ulong SYS_SOC_BIND     = SYS_GROUP3 + 21;
 enum ulong SYS_SOC_CLOSE    = SYS_GROUP3 + 22;
@@ -128,7 +127,7 @@ enum ulong SYS_SOC_CONNECT  = SYS_GROUP3 + 27;
 enum ulong SYS_SOC_SHUTDOWN = SYS_GROUP3 + 28;
 enum ulong SYS_SOC_POLL     = SYS_GROUP3 + 29;
 enum ulong SYS_SOC_INFO     = SYS_GROUP3 + 30;
-// SYS_GROUP3 + 31-39 are reserved for sockets
+// SYS_GROUP3 + 31-39 are reserved
 enum ulong SYS_DNS_RESOLVE  = SYS_GROUP3 + 40;
 enum ulong SYS_DNS_SERVER   = SYS_GROUP3 + 41;
 
@@ -139,8 +138,18 @@ enum ulong SYS_UPRIV_GET   = SYS_GROUP4 + 1;
 enum ulong SYS_UPRIV_DROP  = SYS_GROUP4 + 2;
 enum ulong SYS_UPRIV_SPAWN = SYS_GROUP4 + 3;
 
-// System calls group 5 (500-599): reserved
-enum ulong SYS_GROUP5 = 500;
+// System calls group 5 (500-599): audio control
+enum ulong SYS_GROUP5   = 500;
+enum ulong SYS_AUDIO_COUNT    = SYS_GROUP5 + 0;
+enum ulong SYS_AUDIO_INFO     = SYS_GROUP5 + 1;
+enum ulong SYS_AUDIO_OPEN     = SYS_GROUP5 + 2;
+enum ulong SYS_AUDIO_CLOSE    = SYS_GROUP5 + 3;
+enum ulong SYS_AUDIO_WRITE    = SYS_GROUP5 + 4;
+enum ulong SYS_AUDIO_WRITABLE = SYS_GROUP5 + 5;
+enum ulong SYS_AUDIO_FLUSH    = SYS_GROUP5 + 6;
+enum ulong SYS_AUDIO_DRAIN    = SYS_GROUP5 + 7;
+enum ulong SYS_AUDIO_STOP     = SYS_GROUP5 + 8;
+enum ulong SYS_AUDIO_VOLUME   = SYS_GROUP5 + 9;
 
 // System calls group 6 (600-699): reserved
 enum ulong SYS_GROUP6 = 600;
@@ -605,6 +614,62 @@ align(1) struct UDnsResult
 {
     UIPv4Addr ipv4;
     uint ttl; // number of seconds the answer may be cached
+}
+
+enum uint AUDIO_MAX_DEVICES = 4;
+enum uint AUDIO_NAME_MAX    = 32;
+
+/// Owner id of the kernel shell (process ids start at 1).
+enum uint AUDIO_OWNER_KERNEL = 0xFFFFFFFF;
+
+/// Playback begins at this fill level (~43 ms of 48 kHz stereo 16 bit) ...
+enum uint AUDIO_START_BYTES    = 8192;
+/// ... or when the first byte has been waiting this long, whichever comes first.
+enum ulong AUDIO_START_DELAY_MS = 20;
+
+/// Results of the audio calls.
+enum: int
+{
+    AUDIO_OK        = 0,
+    AUDIO_EINVAL    = -1,   // bad argument
+    AUDIO_ENODEV    = -2,   // no such device
+    AUDIO_EBUSY     = -3,   // somebody else has the device
+    AUDIO_ENOTSUP   = -4,   // the format is not what the device plays
+    AUDIO_EFAULT    = -5,   // bad pointer
+    AUDIO_EPERM     = -6,   // not the owner / not allowed
+    AUDIO_EIO       = -7,   // the device does not make progress
+    AUDIO_ENOTOPEN  = -8,   // the caller has not opened the device
+}
+
+/// AudioInfo.state
+enum: ubyte
+{
+    AUDIO_STATE_CLOSED  = 0,    // nobody has it
+    AUDIO_STATE_OPEN    = 1,    // opened, nothing is playing
+    AUDIO_STATE_PLAYING = 2,    // data queued or playing
+}
+
+/// PCM format. Signed little-endian samples, interleaved channels.
+align(1) struct UAudioFormat
+{
+    uint sampleRate;    // frames per second
+    ubyte channels;
+    ubyte bits;         // per sample
+    ushort reserved;    // zero
+}
+
+/// Audio device info. Strings are null-terminated.
+align(1) struct UAudioDeviceInfo
+{
+    char[AUDIO_NAME_MAX] name;
+    ushort vendorID;
+    ushort deviceID;
+    UAudioFormat format;    // the one format the device plays
+    uint ringBytes;         // size of the software queue
+    uint ringFree;          // bytes that audioWrite would take now
+    ubyte volume;           // 0..100
+    ubyte state;            // AUDIO_STATE_*
+    ushort reserved;
 }
 
 extern(C):
@@ -1386,4 +1451,64 @@ long uprivSpawn(UPrivSpawnArgs* a, long timeoutMs) @nogc nothrow
     if (a is null)
         return -2;
     return sys_call(SYS_UPRIV_SPAWN, cast(ulong)a, cast(ulong)timeoutMs, 0);
+}
+
+///
+int uauDeviceCount() @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_COUNT, 0, 0, 0);
+}
+
+///
+int uauDeviceInfo(int device, UAudioDeviceInfo* outInfo) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_INFO, cast(ulong)device, cast(ulong)outInfo, 0);
+}
+
+///
+int uauOpen(int device, UAudioFormat* fmt) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_OPEN, cast(ulong)device, cast(ulong)fmt, 0);
+}
+
+///
+int uauClose(int device) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_CLOSE, cast(ulong)device, 0, 0);
+}
+
+///
+int uauWrite(int device, const(void)* buf, size_t len) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_WRITE, cast(ulong)device, cast(ulong)buf, len);
+}
+
+///
+int uauWritable(int device) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_WRITABLE, cast(ulong)device, 0, 0);
+}
+
+///
+int uauFlush(int device) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_FLUSH, cast(ulong)device, 0, 0);
+}
+
+///
+int uauDrain(int device) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_DRAIN, cast(ulong)device, 0, 0);
+}
+
+///
+int uauStop(int device) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_STOP, cast(ulong)device, 0, 0);
+}
+
+///
+int uauSetVolume(int device, uint percent) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_VOLUME, cast(ulong)device, percent, 0);
 }
