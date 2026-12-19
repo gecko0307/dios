@@ -1240,6 +1240,7 @@ int uslisten(int sd, uint backlog) @nogc nothrow
 }
 
 /**
+ * On a server side, accepts a connection on a socket.
  * TCP: takes the oldest finished connection from the listener.
  * Returns the new socket's descriptor, or SOC_EAGAIN if none is waiting
  * (use `SYS_SOC_POLL` with SOC_POLLIN).
