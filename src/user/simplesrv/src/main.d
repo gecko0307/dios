@@ -52,15 +52,15 @@ int main(string[] args)
         return 1;
     }
     
-    string responce = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\n\r\nHello, world!\r\n";
+    string response = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Length: 15\r\nConnection: close\r\n\r\nHello, world!\r\n";
     
-    printFmtLn("simplesrv: listening at {0}.{1}.{2}.{3}:80...", ip[0], ip[1], ip[2], ip[3], port);
+    printFmtLn("simplesrv: listening at {0}.{1}.{2}.{3}:{4}...", ip[0], ip[1], ip[2], ip[3], port);
     while(1)
     {
         int client = usaccept(sock, null, null);
         if (client != SOC_EAGAIN)
         {
-            ussend(client, responce.ptr, responce.length);
+            ussend(client, response.ptr, response.length);
             usdisconnect(client);
         }
     }
