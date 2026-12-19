@@ -6,7 +6,7 @@ DIOS 0.24.0 - 19 Dec, 2026
   - AC'97 driver
   - VirtualBox HGCM client
 - **ulib**:
-  - New system functions `ussend`, `uslisten`, `usaccept`, `usconnect`, `usdisconnect`, `usshutdown`, `uspoll`, `usinfo`
+  - New system functions `ussend`, `usrecv`, `uslisten`, `usaccept`, `usconnect`, `usdisconnect`, `usshutdown`, `uspoll`, `usinfo`
   - New widget: `TileGrid`
 - **Desktop**:
   - New Saturn menu with application icons and interactive search
