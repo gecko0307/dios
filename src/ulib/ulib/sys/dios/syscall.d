@@ -1208,7 +1208,7 @@ int usclose(int sd) @nogc nothrow
     return cast(int)sys_call(SYS_SOC_CLOSE, cast(ulong)sd, 0, 0);
 }
 
-///
+/// Sends data to the given IP and port. Works only with UDP sockets.
 int ussendto(int sd, UIPv4Addr ip, ushort port, const(void)* payload, size_t length) @nogc nothrow
 {
     UInternetAddress addr = UInternetAddress(ip, port);
@@ -1216,7 +1216,7 @@ int ussendto(int sd, UIPv4Addr ip, ushort port, const(void)* payload, size_t len
     return cast(int)sys_call(SYS_SOC_SENDTO, cast(ulong)sd, cast(ulong)&addr, cast(ulong)&data);
 }
 
-///
+/// Sends data to the connected IP and port. Works only with TCP sockets.
 int ussend(int sd, const(void)* payload, size_t length) @nogc nothrow
 {
     UPacketData data = UPacketData(payload, length);
@@ -1288,7 +1288,7 @@ int usconnect(int sd, UIPv4Addr ip, ushort port) @nogc nothrow
     return cast(int)sys_call(SYS_SOC_CONNECT, cast(ulong)sd, cast(ulong)&addr, 0);
 }
 
-///
+/// Disconnects from a connected TCP peer.
 int usdisconnect(int sd) @nogc nothrow
 {
     return cast(int)sys_call(SYS_SOC_CONNECT, cast(ulong)sd, 0, 0);

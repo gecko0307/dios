@@ -1,13 +1,17 @@
-DIOS 0.24.0 - TBD
------------------
+DIOS 0.24.0 - 19 Dec, 2026
+--------------------------
 - **Kernel**
   - Initial TCP implementation
+  - New system calls `SYS_SOC_LISTEN`, `SYS_SOC_ACCEPT`, `SYS_SOC_CONNECT`, `SYS_SOC_SHUTDOWN`, `SYS_SOC_POLL`, `SYS_SOC_INFO`
   - AC'97 driver
   - VirtualBox HGCM client
 - **ulib**:
+  - New system functions `ussend`, `uslisten`, `usaccept`, `usconnect`, `usdisconnect`, `usshutdown`, `uspoll`, `usinfo`
   - New widget: `TileGrid`
 - **Desktop**:
-  - New Saturn menu with application icons and interactive search.
+  - New Saturn menu with application icons and interactive search
+- **New programs**:
+  - `tcpsend`.
 
 DIOS 0.23.0 - 17 Dec, 2026
 --------------------------

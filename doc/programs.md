@@ -58,6 +58,7 @@ Desktop applications:
 Networking:
 
 - `udpsend HOST PORT MESSAGE` - sends a plain text message to a given address via UDP
+- `tcpsend HOST PORT MESSAGE` - sends a plain text message to a given address via TCP
 
 Scripting:
 
