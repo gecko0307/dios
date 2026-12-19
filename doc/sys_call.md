@@ -127,6 +127,19 @@ Group 4 - administrative tasks and privilege level control:
 - `SYS_UPRIV_DROP` (402) - 
 - `SYS_UPRIV_SPAWN` (403) - 
 
+Group 5 - audio control:
+
+- `SYS_AUDIO_COUNT` (500) - returns the number of audio devices
+- `SYS_AUDIO_INFO` (501) - retrieves information about a devive (`a0`); fills `UAudioInfo` structure pointed by `a1`. Returns 0 on success, or `AUDIO_E*` on error
+- `SYS_AUDIO_OPEN` (502) - opens an audio client for a device (`a0`). The format (pointer to `UAudioFormat` structure in `a1`) may be null. There may be only one client per device; it is released when the process exits. Returns 0 on success, or `AUDIO_E*` on error.
+- `SYS_AUDIO_CLOSE` (503) - 
+- `SYS_AUDIO_WRITE` (504) - 
+- `SYS_AUDIO_WRITABLE` (505) - 
+- `SYS_AUDIO_FLUSH` (506) - 
+- `SYS_AUDIO_DRAIN` (507) - 
+- `SYS_AUDIO_STOP` (508) - 
+- `SYS_AUDIO_VOLUME` (509) - 
+
 Extended Set 1 - the graphics protocol:
 
 - `SYS_GFX_INFO` (`SYS_EXT1 + 0`) - retrieves the graphics information. `a0` is a pointer to `GfxInfo` structure. Returns 0 on success

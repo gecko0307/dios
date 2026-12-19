@@ -1,3 +1,10 @@
+DIOS 0.25.0 - TBD
+-----------------
+- **Kernel**
+  - Audio subsystem.
+- **New programs**:
+  - `simplesrv`, an HTTP server demo.
+
 DIOS 0.24.0 - 19 Dec, 2026
 --------------------------
 - **Kernel**

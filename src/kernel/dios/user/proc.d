@@ -225,7 +225,7 @@ enum ulong SYS_UPRIV_GET  = SYS_GROUP4 + 1;
 enum ulong SYS_UPRIV_DROP = SYS_GROUP4 + 2;
 enum ulong SYS_UPRIV_SPAWN = SYS_GROUP4 + 3;
 
-// System calls group 5 (500-599): audio (see user/sys5.d)
+// System calls group 5 (500-599): audio control
 enum ulong SYS_GROUP5   = 500;
 enum ulong SYS_AUDIO_COUNT    = SYS_GROUP5 + 0;
 enum ulong SYS_AUDIO_INFO     = SYS_GROUP5 + 1;

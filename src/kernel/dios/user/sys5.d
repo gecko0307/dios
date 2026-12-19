@@ -27,11 +27,9 @@ DEALINGS IN THE SOFTWARE.
 /**
  * System calls group 5 (500..599): audio.
  *
- * A thin layer over dios.audio.audio: it validates user pointers, checks who may do what, and makes
+ * A user API over dios.audio.audio: it validates user pointers, checks who may do what, and makes
  * writing and draining block (by sleeping, so other tasks and the main loop's audioPoll() run).
  *
- *   SYS_AUDIO_COUNT    ()                  number of sound devices
- *   SYS_AUDIO_INFO     (dev, AudioInfo*)   0, or AUDIO_E*
  *   SYS_AUDIO_OPEN     (dev, AudioFormat*) 0, or AUDIO_E*. The format may be 0 (the device's own).
  *                                          One client per device; it is released when the process exits.
  *   SYS_AUDIO_CLOSE    (dev)               drops queued sound and releases the device
@@ -77,13 +75,14 @@ void audioTaskDied(uint slot, uint id) @nogc nothrow
         audioPrevDeathHook(slot, id);
 }
 
-/// `SYS_AUDIO_COUNT`.
+/// `SYS_AUDIO_COUNT`. Returns the number of sound devices.
 long sysAudioCount() @nogc nothrow
 {
     return audioDeviceCount();
 }
 
-/// `SYS_AUDIO_INFO`.
+/// `SYS_AUDIO_INFO`. Fills `AudioInfo` structure.
+/// Returns 0 on success, or `AUDIO_E*` on error.
 long sysAudioInfo(ulong dev, ulong out_) @nogc nothrow
 {
     if (cur.process is null)
@@ -100,7 +99,10 @@ long sysAudioInfo(ulong dev, ulong out_) @nogc nothrow
     return AUDIO_OK;
 }
 
-/// `SYS_AUDIO_OPEN`.
+/// `SYS_AUDIO_OPEN`. Opens an audio client for a device.
+/// The format may be 0 (the device's own).
+/// There may be only one client per device; it is released when the process exits.
+/// Returns 0 on success, or `AUDIO_E*` on error.
 long sysAudioOpen(ulong dev, ulong formatPtr) @nogc nothrow
 {
     if (cur.process is null)
