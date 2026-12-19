@@ -46,6 +46,7 @@ import dios.gfx.gfx;
 import dios.gfx.console;
 import dios.io.stdio;
 import dios.net.ethernet;
+import dios.audio.audio;
 import dios.user.proc;
 
 extern(C):
@@ -316,6 +317,7 @@ int diagWaitUntil(ulong ms, bool function() @nogc nothrow done) @nogc nothrow
     for (;;)
     {
         ethPoll();
+        audioPoll();
         if (done !is null && done())
             return 1;
         if (clockNowNs() >= deadline)
@@ -341,6 +343,7 @@ bool diagSleep(ulong ms) @nogc nothrow
     ulong deadline = clockNowNs() + ms * 1_000_000UL;
     while (clockNowNs() < deadline)
     {
+        audioPoll();
         usbPoll();
         if (ps2State.irqMode)
             ps2Drain();

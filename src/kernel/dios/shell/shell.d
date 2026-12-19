@@ -50,6 +50,7 @@ import dios.io.klog;
 import dios.shell.ctrl;
 import dios.shell.diskutil;
 import dios.shell.netutil;
+import dios.shell.audioutil;
 import dios.shell.auth;
 import dios._version;
 
@@ -57,11 +58,11 @@ import dios._version;
 enum size_t SHELL_LINE_CAPACITY = 128;
 enum size_t SHELL_HISTORY_CAPACITY = 16;
 
-immutable string[51] SHELL_COMMANDS = [
+immutable string[52] SHELL_COMMANDS = [
     "help", "memmap", "hexdump", "irq", "irqstat", "pci", "history", "dmesg", "crash",
     "net", "ping", "nslookup", "udp", "tcp", "usb", "ptable", "padd",
     "pdel", "makebootable", "mkfs", "sync", "cd", "mount", "remount", "umount", "rmount", "copytree",
-    "run", "ps", "kill", "fg", "gfx", "passwd", "exec", "clear", "acpi", 
+    "run", "ps", "kill", "fg", "gfx", "passwd", "exec", "clear", "acpi", "audio",
     "set", "unset", "read", "confirm", "shift", "exit", "if", "elif", "else", "fi",
     "for", "while", "done", "break", "continue"
 ];
@@ -2545,6 +2546,9 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  irq                 Interrupt controller status\n");
         cprintf("  irqstat             Interrupt counts per vector\n");
         cprintf("  pci                 Enumerate PCI functions\n");
+        cprintf("  audio [status]      Sound devices: format, volume, state\n");
+        cprintf("  audio beep [HZ [MS]]  Play a test tone (default 440 Hz, 300 ms)\n");
+        cprintf("  audio vol [PERCENT] Show / set the output volume (0-100)\n");
         cprintf("  net [status]        Network interfaces: link, IPv4 address, DHCP lease\n");
         cprintf("  net dhcp [N]        Restart DHCP on interface N (default: all)\n");
         cprintf("  net arp [clear]     Show / empty the ARP cache\n");
@@ -2643,6 +2647,10 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     else if (shellEquals(shellLine.ptr, "irqstat"))
     {
         diagIrqStat();
+    }
+    else if (shellEquals(shellLine.ptr, "audio"))
+    {
+        audioCommand(args);
     }
     else if (shellEquals(shellLine.ptr, "net"))
     {

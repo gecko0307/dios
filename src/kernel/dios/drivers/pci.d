@@ -706,11 +706,12 @@ void pciInitAc97(uint bus, uint device, uint func, ushort vendorID, ushort devic
     
     kprintf("  NAM I/O %x, NABM I/O %x\n", bar0, bar1);
     
-    // Enable I/O space and Bus Mastering for DMA; add PCI_CMD_INTX_OFF only if polling
+    // Enable I/O space and Bus Mastering for DMA. The driver polls (no interrupt is enabled in the
+    // controller), so keep the INTx line quiet.
     pciWriteCommand(bus, device, func,
-        cast(ushort)(pciReadCommand(bus, device, func) | PCI_CMD_IO | PCI_CMD_BUSMASTER));
+        cast(ushort)(pciReadCommand(bus, device, func) | PCI_CMD_IO | PCI_CMD_BUSMASTER | PCI_CMD_INTX_OFF));
 
-    ac97Init(cast(ushort)bar0, cast(ushort)bar1);
+    ac97Init(cast(ushort)bar0, cast(ushort)bar1, vendorID, deviceID);
 }
 
 void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow

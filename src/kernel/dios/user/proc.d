@@ -106,6 +106,7 @@ public
     import dios.user.sys2;
     import dios.user.sys3;
     import dios.user.sys4;
+    import dios.user.sys5;
 }
 
 // Limits
@@ -224,8 +225,19 @@ enum ulong SYS_UPRIV_GET  = SYS_GROUP4 + 1;
 enum ulong SYS_UPRIV_DROP = SYS_GROUP4 + 2;
 enum ulong SYS_UPRIV_SPAWN = SYS_GROUP4 + 3;
 
-// System calls group 5 (500-599): reserved
+// System calls group 5 (500-599): audio (see user/sys5.d)
 enum ulong SYS_GROUP5   = 500;
+enum ulong SYS_AUDIO_COUNT    = SYS_GROUP5 + 0;
+enum ulong SYS_AUDIO_INFO     = SYS_GROUP5 + 1;
+enum ulong SYS_AUDIO_OPEN     = SYS_GROUP5 + 2;
+enum ulong SYS_AUDIO_CLOSE    = SYS_GROUP5 + 3;
+enum ulong SYS_AUDIO_WRITE    = SYS_GROUP5 + 4;
+enum ulong SYS_AUDIO_WRITABLE = SYS_GROUP5 + 5;
+enum ulong SYS_AUDIO_FLUSH    = SYS_GROUP5 + 6;
+enum ulong SYS_AUDIO_DRAIN    = SYS_GROUP5 + 7;
+enum ulong SYS_AUDIO_STOP     = SYS_GROUP5 + 8;
+enum ulong SYS_AUDIO_VOLUME   = SYS_GROUP5 + 9;
+// SYS_GROUP5 + 10-19 are reserved for audio capture and mixer controls
 
 // System calls group 6 (600-699): reserved
 enum ulong SYS_GROUP6   = 600;
@@ -1824,7 +1836,29 @@ long syscallDispatch(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
             return sysUprivDrop(a0);
         case SYS_UPRIV_SPAWN:
             return sysUprivSpawn(a0, cast(long)a1);
-        
+
+        // Group 5:
+        case SYS_AUDIO_COUNT:
+            return sysAudioCount();
+        case SYS_AUDIO_INFO:
+            return sysAudioInfo(a0, a1);
+        case SYS_AUDIO_OPEN:
+            return sysAudioOpen(a0, a1);
+        case SYS_AUDIO_CLOSE:
+            return sysAudioClose(a0);
+        case SYS_AUDIO_WRITE:
+            return sysAudioWrite(a0, a1, a2);
+        case SYS_AUDIO_WRITABLE:
+            return sysAudioWritable(a0);
+        case SYS_AUDIO_FLUSH:
+            return sysAudioFlush(a0);
+        case SYS_AUDIO_DRAIN:
+            return sysAudioDrain(a0);
+        case SYS_AUDIO_STOP:
+            return sysAudioStop(a0);
+        case SYS_AUDIO_VOLUME:
+            return sysAudioVolume(a0, a1);
+
         // Extended sets:
         default:
             if (nr >= SYS_EXT1 && nr < SYS_EXT1 + 1000 && syscallExtHook1 !is null)

@@ -58,6 +58,7 @@ import dios.gfx.cursor;
 import dios.gfx.font;
 import dios.gfx.console;
 import dios.ipc.proto;
+import dios.audio.audio;
 import dios.time.datetime;
 import dios.user.proc;
 import dios.rng.csprng;
@@ -418,6 +419,9 @@ void run() @nogc nothrow
     // (chains the task death hook of the graphics server)
     ipcInit();
 
+    // A process that exits gives its sound device back (chains the death hook of the IPC)
+    audioUserInit();
+
     // Privilege requests from programs (reads /kernel/admin.pw)
     uprivInit();
     
@@ -450,7 +454,10 @@ void run() @nogc nothrow
 
         // Ethernet poll
         ethPoll();
-        
+
+        // Sound: move queued samples to the hardware
+        audioPoll();
+
         // Ctrl+F1 shows the shell;
         // Ctrl+F2 shows userspace graphics;
         // Ctrl+F3 stop the graphics server.
