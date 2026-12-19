@@ -25,6 +25,7 @@ Network:
 - `net stats` - packet counters and last rejection reasons (troubleshooting)
 - `net dns [clear]` - show the DNS server and cache / empty the cache
 - `net tcp` - show TCP sockets and connections
+- `net sockets` - show user-process sockets (UDP and TCP)
 - `ping [-c N] IP` - send ICMP echo requests to the given IPv4 address (default N=4)
 - `nslookup HOST` - resolve a host name to an IPv4 address
 - `udp listen PORT` - print UDP datagrams arriving on PORT
