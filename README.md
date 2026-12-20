@@ -104,8 +104,7 @@ DIOS project consists of a several structural layers, each with its own workflow
 
 - `src/kernel` contains the kernel code
 - `src/ulib` contains the **ulib** runtime library code
-- `src/user` contains the userland (built-in programs) code
-- `src/demos` contains sample applications.
+- `src/user` contains the userland programs code.
 
 ## ulib
 
