@@ -195,6 +195,8 @@ qemu-system-x86_64 -cpu max,+rdrand -m 512M -bios OVMF.fd -vga std ^
 -netdev user,id=net0 ^
 -device e1000,netdev=net0 ^
 -object filter-dump,id=dump0,netdev=net0,file=dios-net.pcap ^
+-audiodev sdl,id=snd0,in.voices=0 ^
+-device AC97,audiodev=snd0 ^
 -display sdl,gl=on -rtc base=localtime -d guest_errors
 ```
 
