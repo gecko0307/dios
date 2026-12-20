@@ -51,6 +51,7 @@ import dios.shell.ctrl;
 import dios.shell.diskutil;
 import dios.shell.netutil;
 import dios.shell.audioutil;
+import dios.audio.proto;
 import dios.shell.auth;
 import dios._version;
 
@@ -318,6 +319,76 @@ bool shellTakeLevel(const(char)** p, ubyte* level) @nogc nothrow
         s++;
     *p = s;
     return true;
+}
+
+// Run a service program (LEVEL_SERVICE) in the background: NAME of `p` (the rest of the command line),
+// or `defaultName` if there is none. Like the graphics server: an ELF path or a boot module. False if it
+// could not be started.
+bool shellStartService(const(char)* p, const(char)* defaultName) @nogc nothrow
+{
+    char[FS_PATH_MAX] name;
+    uint len = 0;
+    const(char)* q = (*p != 0) ? p : defaultName;
+    while (*q != 0 && *q != ' ' && *q != '\t' && len + 1 < FS_PATH_MAX)
+        name[len++] = *q++;
+    name[len] = 0;
+
+    int index = procFind(name.ptr);
+    if (index >= 0)
+    {
+        shellRunProgram(cast(uint)index, "".ptr, true, LEVEL_SERVICE);
+        return true;
+    }
+    char[FS_PATH_MAX] file;
+    if (!shellResolveProgram(name.ptr, file.ptr))
+    {
+        cmdStatus = 127;
+        cprintf("No such program: %s\n", name.ptr);
+        return false;
+    }
+    shellRunFile(file.ptr, "".ptr, true, LEVEL_SERVICE);
+    return true;
+}
+
+// audio [status | start [NAME] | stop | beep [HZ [MS]] | vol [PERCENT]]
+// The server commands are here, next to the graphics ones; the rest is audioCommand (shell/audioutil.d).
+void shellAudio(const(char)* args) @nogc nothrow
+{
+    char[16] sub;
+    uint n = 0;
+    const(char)* p = args;
+    while (*p == ' ' || *p == '\t')
+        p++;
+    args = p;
+    while (*p != 0 && *p != ' ' && *p != '\t' && n + 1 < sub.length)
+        sub[n++] = *p++;
+    sub[n] = 0;
+    while (*p != 0 && *p != ' ' && *p != '\t')
+        p++;                                    // (a longer word cannot match anything)
+    while (*p == ' ' || *p == '\t')
+        p++;
+
+    if (shellEquals(sub.ptr, "start"))
+    {
+        if (audioprotoRunning())
+        {
+            cmdStatus = 1;
+            cprintf("The audio server is already running (task %u).\n", audioprotoServerTask());
+            return;
+        }
+        if (shellStartService(p, "audiod".ptr))
+            cprintf("It takes the sound device as soon as it is up.\n");
+    }
+    else if (shellEquals(sub.ptr, "stop"))
+    {
+        if (!audioprotoStop())
+        {
+            cmdStatus = 1;
+            cprintf("No audio server is running.\n");
+        }
+    }
+    else
+        audioCommand(args);
 }
 
 // gfx [status | start [NAME] | stop | show | hide]
@@ -2546,7 +2617,9 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  irq                 Interrupt controller status\n");
         cprintf("  irqstat             Interrupt counts per vector\n");
         cprintf("  pci                 Enumerate PCI functions\n");
-        cprintf("  audio [status]      Sound devices: format, volume, state\n");
+        cprintf("  audio [status]      Sound devices, the audio server and its streams\n");
+        cprintf("  audio start [NAME]  Start the audio server (default: audiod)\n");
+        cprintf("  audio stop          Stop the audio server\n");
         cprintf("  audio beep [HZ [MS]]  Play a test tone (default 440 Hz, 300 ms)\n");
         cprintf("  audio vol [PERCENT] Show / set the output volume (0-100)\n");
         cprintf("  net [status]        Network interfaces: link, IPv4 address, DHCP lease\n");
@@ -2650,7 +2723,7 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
     }
     else if (shellEquals(shellLine.ptr, "audio"))
     {
-        audioCommand(args);
+        shellAudio(args);
     }
     else if (shellEquals(shellLine.ptr, "net"))
     {

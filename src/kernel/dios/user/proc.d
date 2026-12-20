@@ -125,6 +125,11 @@ enum ulong USER_ARGS_MAX = 256;
 enum ulong USER_HEAP_BASE  = USER_IMAGE_MAX;
 enum ulong USER_SHM_BASE   = 0x70000000; // shared memory window
 enum ulong USER_SHM_LIMIT  = USER_THREAD_STACK_BASE;
+// The window is shared by two users that do not know about each other, so it is split: graphics surfaces
+// (gfx/proto.d) get the lower part, audio streams (audio/proto.d) the top USER_SHM_AUDIO_SIZE bytes.
+enum ulong USER_SHM_AUDIO_SIZE  = 16UL * 1024 * 1024;
+enum ulong USER_SHM_GFX_LIMIT   = USER_SHM_LIMIT - USER_SHM_AUDIO_SIZE;
+enum ulong USER_SHM_AUDIO_BASE  = USER_SHM_GFX_LIMIT;
 enum ulong USER_HEAP_LIMIT = USER_SHM_BASE; // the heap stops where it starts
 
 // System calls group 0 (0..99): process control, memory control, system info
@@ -315,7 +320,8 @@ enum TaskState: ubyte
     WaitJoin = 4, // until the target thread exits
     Zombie = 5,   // finished, waiting for task 0 to clean up
     WaitIpc = 6,  // until an endpoint it waits on has a message (or until wakeNs, if that is set), see ipc_wait
-    WaitGfx = 7   // until its graphics event queue has an event (or until wakeNs, if that is set), see gfx_poll
+    WaitGfx = 7,  // until its graphics event queue has an event (or until wakeNs, if that is set), see gfx_poll
+    WaitAudio = 8 // until its audio event queue has an event (or until wakeNs, if that is set), see audio_poll
 }
 
 /*
@@ -342,7 +348,8 @@ enum Op : ubyte
     Rmount,             // change the root (SYS_SETROOT)
     BrokerBegin,        // become the IPC broker
     GfxServerBegin,     // become the graphics server
-    BlockRaw,           // raw block device access, partitioning, formatting
+    AudioServerBegin,   // become the audio server (it owns the sound device and sees every client's sound)
+    BlockRaw,          // raw block device access, partitioning, formatting
     WriteSystem,        // write to the system part of the file system
     PeekMem,            // read kernel or physical memory
     count
@@ -355,6 +362,7 @@ immutable ubyte[Op.count] opMinLevel = [
     Op.Rmount:         LEVEL_ADMIN,      // replacing the root replaces /bin and /kernel: as good as admin
     Op.BrokerBegin:    LEVEL_SERVICE,
     Op.GfxServerBegin: LEVEL_SERVICE,
+    Op.AudioServerBegin: LEVEL_SERVICE,
     Op.BlockRaw:       LEVEL_ADMIN,
     Op.WriteSystem:    LEVEL_ADMIN,
     Op.PeekMem:        LEVEL_ADMIN,
@@ -376,6 +384,7 @@ struct Process
     uint stdoutId;
     bool exiting;
     void* gfxQueue;
+    void* audioQueue;           // event queue of the audio protocol (audio/proto.d), allocated when first needed
     char[PROC_PATH_MAX] cwd;
     char[PROC_PATH_MAX] path;
     char[PROC_NAME_MAX] name;
@@ -418,6 +427,8 @@ alias TaskDeathHook = extern(C) void function(uint slot, uint id) @nogc nothrow;
 alias TaskIpcReadyHook = extern(C) bool function(const(Task)* t) @nogc nothrow;
 /// Same for TaskState.WaitGfx. Set by the graphics module (gfx/proto.d).
 alias TaskGfxReadyHook = extern(C) bool function(const(Task)* t) @nogc nothrow;
+/// Same for TaskState.WaitAudio. Set by the audio protocol module (audio/proto.d).
+alias TaskAudioReadyHook = extern(C) bool function(const(Task)* t) @nogc nothrow;
 
 // Legacy: kernel programs (binaries provided by Limine)
 __gshared Program[PROC_MAX_PROGRAMS] programs;
@@ -444,6 +455,7 @@ __gshared SyscallExtHook syscallExtHook4;
 __gshared TaskDeathHook taskDeathHook;
 __gshared TaskIpcReadyHook taskIpcReady;
 __gshared TaskGfxReadyHook taskGfxReady;
+__gshared TaskAudioReadyHook taskAudioReady;
 
 extern(C):
 
@@ -1016,6 +1028,9 @@ bool taskRunnable(const(Task)* t, ulong nowNs) @nogc nothrow
         case TaskState.WaitGfx:
             return (t.wakeNs != ulong.max && nowNs >= t.wakeNs) ||
                 (taskGfxReady !is null && taskGfxReady(t));
+        case TaskState.WaitAudio:
+            return (t.wakeNs != ulong.max && nowNs >= t.wakeNs) ||
+                (taskAudioReady !is null && taskAudioReady(t));
         case TaskState.WaitJoin:
             for (uint i = 1; i < taskSlots; i++)
             {
@@ -1407,6 +1422,8 @@ void procPrintTasks() @nogc nothrow
                     state = "ipc".ptr;
                 else if (!p.exiting && t.state == TaskState.WaitGfx)
                     state = "gfx".ptr;
+                else if (!p.exiting && t.state == TaskState.WaitAudio)
+                    state = "audio".ptr;
             }
         }
         cprintf("%c %u  %s  %llu s  %u  %u  %s", (fgTask is taskAt(i)) ? '*' : ' ',

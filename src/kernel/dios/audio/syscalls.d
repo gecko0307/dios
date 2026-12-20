@@ -32,12 +32,18 @@ DEALINGS IN THE SOFTWARE.
  *
  * Typical client workflow:
  * open(0, 0); write(...) in a loop; drain(0); close(0).
+ *
+ * This is the direct way: one program has the whole device. It is also the output path of the audio
+ * server (audio/proto.d), which opens the device by becoming the server; from then on everybody else
+ * gets AUDIO_EBUSY here and plays through the server's streams instead. Numbers 16 and up of this set
+ * are the server / client protocol.
  */
 module dios.audio.syscalls;
 
 import dios.memory.mem;
 import dios.x86_64.clock;
 import dios.audio.audio;
+import dios.audio.proto;
 import dios.user.proc;
 
 enum ulong SYS_AUDIO_COUNT    = 0;
@@ -68,11 +74,13 @@ void audioUserInit() @nogc nothrow
     audioPrevDeathHook = taskDeathHook;
     taskDeathHook = &audioTaskDied;
     syscallExtHook3 = &audioSyscall;
+    audioprotoInit();
 }
 
 void audioTaskDied(uint slot, uint id) @nogc nothrow
 {
     audioReleaseOwner(id);
+    audioprotoTaskDied(slot, id);
     if (audioPrevDeathHook !is null)
         audioPrevDeathHook(slot, id);
 }
@@ -307,6 +315,6 @@ long audioSyscall(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
         case SYS_AUDIO_VOLUME:
             return sysAudioVolume(a0, a1);
         default:
-            return -1;
+            return audioprotoSyscall(nr, a0, a1, a2); // server / client protocol
     }
 }

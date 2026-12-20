@@ -393,7 +393,7 @@ ulong shmFindVa(uint taskId, ulong bytes) @nogc nothrow
     while (moved)
     {
         moved = false;
-        if (va + bytes > USER_SHM_LIMIT)
+        if (va + bytes > USER_SHM_GFX_LIMIT)    // the top of the window belongs to audio streams (audio/proto.d)
             return 0;
         for (uint i = 0; i < GFX_MAX_SURFACES; i++)
         {
