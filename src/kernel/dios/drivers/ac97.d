@@ -121,8 +121,8 @@ private:
 enum uint AC97_BDL_ENTRIES = 32;
 enum uint AC97_BUF_BYTES   = 2048;                                  // one entry: 512 frames, 10.7 ms
 enum uint AC97_BUF_PAGES   = AC97_BDL_ENTRIES * AC97_BUF_BYTES / 4096;
-enum uint AC97_AHEAD       = 8;                                     // entries kept queued
-enum ulong AC97_HALT_GUARD_NS = 5_000_000;                          // DCH may still read 1 right after the start
+enum uint AC97_AHEAD       = 16; //8;                                     // entries kept queued
+enum ulong AC97_HALT_GUARD_NS = 30_000_000; //5_000_000;                          // DCH may still read 1 right after the start
 
 static assert(AC97_BUF_BYTES % 4 == 0 && AC97_BUF_BYTES / 2 <= 0xFFFE);
 
