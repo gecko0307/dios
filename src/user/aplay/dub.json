@@ -1,6 +1,6 @@
 {
-    "name": "wavplay",
-    "description": "Plays WAV files through the audio server",
+    "name": "aplay",
+    "description": "Command-line audio player",
     "homepage": "",
     "license": "Unlicense",
     "authors": [
@@ -20,7 +20,7 @@
     ],
     
     "targetType": "executable",
-    "targetName": "wavplay.elf",
+    "targetName": "aplay.elf",
     
     "dflags-ldc": [
         "-mtriple=x86_64-none-elf",
@@ -45,7 +45,7 @@
     ],
     
     "postBuildCommands-windows": [
-        "move /Y wavplay.elf.exe wavplay.elf",
-        "copy /Y wavplay.elf ..\\..\\..\\bootdisk\\bin\\wavplay.elf"
+        "move /Y aplay.elf.exe aplay.elf",
+        "copy /Y aplay.elf ..\\..\\..\\bootdisk\\bin\\aplay.elf"
     ]
 }
