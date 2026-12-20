@@ -66,12 +66,12 @@ private const(char)[] errorText(int code)
 {
     switch (code)
     {
-        case AUDIO_EINVAL:   return "invalid argument";
-        case AUDIO_ENOMEM:   return "out of memory";
+        case AUDIO_EINVAL:    return "invalid argument";
+        case AUDIO_ENOMEM:    return "out of memory";
         case AUDIO_ENOSERVER: return "no audio server is running";
-        case AUDIO_EBUSY:    return "busy";
-        case AUDIO_EPERM:    return "not allowed";
-        default:             return "error";
+        case AUDIO_EBUSY:     return "busy";
+        case AUDIO_EPERM:     return "not allowed";
+        default:              return "error";
     }
 }
 
@@ -137,7 +137,7 @@ int main(string[] args)
     }
 
     uint total = cast(uint)((cast(ulong)TONE_RATE * ms) / 1000);
-    uint rampFrames = TONE_RATE / 200;          // 5 ms: no click at either end
+    uint rampFrames = TONE_RATE / 200; // 5 ms: no click at either end
     if (rampFrames * 2 > total)
         rampFrames = total / 2;
     double step = TWO_PI * cast(double)freq / TONE_RATE;
