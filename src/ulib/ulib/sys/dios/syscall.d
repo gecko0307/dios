@@ -40,6 +40,9 @@ public
     import ulib.sys.dios.sys4;
 }
 
+// System calls group 5 (500-599): reserved
+enum ulong SYS_GROUP5 = 500;
+
 // System calls group 6 (600-699): reserved
 enum ulong SYS_GROUP6 = 600;
 

@@ -59,6 +59,7 @@ import dios.gfx.font;
 import dios.gfx.console;
 import dios.ipc.proto;
 import dios.audio.audio;
+import dios.audio.syscalls;
 import dios.time.datetime;
 import dios.user.proc;
 import dios.rng.csprng;

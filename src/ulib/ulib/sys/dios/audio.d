@@ -25,22 +25,20 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
-module ulib.sys.dios.sys5;
+module ulib.sys.dios.audio;
 
 import ulib.sys.dios.syscall;
 
-// System calls group 5 (500-599): audio control
-enum ulong SYS_GROUP5   = 500;
-enum ulong SYS_AUDIO_COUNT    = SYS_GROUP5 + 0;
-enum ulong SYS_AUDIO_INFO     = SYS_GROUP5 + 1;
-enum ulong SYS_AUDIO_OPEN     = SYS_GROUP5 + 2;
-enum ulong SYS_AUDIO_CLOSE    = SYS_GROUP5 + 3;
-enum ulong SYS_AUDIO_WRITE    = SYS_GROUP5 + 4;
-enum ulong SYS_AUDIO_WRITABLE = SYS_GROUP5 + 5;
-enum ulong SYS_AUDIO_FLUSH    = SYS_GROUP5 + 6;
-enum ulong SYS_AUDIO_DRAIN    = SYS_GROUP5 + 7;
-enum ulong SYS_AUDIO_STOP     = SYS_GROUP5 + 8;
-enum ulong SYS_AUDIO_VOLUME   = SYS_GROUP5 + 9;
+enum ulong SYS_AUDIO_COUNT    = SYS_EXT3 + 0;
+enum ulong SYS_AUDIO_INFO     = SYS_EXT3 + 1;
+enum ulong SYS_AUDIO_OPEN     = SYS_EXT3 + 2;
+enum ulong SYS_AUDIO_CLOSE    = SYS_EXT3 + 3;
+enum ulong SYS_AUDIO_WRITE    = SYS_EXT3 + 4;
+enum ulong SYS_AUDIO_WRITABLE = SYS_EXT3 + 5;
+enum ulong SYS_AUDIO_FLUSH    = SYS_EXT3 + 6;
+enum ulong SYS_AUDIO_DRAIN    = SYS_EXT3 + 7;
+enum ulong SYS_AUDIO_STOP     = SYS_EXT3 + 8;
+enum ulong SYS_AUDIO_VOLUME   = SYS_EXT3 + 9;
 
 enum uint AUDIO_MAX_DEVICES = 4;
 enum uint AUDIO_NAME_MAX    = 32;

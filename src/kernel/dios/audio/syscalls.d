@@ -25,7 +25,7 @@ DEALINGS IN THE SOFTWARE.
 */
 
 /**
- * System calls group 5 (500..599): audio.
+ * Audio system calls.
  *
  * A user API over dios.audio.audio: it validates user pointers, checks who may do what, and makes
  * writing and draining block (by sleeping, so other tasks and the main loop's audioPoll() run).
@@ -33,27 +33,41 @@ DEALINGS IN THE SOFTWARE.
  * Typical client workflow:
  * open(0, 0); write(...) in a loop; drain(0); close(0).
  */
-module dios.user.sys5;
+module dios.audio.syscalls;
 
 import dios.memory.mem;
 import dios.x86_64.clock;
 import dios.audio.audio;
 import dios.user.proc;
 
+enum ulong SYS_AUDIO_COUNT    = 0;
+enum ulong SYS_AUDIO_INFO     = 1;
+enum ulong SYS_AUDIO_OPEN     = 2;
+enum ulong SYS_AUDIO_CLOSE    = 3;
+enum ulong SYS_AUDIO_WRITE    = 4;
+enum ulong SYS_AUDIO_WRITABLE = 5;
+enum ulong SYS_AUDIO_FLUSH    = 6;
+enum ulong SYS_AUDIO_DRAIN    = 7;
+enum ulong SYS_AUDIO_STOP     = 8;
+enum ulong SYS_AUDIO_VOLUME   = 9;
+
 enum ulong AUDIO_WRITE_MAX  = 256 * 1024;
-enum ulong AUDIO_STALL_NS   = 2_000_000_000UL;   // a full queue that does not move for this long: the device is dead
-enum ulong AUDIO_DRAIN_NS   = 3_000_000_000UL;   // the queue holds well under a second of sound
+enum ulong AUDIO_STALL_NS   = 2_000_000_000UL; // a full queue that does not move for this long: the device is dead
+enum ulong AUDIO_DRAIN_NS   = 3_000_000_000UL; // the queue holds well under a second of sound
 
 __gshared TaskDeathHook audioPrevDeathHook;
 
 extern(C):
 
-/// Chains the task death hook so a process that exits gives its audio device back.
-/// Call after ipcInit() (like it, this keeps the hook that was installed before).
+/**
+ * Chains the task death hook so a process that exits gives its audio device back.
+ * Call after ipcInit() (like it, this keeps the hook that was installed before).
+ */
 void audioUserInit() @nogc nothrow
 {
     audioPrevDeathHook = taskDeathHook;
     taskDeathHook = &audioTaskDied;
+    syscallExtHook3 = &audioSyscall;
 }
 
 void audioTaskDied(uint slot, uint id) @nogc nothrow
@@ -63,14 +77,18 @@ void audioTaskDied(uint slot, uint id) @nogc nothrow
         audioPrevDeathHook(slot, id);
 }
 
-/// `SYS_AUDIO_COUNT`. Returns the number of sound devices.
+/**
+ * `SYS_AUDIO_COUNT`. Returns the number of sound devices.
+ */
 long sysAudioCount() @nogc nothrow
 {
     return audioDeviceCount();
 }
 
-/// `SYS_AUDIO_INFO`. Fills `AudioInfo` structure.
-/// Returns 0 on success, or `AUDIO_E*` on error.
+/**
+ * `SYS_AUDIO_INFO`. Fills `AudioInfo` structure.
+ * Returns 0 on success, or `AUDIO_E*` on error.
+ */
 long sysAudioInfo(ulong dev, ulong out_) @nogc nothrow
 {
     if (cur.process is null)
@@ -87,10 +105,12 @@ long sysAudioInfo(ulong dev, ulong out_) @nogc nothrow
     return AUDIO_OK;
 }
 
-/// `SYS_AUDIO_OPEN`. Opens an audio client for a device.
-/// The format may be 0 (the device's own).
-/// There may be only one client per device; it is released when the process exits.
-/// Returns 0 on success, or `AUDIO_E*` on error.
+/**
+ * `SYS_AUDIO_OPEN`. Opens an audio client for a device.
+ * The format may be 0 (the device's own).
+ * There may be only one client per device; it is released when the process exits.
+ * Returns 0 on success, or `AUDIO_E*` on error.
+ */
 long sysAudioOpen(ulong dev, ulong formatPtr) @nogc nothrow
 {
     if (cur.process is null)
@@ -109,8 +129,10 @@ long sysAudioOpen(ulong dev, ulong formatPtr) @nogc nothrow
     return audioOpen(cast(uint)dev, cur.process.id, f);
 }
 
-/// `SYS_AUDIO_CLOSE`.
-/// Drops queued sound and releases the device.
+/**
+ * `SYS_AUDIO_CLOSE`.
+ * Drops queued sound and releases the device.
+ */
 long sysAudioClose(ulong dev) @nogc nothrow
 {
     if (cur.process is null)
@@ -120,10 +142,12 @@ long sysAudioClose(ulong dev) @nogc nothrow
     return audioClose(cast(uint)dev, cur.process.id);
 }
 
-/// `SYS_AUDIO_WRITE`.
-/// Queues PCM, waiting while the queue is full. At most
-/// `AUDIO_WRITE_MAX` bytes per call, cut to whole frames; returns the
-/// bytes taken (so loop on short counts) or `AUDIO_E*`.
+/**
+ * `SYS_AUDIO_WRITE`.
+ * Queues PCM, waiting while the queue is full. At most
+ * `AUDIO_WRITE_MAX` bytes per call, cut to whole frames; returns the
+ * bytes taken (so loop on short counts) or `AUDIO_E*`.
+ */
 long sysAudioWrite(ulong dev, ulong buf, ulong len) @nogc nothrow
 {
     if (cur.process is null)
@@ -171,8 +195,10 @@ long sysAudioWrite(ulong dev, ulong buf, ulong len) @nogc nothrow
     return cast(long)done;
 }
 
-/// `SYS_AUDIO_WRITABLE`.
-/// Returns bytes a write would take without waiting.
+/**
+ * `SYS_AUDIO_WRITABLE`.
+ * Returns bytes a write would take without waiting.
+ */
 long sysAudioWritable(ulong dev) @nogc nothrow
 {
     if (cur.process is null)
@@ -182,8 +208,10 @@ long sysAudioWritable(ulong dev) @nogc nothrow
     return audioWritable(cast(uint)dev, cur.process.id);
 }
 
-/// `SYS_AUDIO_FLUSH`.
-/// Start playing what is queued (even if it is little).
+/**
+ * `SYS_AUDIO_FLUSH`.
+ * Start playing what is queued (even if it is little).
+ */
 long sysAudioFlush(ulong dev) @nogc nothrow
 {
     if (cur.process is null)
@@ -193,8 +221,10 @@ long sysAudioFlush(ulong dev) @nogc nothrow
     return audioFlush(cast(uint)dev, cur.process.id);
 }
 
-/// `SYS_AUDIO_DRAIN`.
-/// Flush, then wait until everything has been played.
+/**
+ * `SYS_AUDIO_DRAIN`.
+ * Flush, then wait until everything has been played.
+ */
 long sysAudioDrain(ulong dev) @nogc nothrow
 {
     if (cur.process is null)
@@ -220,8 +250,10 @@ long sysAudioDrain(ulong dev) @nogc nothrow
     }
 }
 
-/// `SYS_AUDIO_STOP`.
-/// Drop queued and playing sound, stay open.
+/**
+ * `SYS_AUDIO_STOP`.
+ * Drop queued and playing sound, stay open.
+ */
 long sysAudioStop(ulong dev) @nogc nothrow
 {
     if (cur.process is null)
@@ -231,9 +263,11 @@ long sysAudioStop(ulong dev) @nogc nothrow
     return audioStop(cast(uint)dev, cur.process.id);
 }
 
-/// `SYS_AUDIO_VOLUME`.
-/// Sets 0..100 and returns it; a negative percent only reads.
-/// Setting needs the owner or a `LEVEL_SERVICE` process.
+/**
+ * `SYS_AUDIO_VOLUME`.
+ * Sets 0..100 and returns it; a negative percent only reads.
+ * Setting needs the owner or a `LEVEL_SERVICE` process.
+ */
 long sysAudioVolume(ulong dev, ulong percent) @nogc nothrow
 {
     if (cur.process is null)
@@ -244,4 +278,35 @@ long sysAudioVolume(ulong dev, ulong percent) @nogc nothrow
     if (p >= 0 && cur.process.level < LEVEL_SERVICE && !audioIsOwner(cast(uint)dev, cur.process.id))
         return AUDIO_EPERM;
     return audioVolume(cast(uint)dev, p > 100 ? 100 : cast(int)p);
+}
+
+long audioSyscall(ulong nr, ulong a0, ulong a1, ulong a2) @nogc nothrow
+{
+    if (cur.process is null)
+        return -1;
+    switch (nr)
+    {
+        case SYS_AUDIO_COUNT:
+            return sysAudioCount();
+        case SYS_AUDIO_INFO:
+            return sysAudioInfo(a0, a1);
+        case SYS_AUDIO_OPEN:
+            return sysAudioOpen(a0, a1);
+        case SYS_AUDIO_CLOSE:
+            return sysAudioClose(a0);
+        case SYS_AUDIO_WRITE:
+            return sysAudioWrite(a0, a1, a2);
+        case SYS_AUDIO_WRITABLE:
+            return sysAudioWritable(a0);
+        case SYS_AUDIO_FLUSH:
+            return sysAudioFlush(a0);
+        case SYS_AUDIO_DRAIN:
+            return sysAudioDrain(a0);
+        case SYS_AUDIO_STOP:
+            return sysAudioStop(a0);
+        case SYS_AUDIO_VOLUME:
+            return sysAudioVolume(a0, a1);
+        default:
+            return -1;
+    }
 }
