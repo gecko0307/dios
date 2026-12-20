@@ -22,6 +22,11 @@
 
 - Creator and maintainer of GScript3 - [Timur Gafarov aka gecko0307](https://github.com/gecko0307/)
 
+## APlay
+
+- Creator and maintainer of APlay - [Timur Gafarov aka gecko0307](https://github.com/gecko0307/)
+- MP3 decoder - [minimp3 by lieff](https://github.com/lieff/minimp3), D port by Guillaume Piolat
+
 ## Artwork
 
 - [TaskDock Business Icon Set](https://www.wincustomize.com/explore/icons/4878/) by JuniorCrooks
