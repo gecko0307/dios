@@ -107,22 +107,36 @@ enum: ushort
     BDL_FLAG_IOC = 1 << 15, // Interrupt On Completion
 }
 
+/// What `audio status` shows about the controller (ac97GetDiag).
+struct Ac97Diag
+{
+    bool running;           // DMA ring is active
+    bool armed;             // alias for running (kept for ABI compatibility)
+    bool softBroken;        // always false with continuous ring
+    ubyte cr;
+    ubyte civ;
+    ubyte lvi;
+    ushort sr;
+    ushort picb;
+    uint starts;            // times DMA was started
+    uint softRestarts;      // unused (0)
+    uint softFailures;      // unused (0)
+    uint halts;             // times DMA had to be recovered from unexpected halt
+}
+
 private:
 
 /*
- * Playback stream. The 32 entries of the buffer descriptor list are used as a ring of fixed buffers
- * that the audio layer's software ring is copied into (see ac97OpsPump). The controller is polled, not
- * interrupt driven, like the rest of this kernel's drivers: the main loop calls audioPoll() often, and
- * AC97_AHEAD entries (~85 ms) are kept queued so a slow pass does not make the sound stutter.
- *
- * Nothing is ever queued unless there is sound to play. When the controller runs out of entries it
- * halts by itself (DCH) and the next start begins again with a reset channel (CIV = 0).
+ * Continuous silence-padded playback ring:
+ * Once started, the 32-entry BDL ring runs continuously without clearing RPBM or resetting the
+ * channel between sounds. When the software ring is empty, zeroed buffers are queued ahead of CIV
+ * so the controller never halts (DCH). This avoids VirtualBox's host audio stream teardown/reopen
+ * bug and prevents speaker clicks on real hardware.
  */
 enum uint AC97_BDL_ENTRIES = 32;
 enum uint AC97_BUF_BYTES   = 2048;                                  // one entry: 512 frames, 10.7 ms
 enum uint AC97_BUF_PAGES   = AC97_BDL_ENTRIES * AC97_BUF_BYTES / 4096;
-enum uint AC97_AHEAD       = 16; //8;                                     // entries kept queued
-enum ulong AC97_HALT_GUARD_NS = 30_000_000; //5_000_000;                          // DCH may still read 1 right after the start
+enum uint AC97_AHEAD       = 8;                                     // entries kept queued (~85 ms)
 
 static assert(AC97_BUF_BYTES % 4 == 0 && AC97_BUF_BYTES / 2 <= 0xFFFE);
 
@@ -132,15 +146,22 @@ struct Ac97Stream
     Ac97BdlEntry* bdl;
     ulong bufPhys;
     ubyte* buf;
-    bool running;
-    ubyte lvi;          // the last entry we filled
-    ulong startedNs;
+    bool running;                   // DMA engine has been started
+    bool[AC97_BDL_ENTRIES] hasAudio;// true if entry `i` holds real PCM rather than silence
+    ubyte lvi;                      // last valid descriptor index written to hardware
+}
+
+struct Ac97Stats
+{
+    uint starts;
+    uint halts;
 }
 
 __gshared ushort g_nam = 0;
 __gshared ushort g_nabm = 0;
 __gshared bool g_ac97Ready = false;
 __gshared Ac97Stream g_stream;
+__gshared Ac97Stats g_stats;
 
 pragma(inline, true)
 ushort namRead16(ushort reg) @nogc nothrow
@@ -202,6 +223,7 @@ bool ac97Init(ushort nam, ushort nabm, ushort vendorID, ushort deviceID) @nogc n
     g_nabm = nabm;
     g_ac97Ready = false;
     g_stream = Ac97Stream.init;
+    g_stats = Ac97Stats.init;
 
     if (!ac97Reset())
     {
@@ -213,8 +235,7 @@ bool ac97Init(ushort nam, ushort nabm, ushort vendorID, ushort deviceID) @nogc n
     ac97SetMasterVolume(0, 0, false);
     ac97SetPcmVolume(0, 0, false);
 
-    // Enable Variable Rate Audio (VRA) if supported, and request 48000 Hz. Without VRA the DAC
-    // runs at 48000 Hz and the rate register does not exist.
+    // Enable Variable Rate Audio (VRA) if supported, and request 48000 Hz.
     ushort extCaps = namRead16(NAM_EXT_CAPS);
     if (extCaps & 1)
     {
@@ -223,7 +244,6 @@ bool ac97Init(ushort nam, ushort nabm, ushort vendorID, ushort deviceID) @nogc n
         namWrite16(NAM_PCM_RATE_FRONT_DAC, 48000);
     }
 
-    // What the codec really does is what clients must deliver
     ushort actualRate = (extCaps & 1) ? namRead16(NAM_PCM_RATE_FRONT_DAC) : 48000;
     if (actualRate == 0)
         actualRate = 48000;
@@ -278,12 +298,11 @@ bool ac97Reset() @nogc nothrow
     if (!ready)
         return false;
 
-    // 3. Reset Mixer registers (writing any 16-bit value resets the codec mixer)
+    // 3. Reset Mixer registers and power up all sections
     namWrite16(NAM_RESET_OR_CAPS, 0);
     clockDelayMs(10);
+    namWrite16(NAM_POWERDOWN, 0x0000);
 
-    // 3b. Wait until the codec's sections (ADC, DAC, analog, reference) report ready. Some codecs
-    // need longer than the fixed delay above. Not fatal: the mixer usually works anyway.
     bool sectionsReady = false;
     for (uint i = 0; i < 100; i++)
     {
@@ -296,16 +315,14 @@ bool ac97Reset() @nogc nothrow
     }
     if (!sectionsReady)
         kprintf("  AC'97: codec sections not all ready (0x%x), continuing\n",
-            cast(uint)(namRead16(NAM_POWERDOWN) & 0xF));
-
+    cast(uint)(namRead16(NAM_POWERDOWN) & 0xF));
+    
     // 4. Reset PCM Out bus master channel registers
     ac97ResetChannel();
     return true;
 }
 
 /// Stops the PCM Out DMA and resets its registers (CIV = 0, LVI = 0), then clears the latched status.
-/// A halted controller must be reset like this before it is started again: otherwise it resumes at
-/// the stale Current Index Value instead of at the start of the new list.
 void ac97ResetChannel() @nogc nothrow
 {
     nabmWrite8(NABM_PO_CR, 0);
@@ -316,8 +333,6 @@ void ac97ResetChannel() @nogc nothrow
             break;
         clockDelayMs(1);
     }
-
-    // Clear any latched PCM Out status bits (W1C)
     nabmWrite16(NABM_PO_SR, PO_SR_LVBCI | PO_SR_BCIS | PO_SR_FIFOE);
 }
 
@@ -340,18 +355,13 @@ void ac97SetPcmVolume(ubyte leftAtten, ubyte rightAtten, bool mute) @nogc nothro
 }
 
 /// Low-level: starts DMA playback from a physically contiguous BDL (up to 32 entries, below 4 GiB).
-/// Do not mix with the audio layer: it drives the same channel through ac97OpsPump().
 void ac97StartPlayback(uint bdlPhys, ubyte lastValidIndex, bool enableIrq) @nogc nothrow
 {
     if (!g_ac97Ready)
         return;
-
-    // Stop DMA and reset the channel (a run that ended leaves CIV at the old last entry)
     ac97ResetChannel();
-
     nabmWrite32(NABM_PO_BDBAR, bdlPhys);
     nabmWrite8(NABM_PO_LVI, cast(ubyte)(lastValidIndex & 0x1F));
-
     ubyte cr = PO_CR_RPBM;
     if (enableIrq)
     {
@@ -361,13 +371,12 @@ void ac97StartPlayback(uint bdlPhys, ubyte lastValidIndex, bool enableIrq) @nogc
     nabmWrite8(NABM_PO_CR, cr);
 }
 
-/// Should be called from the IRQ handler (or polled in a timer tick) to acknowledge completed buffers.
 ushort ac97PollOrAckIrq() @nogc nothrow
 {
     ushort sr = nabmRead16(NABM_PO_SR);
     ushort irqBits = cast(ushort)(sr & (PO_SR_LVBCI | PO_SR_BCIS | PO_SR_FIFOE));
     if (irqBits != 0)
-        nabmWrite16(NABM_PO_SR, irqBits); // Write-1-to-clear
+        nabmWrite16(NABM_PO_SR, irqBits);
     return sr;
 }
 
@@ -381,8 +390,27 @@ void ac97SetLastValidIndex(ubyte lvi) @nogc nothrow
     nabmWrite8(NABM_PO_LVI, cast(ubyte)(lvi & 0x1F));
 }
 
-// Audio layer backend
+/// The driver's state for audio status. False if there is no controller.
+bool ac97GetDiag(Ac97Diag* d) @nogc nothrow
+{
+    if (!g_ac97Ready)
+        return false;
+    d.running = g_stream.running;
+    d.armed = g_stream.running;
+    d.softBroken = false;
+    d.cr = nabmRead8(NABM_PO_CR);
+    d.civ = nabmRead8(NABM_PO_CIV);
+    d.lvi = nabmRead8(NABM_PO_LVI);
+    d.sr = nabmRead16(NABM_PO_SR);
+    d.picb = nabmRead16(NABM_PO_PICB);
+    d.starts = g_stats.starts;
+    d.softRestarts = 0;
+    d.softFailures = 0;
+    d.halts = g_stats.halts;
+    return true;
+}
 
+// Audio layer backend
 private __gshared immutable(AudioOps) ac97AudioOps = {
     pump:      &ac97OpsPump,
     isIdle:    &ac97OpsIsIdle,
@@ -390,103 +418,101 @@ private __gshared immutable(AudioOps) ac97AudioOps = {
     setVolume: &ac97OpsSetVolume,
 };
 
-// Fills list entry `idx` from the ring. The ring must hold data (it always holds whole frames).
+// Fills BDL entry idx from ring if available, otherwise pads with silence so DMA never halts.
 private void ac97FillEntry(uint idx, AudioRing* ring) @nogc nothrow
 {
     ubyte* dst = g_stream.buf + idx * AC97_BUF_BYTES;
-    uint n = audioRingRead(ring, dst, AC97_BUF_BYTES);
+    uint n = (ring !is null && ring.used != 0) ? audioRingRead(ring, dst, AC97_BUF_BYTES) : 0;
+    if (n < AC97_BUF_BYTES)
+        memset(dst + n, 0, AC97_BUF_BYTES - n);
+    g_stream.hasAudio[idx] = (n != 0);
     Ac97BdlEntry* e = &g_stream.bdl[idx];
     e.bufferPhys = cast(uint)(g_stream.bufPhys + idx * AC97_BUF_BYTES);
-    e.sampleCount = cast(ushort)(n / 2);    // 16 bit samples, both channels counted
-    e.flags = BDL_FLAG_BUP;                 // no interrupt: polled. Silence, not a repeat, after the end.
+    e.sampleCount = cast(ushort)(AC97_BUF_BYTES / 2); // Always full 512 stereo frames (1024 samples)
+    e.flags = BDL_FLAG_IOC | BDL_FLAG_BUP;
 }
 
-// Has the controller run through everything it was given and stopped? It reads DCH = 1 for a moment
-// right after the start, so a fresh start is not believed for a few milliseconds.
-private bool ac97Halted() @nogc nothrow
-{
-    if (clockNowNs() - g_stream.startedNs < AC97_HALT_GUARD_NS)
-        return false;
-    return (nabmRead16(NABM_PO_SR) & PO_SR_DCH) != 0;
-}
-
-// Starts from a clean channel with whatever the ring holds (up to AC97_AHEAD entries).
-private void ac97StartStream(AudioRing* ring) @nogc nothrow
+// Starts the continuous DMA ring once.
+private void ac97StartContinuous(AudioRing* ring) @nogc nothrow
 {
     ac97ResetChannel();
-
-    uint n = 0;
-    while (n < AC97_AHEAD && ring.used != 0)
-    {
-        ac97FillEntry(n, ring);
-        n++;
-    }
-    if (n == 0)
-        return;
-
-    g_stream.lvi = cast(ubyte)(n - 1);
+    uint base = nabmRead8(NABM_PO_CIV) & 0x1F;
+    for (uint i = 0; i < AC97_AHEAD; i++)
+        ac97FillEntry((base + i) & 0x1F, ring);
+    g_stream.lvi = cast(ubyte)((base + AC97_AHEAD - 1) & 0x1F);
     nabmWrite32(NABM_PO_BDBAR, cast(uint)g_stream.bdlPhys);
+    nabmWrite16(NABM_PO_SR, PO_SR_LVBCI | PO_SR_BCIS | PO_SR_FIFOE);
     nabmWrite8(NABM_PO_LVI, g_stream.lvi);
-    g_stream.startedNs = clockNowNs();
     g_stream.running = true;
-    nabmWrite8(NABM_PO_CR, PO_CR_RPBM);     // run, no interrupts
+    g_stats.starts++;
+    nabmWrite8(NABM_PO_CR, PO_CR_RPBM);
 }
 
 private extern(C) void ac97OpsPump(void* ctx, AudioRing* ring, bool mayStart) @nogc nothrow
 {
     if (!g_ac97Ready)
         return;
-
-    if (g_stream.running)
+    if (!g_stream.running)
     {
-        if (!ac97Halted())
-        {
-            // Append entries behind the last valid one, up to AC97_AHEAD queued. CIV..LVI are the
-            // queued entries; CIV only moves forward, so a stale read can only make us queue less.
-            // With a single entry left (CIV == LVI) the controller may halt any moment: appending then
-            // would race with that halt, so let it halt and restart cleanly instead.
-            uint civ = nabmRead8(NABM_PO_CIV) & 0x1F;
-            uint queued = ((cast(uint)g_stream.lvi - civ) & 0x1F) + 1;
-            if (queued < 2)
-                return;
-            while (queued < AC97_AHEAD && ring.used != 0)
-            {
-                uint next = (cast(uint)g_stream.lvi + 1) & 0x1F;
-                ac97FillEntry(next, ring);
-                g_stream.lvi = cast(ubyte)next;
-                nabmWrite8(NABM_PO_LVI, g_stream.lvi);
-                queued++;
-            }
-            return;
-        }
-        // Everything queued has been played
-        g_stream.running = false;
-        nabmWrite16(NABM_PO_SR, PO_SR_LVBCI | PO_SR_BCIS | PO_SR_FIFOE);
+        if (mayStart && ring.used != 0)
+            ac97StartContinuous(ring);
+        return;
     }
-
-    if (mayStart && ring.used != 0)
-        ac97StartStream(ring);
+    uint civ = nabmRead8(NABM_PO_CIV) & 0x1F;
+    uint queued = ((cast(uint)g_stream.lvi - civ) & 0x1F) + 1;
+    // If the ring fell behind completely during a long stall and hardware halted anyway, recover it.
+    if (queued > AC97_AHEAD)
+    {
+        g_stats.halts++;
+        ac97StartContinuous(ring);
+    return;
+    }
+    // Keep AC97_AHEAD entries queued ahead of CIV, filling with audio or silence.
+    while (queued < AC97_AHEAD)
+    {
+        uint next = (cast(uint)g_stream.lvi + 1) & 0x1F;
+        ac97FillEntry(next, ring);
+        g_stream.lvi = cast(ubyte)next;
+        nabmWrite16(NABM_PO_SR, PO_SR_LVBCI | PO_SR_BCIS | PO_SR_FIFOE);
+        nabmWrite8(NABM_PO_LVI, g_stream.lvi);
+        queued++;
+    }
 }
 
 private extern(C) bool ac97OpsIsIdle(void* ctx) @nogc nothrow
 {
     if (!g_ac97Ready || !g_stream.running)
         return true;
-    if (ac97Halted())
-    {
-        g_stream.running = false;
-        nabmWrite16(NABM_PO_SR, PO_SR_LVBCI | PO_SR_BCIS | PO_SR_FIFOE);
+    
+    // Check entries currently between CIV (inclusive) and LVI (inclusive) for real audio.
+    uint civ = nabmRead8(NABM_PO_CIV) & 0x1F;
+    uint count = ((cast(uint)g_stream.lvi - civ) & 0x1F) + 1;
+    if (count > AC97_AHEAD)
         return true;
+    for (uint i = 0; i < count; i++)
+    {
+        if (g_stream.hasAudio[(civ + i) & 0x1F])
+            return false;
     }
-    return false;
+    return true;
 }
 
 private extern(C) void ac97OpsStop(void* ctx) @nogc nothrow
 {
-    if (!g_ac97Ready)
+    if (!g_ac97Ready || !g_stream.running)
         return;
-    ac97ResetChannel();
-    g_stream.running = false;
+    
+    // Silence all currently queued buffers in-place without stopping/resetting the DMA engine.
+    uint civ = nabmRead8(NABM_PO_CIV) & 0x1F;
+    uint count = ((cast(uint)g_stream.lvi - civ) & 0x1F) + 1;
+    if (count > AC97_AHEAD)
+        count = AC97_AHEAD;
+    for (uint i = 0; i < count; i++)
+    {
+        uint idx = (civ + i) & 0x1F;
+        memset(g_stream.buf + idx * AC97_BUF_BYTES, 0, AC97_BUF_BYTES);
+        g_stream.hasAudio[idx] = false;
+    }
 }
 
 // 0..100 % -> attenuation in 1.5 dB steps. 5 bits are implemented by every codec (the sixth is optional).

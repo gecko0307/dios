@@ -37,6 +37,7 @@ module dios.shell.audioutil;
 
 import dios.audio.audio;
 import dios.audio.proto;
+import dios.drivers.ac97;
 import dios.io.stdio;
 import dios.shell.ctrl;
 
@@ -109,6 +110,14 @@ private void audioStatus() @nogc nothrow
         cprintf("audio%u: %s (%x:%x)  %u Hz, %u ch, %u bit  volume %u%%  %s\n", i, info.name.ptr,
             cast(uint)info.vendorID, cast(uint)info.deviceID, info.format.sampleRate,
             cast(uint)info.format.channels, cast(uint)info.format.bits, cast(uint)info.volume, state);
+    }
+    Ac97Diag dg;
+    if (ac97GetDiag(&dg))
+    {
+        cprintf("ac97: DMA %s, CR %x SR %x CIV %u LVI %u PICB %u; %u starts, %u restarts (%u failed), %u halts%s\n",
+            dg.running ? "playing".ptr : "stopped".ptr, cast(uint)dg.cr, cast(uint)dg.sr, cast(uint)dg.civ,
+            cast(uint)dg.lvi, cast(uint)dg.picb, dg.starts, dg.softRestarts, dg.softFailures, dg.halts,
+            dg.softBroken ? ", resets for every start".ptr : "".ptr);
     }
     audioprotoPrintStatus();    // the audio server and its streams
 }
