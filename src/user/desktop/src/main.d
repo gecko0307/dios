@@ -181,6 +181,8 @@ int main(string[] args)
     }
     scope(exit) textFontDispose(&uiFont);
     
+    openApplication("APlay", "/bin/aplay.elf", "/etc/desktop/start.mp3");
+    
     ImageBGRA wallpaperImg;
     bool wallpaperPresent = loadImage("/etc/desktop/wallpaper.tga", &wallpaperImg);
     scope(exit)
@@ -426,6 +428,7 @@ int main(string[] args)
                 const(char)[] title = text[0 .. header.titleLength];
                 const(char)[] content = text[header.titleLength .. header.titleLength + header.contentLength];
                 logFmt(LogLevel.Info, "[{0}] {1}", title, content);
+                openApplication("APlay", "/bin/aplay.elf", "/etc/desktop/notification.wav");
                 if (!toastShow(&toast, &uiFont, &gfxInfo, title, content))
                     logWarning("Could not display notification");
             }
