@@ -31,4 +31,5 @@ module ulib.audio;
 public
 {
     import ulib.audio.proto;
+    import ulib.audio.ring;
 }

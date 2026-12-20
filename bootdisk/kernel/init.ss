@@ -6,6 +6,9 @@ for A in $*
         run -l1 gfxd &
         echo "Starting the desktop manager..."
         run -l0 desktop &
+    elif "$A" == "audio"
+        echo "Starting the audio server..."
+        run -l1 sysaudio &
     else
         echo "Unknown startup argument: $A"
     fi
