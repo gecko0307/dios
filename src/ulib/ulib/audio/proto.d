@@ -112,6 +112,9 @@ enum: int
     AUDIO_EPERM     = -6,   // not the owner / not allowed
     AUDIO_EIO       = -7,   // the device does not make progress
     AUDIO_ENOTOPEN  = -8,   // the caller has not opened the device
+    AUDIO_ENOMEM    = -9,   // out of memory, or no room (streams, address space, event queue)
+    AUDIO_ENOENT    = -10,  // no such stream
+    AUDIO_ENOSERVER = -11,  // there is no audio server
 }
 
 /// AudioInfo.state
