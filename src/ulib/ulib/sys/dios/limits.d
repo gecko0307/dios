@@ -25,14 +25,36 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 */
+
+/**
+ * System limits.
+ */
 module ulib.sys.dios.limits;
 
-// System limits
+// Filesystem
 enum uint FS_PATH_MAX = 256;
 enum uint FS_NAME_MAX = 32;
 enum uint FS_MAX_MOUNTS = 32;
-enum uint PROC_NAME_MAX = 64;
-enum uint PROC_PATH_MAX = FS_PATH_MAX;
+
+// Process
+enum uint  PROC_NAME_MAX = 64;
+enum uint  PROC_PATH_MAX = FS_PATH_MAX;
 enum ulong PROC_ARGS_MAX = 256;
+enum ulong PROC_IMAGE_MIN = 0x400000;
+enum ulong PROC_IMAGE_MAX = 0x40000000;
+enum ulong PROC_STACK_TOP = 0x80000000;
+enum uint  PROC_STACK_PAGES = 16;
+enum uint  PROC_THREAD_STACK_SLOTS = 64;
+enum uint  PROC_THREAD_STACK_PAGES = 16;
+enum uint  PROC_THREAD_STACK_STRIDE_PAGES = PROC_THREAD_STACK_PAGES + 1; // one unmapped guard page
+enum ulong PROC_THREAD_STACK_BASE = PROC_STACK_TOP - cast(ulong)(PROC_STACK_PAGES + PROC_THREAD_STACK_SLOTS * PROC_THREAD_STACK_STRIDE_PAGES) * 4096;
+enum ulong PROC_HEAP_BASE  = PROC_IMAGE_MAX;
+enum ulong PROC_SHM_BASE   = 0x70000000; // shared memory window
+enum ulong PROC_SHM_LIMIT  = PROC_THREAD_STACK_BASE;
+enum ulong PROC_SHM_AUDIO_SIZE  = 16UL * 1024 * 1024;
+enum ulong PROC_SHM_GFX_LIMIT   = PROC_SHM_LIMIT - PROC_SHM_AUDIO_SIZE;
+enum ulong PROC_SHM_AUDIO_BASE  = PROC_SHM_GFX_LIMIT;
+
+// Block devices
 enum uint BLK_MAX_DEVICES = 8;
 enum uint BLK_MAX_PARTITIONS = 32;

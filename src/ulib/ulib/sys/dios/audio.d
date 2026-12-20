@@ -39,6 +39,16 @@ enum ulong SYS_AUDIO_FLUSH    = SYS_EXT3 + 6;
 enum ulong SYS_AUDIO_DRAIN    = SYS_EXT3 + 7;
 enum ulong SYS_AUDIO_STOP     = SYS_EXT3 + 8;
 enum ulong SYS_AUDIO_VOLUME   = SYS_EXT3 + 9;
+enum ulong SYS_AUDIO_SERVER_INFO    = SYS_EXT3 + 16;
+enum ulong SYS_AUDIO_SERVER_BEGIN   = SYS_EXT3 + 17;
+enum ulong SYS_AUDIO_SERVER_END     = SYS_EXT3 + 18;
+enum ulong SYS_AUDIO_SERVER_MAP     = SYS_EXT3 + 19;
+enum ulong SYS_AUDIO_SERVER_UNMAP   = SYS_EXT3 + 20;
+enum ulong SYS_AUDIO_STREAM_CREATE  = SYS_EXT3 + 21;
+enum ulong SYS_AUDIO_STREAM_COMMIT  = SYS_EXT3 + 22;
+enum ulong SYS_AUDIO_STREAM_DESTROY = SYS_EXT3 + 23;
+enum ulong SYS_AUDIO_SEND           = SYS_EXT3 + 24;
+enum ulong SYS_AUDIO_POLL           = SYS_EXT3 + 25;
 
 enum uint AUDIO_MAX_DEVICES = 4;
 enum uint AUDIO_NAME_MAX    = 32;
@@ -50,6 +60,41 @@ enum uint AUDIO_OWNER_KERNEL = 0xFFFFFFFF;
 enum uint AUDIO_START_BYTES    = 8192;
 /// ... or when the first byte has been waiting this long, whichever comes first.
 enum ulong AUDIO_START_DELAY_MS = 20;
+
+// Event types (UserAudioEvent.type). Meaning of the fields a, b, c, d:
+enum uint AUDIO_EV_NONE          = 0;
+
+// kernel -> server
+enum uint AUDIO_EV_STREAM_NEW    = 1;   // stream; a = sample rate, b = channels, c = owner task id, d = capacity in frames
+enum uint AUDIO_EV_STREAM_DATA   = 2;   // stream; the client committed (merged per stream). Read its ring
+enum uint AUDIO_EV_STREAM_GONE   = 3;   // stream; the owner is gone. Drop it, then audio_server_unmap it
+
+// kernel -> client
+enum uint AUDIO_EV_SERVER        = 32;  // stream; a = 1: a server is running now, 0: it stopped
+
+// server -> client: conventions only, the kernel passes them on untouched
+enum uint AUDIO_EV_DRAINED       = 33;  // everything written so far has been played
+enum uint AUDIO_EV_UNDERRUN      = 34;  // a = how many times the ring ran dry
+enum uint AUDIO_EV_VOLUME        = 35;  // a = volume (0..100) the server applies to the stream now
+
+// From here on: application-defined. Clients may only send these (to the server); the server may send anything.
+enum uint AUDIO_EV_USER          = 0x1000;
+enum uint AUDIO_EV_REQ_DRAIN     = AUDIO_EV_USER + 1;   // client -> server: tell me (AUDIO_EV_DRAINED) when the ring is empty
+enum uint AUDIO_EV_REQ_VOLUME    = AUDIO_EV_USER + 2;   // client -> server: a = the volume (0..100) I would like
+
+enum uint AUDIO_FMT_S16LE        = 1;   // signed 16 bit little endian, interleaved. The only supported format for now
+
+enum uint AUDIO_SRV_RUNNING      = 1;   // UserAudioServerInfo.flags: a server is running
+
+enum uint AUDIO_QUEUE_SIZE       = 128; // events per queue, power of two
+enum uint AUDIO_MAX_STREAMS      = 32;
+enum uint AUDIO_MAX_STREAMS_PER_PROCESS = 8;
+enum uint AUDIO_STREAM_MIN_RATE  = 8000;
+enum uint AUDIO_STREAM_MAX_RATE  = 192000;
+enum uint AUDIO_STREAM_MIN_FRAMES = 256;
+enum ulong AUDIO_STREAM_MAX_BYTES = 1UL * 1024 * 1024;   // the data part of a stream
+enum ulong AUDIO_MAX_TOTAL_BYTES  = PROC_SHM_AUDIO_SIZE; // all streams together, control pages included
+enum uint AUDIO_RING_DATA_OFFSET = 4096;                 // where the frames start in a stream's mapping
 
 /// Results of the audio calls.
 enum: int
@@ -96,64 +141,208 @@ align(1) struct UAudioDeviceInfo
     ushort reserved;
 }
 
+/// What audio_server_info fills.
+struct UAudioServerInfo
+{
+    uint flags;         // AUDIO_SRV_*
+    uint serverTask;    // task id of the server, 0 if none
+    uint device;        // the device the server plays on
+    uint sampleRate;    // the device's format, which is what the server has to produce
+    ubyte channels;
+    ubyte bits;
+    ushort reserved;
+    uint reserved2;
+}
+
+/// audio_stream_create / audio_server_map.
+struct UAudioStream
+{
+    uint id;                // create: out. map: in
+    uint sampleRate;        // create: in (Hz). map: out
+    uint capacityFrames;    // create: in, the least you want (0: about 250 ms); out: what you got (a power of two). map: out
+    uint flags;             // create: in, must be 0 (room for later)
+    ulong ring;             // out: address of the UserAudioRing in the calling program; the frames are at ring + AUDIO_RING_DATA_OFFSET
+    uint owner;             // map: out: task id of the owner
+    ubyte channels;         // create: in (1 or 2). map: out
+    ubyte format;           // create: in (AUDIO_FMT_*). map: out
+    ushort reserved;
+}
+
+/// The control block: the first page of a stream. Each part is on its own cache line, written by one side only.
+struct UAudioRing
+{
+    // Set by the kernel when the stream is created, constant afterwards
+    uint capacityFrames;    // a power of two
+    uint frameBytes;        // channels * 2
+    uint sampleRate;
+    ubyte channels;
+    ubyte format;
+    ushort reserved;
+    ubyte[48] pad0;
+    // Written by the client (the producer)
+    uint writePos;          // frames written since the stream was created (wraps at 2^32)
+    ubyte[60] pad1;
+    // Written by the server (the consumer)
+    uint readPos;           // frames consumed (wraps at 2^32)
+    uint underruns;         // times the server wanted frames and found the ring empty
+    ubyte[56] pad2;
+}
+
+struct UAudioEvent
+{
+    uint type;          // AUDIO_EV_*
+    uint stream;        // the stream it is about, 0 if none
+    int a, b, c, d;
+    uint time;          // milliseconds since boot (wraps after 49 days)
+    uint reserved;
+}
+
 extern(C):
 
-///
+/**
+ * Returns the number of sound devices.
+ */
 int uauDeviceCount() @nogc nothrow
 {
     return cast(int)sys_call(SYS_AUDIO_COUNT, 0, 0, 0);
 }
 
-///
+/**
+ * Fills `UAudioDeviceInfo` structure.
+ * Returns 0 on success, or `AUDIO_E*` on error.
+ */
 int uauDeviceInfo(int device, UAudioDeviceInfo* outInfo) @nogc nothrow
 {
     return cast(int)sys_call(SYS_AUDIO_INFO, cast(ulong)device, cast(ulong)outInfo, 0);
 }
 
-///
+/**
+ * Opens an audio device.
+ * The format may be 0 (the device's own).
+ * There may be only one process per opened device; it is released when the process exits.
+ * Returns 0 on success, or `AUDIO_E*` on error.
+ */
 int uauOpen(int device, UAudioFormat* fmt) @nogc nothrow
 {
     return cast(int)sys_call(SYS_AUDIO_OPEN, cast(ulong)device, cast(ulong)fmt, 0);
 }
 
-///
+/**
+ * Drops queued sound and releases the device.
+ */
 int uauClose(int device) @nogc nothrow
 {
     return cast(int)sys_call(SYS_AUDIO_CLOSE, cast(ulong)device, 0, 0);
 }
 
-///
+/**
+ * Queues PCM data, waiting while the queue is full.
+ * Buffer may be at most `AUDIO_WRITE_MAX` bytes per call, cut to whole frames.
+ * Returns the bytes taken (so loop on short counts) or `AUDIO_E*` on error.
+ */
 int uauWrite(int device, const(void)* buf, size_t len) @nogc nothrow
 {
     return cast(int)sys_call(SYS_AUDIO_WRITE, cast(ulong)device, cast(ulong)buf, len);
 }
 
-///
+/**
+ * Returns bytes a write would take without waiting.
+ */
 int uauWritable(int device) @nogc nothrow
 {
     return cast(int)sys_call(SYS_AUDIO_WRITABLE, cast(ulong)device, 0, 0);
 }
 
-///
+/**
+ * Start playing what is queued (even if it is little).
+ */
 int uauFlush(int device) @nogc nothrow
 {
     return cast(int)sys_call(SYS_AUDIO_FLUSH, cast(ulong)device, 0, 0);
 }
 
-///
+/**
+ * Flush, then wait until everything has been played.
+ */
 int uauDrain(int device) @nogc nothrow
 {
     return cast(int)sys_call(SYS_AUDIO_DRAIN, cast(ulong)device, 0, 0);
 }
 
-///
+/**
+ * Drop queued and playing sound, stay open.
+ */
 int uauStop(int device) @nogc nothrow
 {
     return cast(int)sys_call(SYS_AUDIO_STOP, cast(ulong)device, 0, 0);
 }
 
-///
+/**
+ * Sets master volume and returns it.
+ * Providing a negative value only reads the volume.
+ * Setting requires `LEVEL_SERVICE` privilege.
+ */
 int uauSetVolume(int device, uint percent) @nogc nothrow
 {
     return cast(int)sys_call(SYS_AUDIO_VOLUME, cast(ulong)device, percent, 0);
+}
+
+///
+int uauServerInfo(UAudioServerInfo* outInfo) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_SERVER_INFO, cast(ulong)outInfo, 0, 0);
+}
+
+///
+int uauServerBegin(int device) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_SERVER_BEGIN, cast(ulong)device, 0, 0);
+}
+
+///
+int uauServerEnd() @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_SERVER_END, 0, 0, 0);
+}
+
+///
+int uauServerMap(UAudioStream* strm) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_SERVER_MAP, cast(ulong)strm, 0, 0);
+}
+
+///
+int uauServerUnmap(uint id) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_SERVER_UNMAP, id, 0, 0);
+}
+
+///
+int uauStreamCreate(UAudioStream* outStrm) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_STREAM_CREATE, cast(ulong)outStrm, 0, 0);
+}
+
+///
+int uauStreamCommit(uint id) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_STREAM_COMMIT, id, 0, 0);
+}
+
+///
+int uauStreamDestroy(uint id) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_STREAM_DESTROY, id, 0, 0);
+}
+
+///
+int uauSend(uint id, UAudioEvent* outEv) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_SEND, id, cast(ulong)outEv, 0);
+}
+
+///
+int uauPoll(UAudioEvent* outEv, long timeoutMs) @nogc nothrow
+{
+    return cast(int)sys_call(SYS_AUDIO_POLL, cast(ulong)outEv, cast(ulong)timeoutMs, 0);
 }

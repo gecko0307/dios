@@ -25,22 +25,21 @@ DEALINGS IN THE SOFTWARE.
 */
 
 /**
- * Kernel support for a user-space audio server.
+ * Kernel protocol for a user-space audio server.
  *
  * The kernel does not mix. The device (dios.audio.audio) has one owner and plays one fixed format, so
- * mixing, resampling and per-application volume belong to a server program, and this file gives the
- * server and its clients what they need to talk to each other. It follows the graphics protocol
- * (gfx/proto.d) closely.
+ * mixing, resampling and per-application volume belong to an audio server process, and this module gives the
+ * server and its clients what they need to talk to each other. It closely mirrors the graphics protocol.
  *
- *   The server. At most one program is "the audio server" (it needs LEVEL_SERVICE: it hears everything).
+ *   The server. At most one process with LEVEL_SERVICE privilege can be the audio server.
  *   Becoming the server also opens the sound device for it, so nobody else can: the device calls of
  *   audio/syscalls.d (write, writable, drain, volume...) are the server's output path, and any other
  *   program that tries to open the device gets AUDIO_EBUSY. Whatever the server does - crash, hang,
  *   exit - the device is released again.
  *
  *   Streams. A client asks for a stream: a sample rate, 1 or 2 channels, 16 bit samples and a size.
- *   The kernel allocates the pages and maps them into the client, and into the server when it asks. The
- *   first page is a control block (UserAudioRing: capacity, write and read positions, underrun count),
+ *   The kernel allocates the pages and maps them into the client, and into the server when it asks.
+ *   The first page is a control block (UserAudioRing: capacity, write and read positions, underrun count),
  *   the data (a ring of frames, a power of two in size) starts one page later. The client writes frames
  *   into the ring and advances `writePos`; the server reads them, mixes, and advances `readPos`. No
  *   system call is needed per write, and the kernel never touches the data. Pages are freed only when
@@ -130,8 +129,6 @@ enum uint AUDIO_STREAM_MIN_FRAMES = 256;
 enum ulong AUDIO_STREAM_MAX_BYTES = 1UL * 1024 * 1024;  // the data part of a stream
 enum ulong AUDIO_MAX_TOTAL_BYTES  = USER_SHM_AUDIO_SIZE; // all streams together, control pages included
 enum uint AUDIO_RING_DATA_OFFSET = 4096;                // where the frames start in a stream's mapping
-
-// Layouts shared with user programs (see ulib)
 
 /// What audio_server_info fills.
 struct UserAudioServerInfo
