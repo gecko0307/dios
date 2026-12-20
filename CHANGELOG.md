@@ -7,7 +7,7 @@ DIOS 0.25.0 - TBD
 - **New programs**:
   - `simplesrv`, an HTTP server demo
   - `beep`, a simple audio signal generator
-  - `wavplay`, a PCM/WAV player.
+  - `aplay`, a command-line audio player.
 
 DIOS 0.24.0 - 19 Dec, 2026
 --------------------------
