@@ -395,6 +395,7 @@ bool ac97GetDiag(Ac97Diag* d) @nogc nothrow
 {
     if (!g_ac97Ready)
         return false;
+    
     d.running = g_stream.running;
     d.armed = g_stream.running;
     d.softBroken = false;
@@ -437,8 +438,10 @@ private void ac97StartContinuous(AudioRing* ring) @nogc nothrow
 {
     ac97ResetChannel();
     uint base = nabmRead8(NABM_PO_CIV) & 0x1F;
+    
     for (uint i = 0; i < AC97_AHEAD; i++)
         ac97FillEntry((base + i) & 0x1F, ring);
+    
     g_stream.lvi = cast(ubyte)((base + AC97_AHEAD - 1) & 0x1F);
     nabmWrite32(NABM_PO_BDBAR, cast(uint)g_stream.bdlPhys);
     nabmWrite16(NABM_PO_SR, PO_SR_LVBCI | PO_SR_BCIS | PO_SR_FIFOE);
@@ -452,21 +455,25 @@ private extern(C) void ac97OpsPump(void* ctx, AudioRing* ring, bool mayStart) @n
 {
     if (!g_ac97Ready)
         return;
+    
     if (!g_stream.running)
     {
         if (mayStart && ring.used != 0)
             ac97StartContinuous(ring);
         return;
     }
+    
     uint civ = nabmRead8(NABM_PO_CIV) & 0x1F;
     uint queued = ((cast(uint)g_stream.lvi - civ) & 0x1F) + 1;
+    
     // If the ring fell behind completely during a long stall and hardware halted anyway, recover it.
     if (queued > AC97_AHEAD)
     {
         g_stats.halts++;
         ac97StartContinuous(ring);
-    return;
+        return;
     }
+    
     // Keep AC97_AHEAD entries queued ahead of CIV, filling with audio or silence.
     while (queued < AC97_AHEAD)
     {
@@ -489,11 +496,13 @@ private extern(C) bool ac97OpsIsIdle(void* ctx) @nogc nothrow
     uint count = ((cast(uint)g_stream.lvi - civ) & 0x1F) + 1;
     if (count > AC97_AHEAD)
         return true;
+    
     for (uint i = 0; i < count; i++)
     {
         if (g_stream.hasAudio[(civ + i) & 0x1F])
             return false;
     }
+    
     return true;
 }
 
@@ -507,6 +516,7 @@ private extern(C) void ac97OpsStop(void* ctx) @nogc nothrow
     uint count = ((cast(uint)g_stream.lvi - civ) & 0x1F) + 1;
     if (count > AC97_AHEAD)
         count = AC97_AHEAD;
+    
     for (uint i = 0; i < count; i++)
     {
         uint idx = (civ + i) & 0x1F;
@@ -520,8 +530,10 @@ private extern(C) void ac97OpsSetVolume(void* ctx, ubyte percent) @nogc nothrow
 {
     if (!g_ac97Ready)
         return;
+    
     if (percent > 100)
         percent = 100;
+    
     ubyte atten = cast(ubyte)(((100 - percent) * 31) / 100);
     ac97SetMasterVolume(atten, atten, percent == 0);
 }
