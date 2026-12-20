@@ -29,7 +29,7 @@ Each extended set reserves 1000 functions:
 
 - `SYS_EXT1` - functions 1000-1999. Hardwired to the graphics protocol ABI
 - `SYS_EXT2` - functions 2000-2999. Hardwired to the IPC protocol ABI
-- `SYS_EXT3` - functions 3000-3999
+- `SYS_EXT3` - functions 3000-3999. Hardwired to the audio protocol ABI
 - `SYS_EXT4` - functions 4000-4999
 
 ## Functions List
@@ -127,19 +127,6 @@ Group 4 - administrative tasks and privilege level control:
 - `SYS_UPRIV_DROP` (402) - 
 - `SYS_UPRIV_SPAWN` (403) - 
 
-Group 5 - audio control:
-
-- `SYS_AUDIO_COUNT` (500) - returns the number of audio devices
-- `SYS_AUDIO_INFO` (501) - retrieves information about a devive (`a0`); fills `UAudioInfo` structure pointed by `a1`. Returns 0 on success, or `AUDIO_E*` on error
-- `SYS_AUDIO_OPEN` (502) - opens an audio client for a device (`a0`). The format (pointer to `UAudioFormat` structure in `a1`) may be null. There may be only one client per device; it is released when the process exits. Returns 0 on success, or `AUDIO_E*` on error.
-- `SYS_AUDIO_CLOSE` (503) - 
-- `SYS_AUDIO_WRITE` (504) - 
-- `SYS_AUDIO_WRITABLE` (505) - 
-- `SYS_AUDIO_FLUSH` (506) - 
-- `SYS_AUDIO_DRAIN` (507) - 
-- `SYS_AUDIO_STOP` (508) - 
-- `SYS_AUDIO_VOLUME` (509) - 
-
 Extended Set 1 - the graphics protocol:
 
 - `SYS_GFX_INFO` (`SYS_EXT1 + 0`) - retrieves the graphics information. `a0` is a pointer to `GfxInfo` structure. Returns 0 on success
@@ -163,6 +150,29 @@ Extended Set 2 - the IPC protocol:
 - `SYS_IPC_TRY_RECEIVE` (`SYS_EXT2 + 4`) - 
 - `SYS_IPC_WAIT` (`SYS_EXT2 + 5`) - 
 - `SYS_IPC_BROKER_BEGIN` (`SYS_EXT2 + 6`) - 
+
+Extended Set 3 - the audio protocol:
+
+- `SYS_AUDIO_COUNT` (`SYS_EXT3 + 0`) - returns the number of audio devices
+- `SYS_AUDIO_INFO` (`SYS_EXT3 + 1`) - retrieves information about a devive (`a0`); fills `UAudioInfo` structure pointed by `a1`. Returns 0 on success, or `AUDIO_E*` on error
+- `SYS_AUDIO_OPEN` (`SYS_EXT3 + 2`) - opens an audio client for a device (`a0`). The format (pointer to `UAudioFormat` structure in `a1`) may be null. There may be only one client per device; it is released when the process exits. Returns 0 on success, or `AUDIO_E*` on error
+- `SYS_AUDIO_CLOSE` (`SYS_EXT3 + 3`) - 
+- `SYS_AUDIO_WRITE` (`SYS_EXT3 + 4`) - 
+- `SYS_AUDIO_WRITABLE` (`SYS_EXT3 + 5`) - 
+- `SYS_AUDIO_FLUSH` (`SYS_EXT3 + 6`) - 
+- `SYS_AUDIO_DRAIN` (`SYS_EXT3 + 7`) - 
+- `SYS_AUDIO_STOP` (`SYS_EXT3 + 8`) - 
+- `SYS_AUDIO_VOLUME` (`SYS_EXT3 + 9`) - 
+- `SYS_AUDIO_SERVER_INFO` (`SYS_EXT3 + 16`) - 
+- `SYS_AUDIO_SERVER_BEGIN` (`SYS_EXT3 + 17`) - 
+- `SYS_AUDIO_SERVER_END` (`SYS_EXT3 + 18`) - 
+- `SYS_AUDIO_SERVER_MAP` (`SYS_EXT3 + 19`) - 
+- `SYS_AUDIO_SERVER_UNMAP` (`SYS_EXT3 + 20`) - 
+- `SYS_AUDIO_STREAM_CREATE` (`SYS_EXT3 + 21`) - 
+- `SYS_AUDIO_STREAM_COMMIT` (`SYS_EXT3 + 22`) - 
+- `SYS_AUDIO_STREAM_DESTROY` (`SYS_EXT3 + 23`) - 
+- `SYS_AUDIO_SEND` (`SYS_EXT3 + 24`) - 
+- `SYS_AUDIO_POLL` (`SYS_EXT3 + 25`) - 
 
 ## Bit Masks and Constants
 
