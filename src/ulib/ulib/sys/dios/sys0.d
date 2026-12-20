@@ -143,13 +143,15 @@ alias UThreadFunction = extern(C) void function(void*);
 /// Thread status
 enum: int
 {
-    TS_INVALID  = -1,
-    TS_READY     = 1,
-    TS_SLEEP     = 2,
-    TS_WAIT_KEY  = 3,
-    TS_WAIT_JOIN = 4,
-    TS_ZOMBIE    = 5,
-    TS_WAIT_IPC  = 6
+    TS_INVALID   = -1,
+    TS_READY      = 1,
+    TS_SLEEP      = 2,
+    TS_WAIT_KEY   = 3,
+    TS_WAIT_JOIN  = 4,
+    TS_ZOMBIE     = 5,
+    TS_WAIT_IPC   = 6,
+    TS_WAIT_GFX   = 7,
+    TS_WAIT_AUDIO = 8
 }
 
 /// Power control constants
