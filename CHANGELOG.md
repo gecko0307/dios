@@ -1,7 +1,9 @@
 DIOS 0.25.0 - TBD
 -----------------
 - **Kernel**
-  - Audio subsystem.
+  - Audio subsystem. New `SYS_EXT3` set for audio system calls: `SYS_AUDIO_COUNT`, `SYS_AUDIO_INFO`, `SYS_AUDIO_OPEN`, `SYS_AUDIO_CLOSE`, `SYS_AUDIO_WRITE`, `SYS_AUDIO_WRITABLE`, `SYS_AUDIO_FLUSH`, `SYS_AUDIO_DRAIN`, `SYS_AUDIO_STOP`, `SYS_AUDIO_VOLUME`
+- **ulib**:
+  - New functions `uauDeviceCount`, `uauDeviceInfo`, `uauOpen`, `uauClose`, `uauWrite`, `uauWritable`, `uauFlush`, `uauDrain`, `uauStop`
 - **New programs**:
   - `simplesrv`, an HTTP server demo.
 
