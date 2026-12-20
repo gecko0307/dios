@@ -145,7 +145,7 @@ align(1) struct UAudioDeviceInfo
     ushort reserved;
 }
 
-/// What audio_server_info fills.
+///
 struct UAudioServerInfo
 {
     uint flags;         // AUDIO_SRV_*
@@ -158,15 +158,15 @@ struct UAudioServerInfo
     uint reserved2;
 }
 
-/// audio_stream_create / audio_server_map.
+///
 struct UAudioStream
 {
     uint id;                // create: out. map: in
     uint sampleRate;        // create: in (Hz). map: out
     uint capacityFrames;    // create: in, the least you want (0: about 250 ms); out: what you got (a power of two). map: out
     uint flags;             // create: in, must be 0 (room for later)
-    ulong ring;             // out: address of the UserAudioRing in the calling program; the frames are at ring + AUDIO_RING_DATA_OFFSET
-    uint owner;             // map: out: task id of the owner
+    ulong ring;             // out: address of the UAudioRing in the calling program; the frames are at ring + AUDIO_RING_DATA_OFFSET
+    uint owner;             // map: out: task ID of the owner
     ubyte channels;         // create: in (1 or 2). map: out
     ubyte format;           // create: in (AUDIO_FMT_*). map: out
     ushort reserved;
@@ -192,6 +192,7 @@ struct UAudioRing
     ubyte[56] pad2;
 }
 
+///
 struct UAudioEvent
 {
     uint type;          // AUDIO_EV_*
@@ -297,13 +298,13 @@ int uauServerInfo(UAudioServerInfo* outInfo) @nogc nothrow
     return cast(int)sys_call(SYS_AUDIO_SERVER_INFO, cast(ulong)outInfo, 0, 0);
 }
 
-///
+/// Become a sound server, grabbing the given audio device.
 int uauServerBegin(int device) @nogc nothrow
 {
     return cast(int)sys_call(SYS_AUDIO_SERVER_BEGIN, cast(ulong)device, 0, 0);
 }
 
-///
+/// Give up the server role.
 int uauServerEnd() @nogc nothrow
 {
     return cast(int)sys_call(SYS_AUDIO_SERVER_END, 0, 0, 0);

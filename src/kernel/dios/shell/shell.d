@@ -376,7 +376,7 @@ void shellAudio(const(char)* args) @nogc nothrow
             cprintf("The audio server is already running (task %u).\n", audioprotoServerTask());
             return;
         }
-        if (shellStartService(p, "audiod".ptr))
+        if (shellStartService(p, "sysaudio".ptr))
             cprintf("It takes the sound device as soon as it is up.\n");
     }
     else if (shellEquals(sub.ptr, "stop"))
@@ -2618,7 +2618,7 @@ void shellExecuteStr(char[] shellLine, size_t shellLineLength) @nogc nothrow
         cprintf("  irqstat             Interrupt counts per vector\n");
         cprintf("  pci                 Enumerate PCI functions\n");
         cprintf("  audio [status]      Sound devices, the audio server and its streams\n");
-        cprintf("  audio start [NAME]  Start the audio server (default: audiod)\n");
+        cprintf("  audio start [NAME]  Start the audio server (default: sysaudio)\n");
         cprintf("  audio stop          Stop the audio server\n");
         cprintf("  audio beep [HZ [MS]]  Play a test tone (default 440 Hz, 300 ms)\n");
         cprintf("  audio vol [PERCENT] Show / set the output volume (0-100)\n");
