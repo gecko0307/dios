@@ -48,6 +48,7 @@ Kernel:
 - Built-in VBoxVGA driver with dynamic screen resizing - no need to install VirtualBox Guest Additions
 - Ethernet interface; Realtek RTL8168 and Intel e1000 drivers
 - IPv4, DHCP, ICMP, UDP, TCP, DNS
+- Client-server based audio stack; AC'97 driver.
 
 Userland:
 
@@ -60,7 +61,9 @@ Userland:
 - Basic UI toolkit for windowed apps: button, checkbox, list view, text field
 - Software 3D rendering API - port of [MiniGL](https://github.com/gecko0307/minigl)
 - Experimental [GScript 3](https://github.com/gecko0307/gscript3) scripting language port
-- A number of basic built-in desktop apps, including a 3D game demo.
+- A number of basic built-in desktop apps, including a 3D game demo
+- System Audio, a sound server/mixer
+- WAV and MP3 playback program (`aplay`).
 
 ## Major Architectural Quirks
 
@@ -81,7 +84,8 @@ In the graphics mode, you can open a terminal window by pressing a launcher butt
 - `image /home/lake.tga &` - displays a TGA image
 - `blackboard &` - a simple sketching app
 - `clock` - a digital clock
-- `truetype /etc/fonts/LiberationSans-Regular.ttf &` - TTF font rasterization demo.
+- `truetype /etc/fonts/LiberationSans-Regular.ttf &` - TTF font rasterization demo
+- `aplay music.mp3` - play an MP3 file.
 
 Full list of built-in programs is [here](doc/programs.md).
 
