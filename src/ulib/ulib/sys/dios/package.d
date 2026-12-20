@@ -30,7 +30,6 @@ module ulib.sys.dios;
 public
 {
     import ulib.sys.dios.alloc;
-    import ulib.sys.dios.audio;
     import ulib.sys.dios.channel;
     import ulib.sys.dios.cpu;
     import ulib.sys.dios.elf;
