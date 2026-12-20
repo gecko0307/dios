@@ -9,9 +9,15 @@ You can use DIOS as a basis for creating your own OS! PRs implementing new featu
 [![Screenshot20](media/screenshot20.jpg?raw=true)](media/screenshot20.jpg?raw=true)
 [![Screenshot22](media/screenshot22.jpg?raw=true)](media/screenshot22.jpg?raw=true)
 
+## Goals
+
+DIOS is an experimental platform for exploring system software architecture. At present, it is not a user-friendly system that an average person could install on their computer in place of Windows, and it likely never will be.
+
+The primary objective is not so much the creation of an operating system per se, but rather an exploration of the capabilities, advantages, and specific characteristics of D within the realm of system programming, including both kernel and low-level user-space development. The project successfully demonstrates that it is entirely feasible to move away from C/C++ in this domain. That said, D is no longer unique in this regard; other projects have emerged that utilize modern languages (such as Rust, Go, and Zig) to build kernels. Consequently, the focus has shifted toward writing and debugging platform-independent system libraries in D (specifically, [RTLD](https://github.com/gecko0307/rtld) and the forthcoming [dlib2](https://github.com/gecko0307/dlib2)). DIOS serves as a perfect integration and testing platform for these projects, as any bugs in them are immediately brought to light.
+
 ## Notes
 
-- DIOS is an experimental platform for exploring system software architecture. It does not aim to replicate either Unix or Windows. While some parts of the system are modeled after Unix and others are inspired by Windows, these design choices are primarily intended to maintain familiarity with existing systems and provide a better user experience.
+- DIOS doesn't aim to replicate either Unix or Windows. While some parts of the system are modeled after Unix and others are inspired by Windows, these design choices are primarily intended to maintain familiarity with existing systems and provide a better user experience.
 - DIOS uses a monolithic kernel with all device drivers built in. It is primarily designed for modern computers and does not support legacy hardware.
 - DIOS is now x86_64-only; 32-bit x86 support has been dropped.
 - DIOS is an ELF kernel that requires a bootloader. Currently, only the [Limine](https://github.com/limine-bootloader/limine) bootloader is supported.
@@ -108,7 +114,7 @@ DIOS project consists of a several structural layers, each with its own workflow
 
 ## ulib
 
-ulib stands for "user library". It is a runtime library for DIOS applications written in D. Most of it is a code ported directly from [RTLD](https://github.com/gecko0307/rtld), so it provides basic building blocks to write GC-free D programs: memory allocators and a memory profiler, atomic operations, xxHash, dynamic arrays, hash maps, formatted output, type conversion, Unicode, lexical analysis, ownership system, file API, thread API, synchronization primitives, date-time API, high-precision timer, logger, RNG, fast JSON parser, DEFLATE/zlib, vector and matrix math, and even a software 3D rendering API.
+ulib stands for "user library". It is a runtime library for DIOS applications written in D. Most of it is a code ported directly from RTLD, so it provides basic building blocks to write GC-free D programs: memory allocators and a memory profiler, atomic operations, xxHash, dynamic arrays, hash maps, formatted output, type conversion, Unicode, lexical analysis, ownership system, file API, thread API, synchronization primitives, date-time API, high-precision timer, logger, RNG, fast JSON parser, DEFLATE/zlib, vector and matrix math, and even a software 3D rendering API.
 
 RTLD module structure is kept, just replace `rtld` package with `ulib` in imports. For example, `import ulib.core.memory;` or `import ulib.container.array;`. Because Phobos/druntime are not available under DIOS, some code discipline is required to manage memory properly. Also keep in mind that ulib/RTLD API is not a drop-in Phobos replacement, so porting existing programs may be a challenge.
 
