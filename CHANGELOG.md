@@ -1,11 +1,13 @@
 DIOS 0.25.0 - TBD
 -----------------
 - **Kernel**
-  - Audio subsystem. New `SYS_EXT3` set for audio system calls: `SYS_AUDIO_COUNT`, `SYS_AUDIO_INFO`, `SYS_AUDIO_OPEN`, `SYS_AUDIO_CLOSE`, `SYS_AUDIO_WRITE`, `SYS_AUDIO_WRITABLE`, `SYS_AUDIO_FLUSH`, `SYS_AUDIO_DRAIN`, `SYS_AUDIO_STOP`, `SYS_AUDIO_VOLUME`
+  - Audio subsystem. New `SYS_EXT3` set for audio system calls: `SYS_AUDIO_COUNT`, `SYS_AUDIO_INFO`, `SYS_AUDIO_OPEN`, `SYS_AUDIO_CLOSE`, `SYS_AUDIO_WRITE`, `SYS_AUDIO_WRITABLE`, `SYS_AUDIO_FLUSH`, `SYS_AUDIO_DRAIN`, `SYS_AUDIO_STOP`, `SYS_AUDIO_VOLUME`, `SYS_AUDIO_SERVER_INFO`, `SYS_AUDIO_SERVER_BEGIN`, `SYS_AUDIO_SERVER_END`, `SYS_AUDIO_SERVER_MAP`, `SYS_AUDIO_SERVER_UNMAP`, `SYS_AUDIO_STREAM_CREATE`, `SYS_AUDIO_STREAM_COMMIT`, `SYS_AUDIO_STREAM_DESTROY`, `SYS_AUDIO_SEND`, `SYS_AUDIO_POLL`
 - **ulib**:
-  - New functions `uauDeviceCount`, `uauDeviceInfo`, `uauOpen`, `uauClose`, `uauWrite`, `uauWritable`, `uauFlush`, `uauDrain`, `uauStop`
+  - New functions `uauDeviceCount`, `uauDeviceInfo`, `uauOpen`, `uauClose`, `uauWrite`, `uauWritable`, `uauFlush`, `uauDrain`, `uauStop`, `uauServerInfo`, `uauServerBegin`, `uauServerEnd`, `uauServerMap`, `uauServerUnmap`, `uauStreamCreate`, `uauStreamCommit`, `uauStreamDestroy`, `uauSend`, `uauPoll`
 - **New programs**:
-  - `simplesrv`, an HTTP server demo.
+  - `simplesrv`, an HTTP server demo
+  - `beep`, a simple audio signal generator
+  - `wavplay`, a PCM/WAV player.
 
 DIOS 0.24.0 - 19 Dec, 2026
 --------------------------

@@ -60,6 +60,11 @@ Networking:
 - `udpsend HOST PORT MESSAGE` - sends a plain text message to a given address via UDP
 - `tcpsend HOST PORT MESSAGE` - sends a plain text message to a given address via TCP
 
+Audio:
+
+- `wavplay [-v PERCENT] FILE` - plays a PCM/WAV file
+- `beep [FREQ [DURATION]]` - plays a sinewave. FREQ is a frequency in Hz, DURATION is in milliseconds
+
 Scripting:
 
 - `gs PATH [-- ARGS]` - executes a script in GScript 3 language

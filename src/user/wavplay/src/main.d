@@ -25,7 +25,7 @@ For more information, please refer to <https://unlicense.org>
 */
 
 /*
- * wavplay: plays WAV files through the audio server (sysaudio).
+ * wavplay: plays WAV files through the audio server.
  *
  *     wavplay [-v PERCENT] FILE...
  *
@@ -185,7 +185,7 @@ private short sampleToS16(const(ubyte)* p, uint bits, bool isFloat) @nogc nothro
         uint u = le32(p);
         float x = *cast(float*)&u;
         if (!(x == x))
-            return 0;                   // NaN
+            return 0; // NaN
         if (x >= 1.0f)
             return 32767;
         if (x <= -1.0f)
@@ -194,9 +194,9 @@ private short sampleToS16(const(ubyte)* p, uint bits, bool isFloat) @nogc nothro
     }
     switch (bits)
     {
-        case 8:  return cast(short)((cast(int)p[0] - 128) << 8);    // 8 bit WAV is unsigned
+        case 8:  return cast(short)((cast(int)p[0] - 128) << 8); // 8 bit WAV is unsigned
         case 16: return cast(short)le16(p);
-        case 24: return cast(short)le16(p + 1);                     // the top two bytes
+        case 24: return cast(short)le16(p + 1); // the top two bytes
         default: return cast(short)le16(p + 2);
     }
 }
@@ -309,9 +309,9 @@ private int play(string path, int volume)
             ok = false;
             break;
         }
-        uint frames = cast(uint)(r.value / info.blockAlign);    // a partial frame at the end is dropped
+        uint frames = cast(uint)(r.value / info.blockAlign); // a partial frame at the end is dropped
         if (frames == 0)
-            break;                                              // the end of the file
+            break; // the end of the file
         if (remaining != ulong.max)
             remaining -= r.value;
 
@@ -331,7 +331,7 @@ private int play(string path, int volume)
                     break;
                 }
                 UAudioEvent ev;
-                int got = uauPoll(&ev, PAUSE_MS);               // sleeps; wakes on events
+                int got = uauPoll(&ev, PAUSE_MS); // sleeps; wakes on events
                 if (got < 0 || (got == 1 && ev.type == AUDIO_EV_SERVER && ev.a == 0))
                 {
                     printLn("wavplay: the audio server has stopped");
@@ -362,7 +362,7 @@ private int play(string path, int volume)
         req.type = AUDIO_EV_REQ_DRAIN;
         if (uauSend(strm.id, &req) == AUDIO_OK)
         {
-            ulong deadline = uticks() + 3000;           // the ring holds up to 0.5 s, the device 60 ms: plenty
+            ulong deadline = uticks() + 3000; // the ring holds up to 0.5 s, the device 60 ms: plenty
             bool drained = false;
             while (!drained)
             {
