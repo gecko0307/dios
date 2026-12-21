@@ -14,7 +14,7 @@ List all available SATA disks and choose one:
 disk sata
 ```
 
-Usually it is `sata0`. If it is already in use, unmount it:
+Usually it is the first disk, `sata0`. If it is already in use, unmount it:
 
 ```
 umount sata0p1
