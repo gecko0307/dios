@@ -62,7 +62,7 @@ Networking:
 
 Audio:
 
-- `aplay [-v PERCENT] FILE` - command-line audio player. Currently supported formats are PCM/WAV and MPEG-1 Layer I, II and III (MP1/MP2/MP3)
+- `aplay [-v PERCENT] FILE` - command-line audio player. Currently supported formats are PCM/WAV, MPEG-1 Layer I, II and III (MP1/MP2/MP3), MOD
 - `beep [FREQ [DURATION]]` - plays a sinewave. FREQ is a frequency in Hz, DURATION is in milliseconds
 
 Scripting:
