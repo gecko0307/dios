@@ -65,6 +65,14 @@ Graphics server:
 
 - `gfx [CMD]` - manage graphics server. CMD can be `status`, `start [NAME]`, `stop`, `show`, `hide`. Requires `gfxd.elf`
 
+Audio server:
+
+- `audio start [NAME]` - start the audio server (default name is `sysaudio` which corresponds to `/bin/sysaudio.elf` executable)
+- `audio stop` - stop the audio server
+- `audio [status]` - prints information about the audio subsystem: a list of devices, the audio server and streams status
+- `audio beep [HZ [MS]]` - play a test tone (default 440 Hz, 300 ms)
+- `audio vol [PERCENT]` - show / set the output volume (0-100)
+
 Administration:
 
 - `passwd [-d]` - set, change or remove (`-d`) the administrator password
