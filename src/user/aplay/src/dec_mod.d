@@ -32,8 +32,8 @@ import ulib.core.io;
 import stream;
 import audioformats.pocketmod;
 
-private enum uint MOD_SAMPLE_RATE = 44100;
-private enum uint MOD_CHANNELS    = 2;
+private enum uint MOD_SAMPLE_RATE = 48000;
+private enum uint MOD_CHANNELS = 2;
 private enum size_t MOD_FLOAT_CHUNK = 2048;
 
 __gshared pocketmod_context modContext;
