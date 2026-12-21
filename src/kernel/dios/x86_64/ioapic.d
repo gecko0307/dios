@@ -129,6 +129,15 @@ int ioapicRouteIsa(ubyte irq, uint vector, uint destApicId) @nogc nothrow
     return cast(int)gsi;
 }
 
+/// True if some I/O APIC has this GSI and its pin is masked, i.e. nobody has routed it: it can be taken.
+bool ioapicIsFree(uint gsi) @nogc nothrow
+{
+    IoApic* io = ioapicForGsi(gsi);
+    if (io is null)
+        return false;
+    return (ioapicRead(io, IOAPIC_REDIR_BASE + (gsi - io.gsiBase) * 2) & REDIR_MASKED) != 0;
+}
+
 void ioapicMask(uint gsi) @nogc nothrow
 {
     IoApic* io = ioapicForGsi(gsi);

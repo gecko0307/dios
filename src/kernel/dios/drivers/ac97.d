@@ -25,8 +25,14 @@ DEALINGS IN THE SOFTWARE.
 */
 module dios.drivers.ac97;
 
+import core.volatile;
+
 import dios.x86_64.port;
 import dios.x86_64.clock;
+import dios.x86_64.acpi;
+import dios.x86_64.idt;
+import dios.x86_64.ioapic;
+import dios.x86_64.irq;
 import dios.memory.mem;
 import dios.memory.paging;
 import dios.audio.audio;
@@ -132,10 +138,18 @@ private:
  * channel between sounds. When the software ring is empty, zeroed buffers are queued ahead of CIV
  * so the controller never halts (DCH). This avoids VirtualBox's host audio stream teardown/reopen
  * bug and prevents speaker clicks on real hardware.
+ *
+ * Interrupts (ac97StartIrq): when the controller's PCI interrupt can be routed, every list entry raises one
+ * when it has been played (about every 10.7 ms). The handler only acknowledges the controller and counts: all
+ * the work (the ring, the list) stays in the main loop's context, so the audio layer needs no locking. What
+ * the interrupt changes is that the pump does not read the controller's registers on every pass of the main
+ * loop (a port read is a VM exit in a virtual machine), only when the controller has said something, and as a
+ * safety net every AC97_IRQ_SAFETY_NS. Without a working interrupt line the driver polls as before.
  */
 enum uint AC97_BDL_ENTRIES = 32;
 enum uint AC97_BUF_BYTES   = 2048;                                  // one entry: 512 frames, 10.7 ms
 enum uint AC97_BUF_PAGES   = AC97_BDL_ENTRIES * AC97_BUF_BYTES / 4096;
+enum ulong AC97_HALT_GUARD_NS = 5_000_000;
 enum uint AC97_AHEAD       = 8;                                     // entries kept queued (~85 ms)
 
 static assert(AC97_BUF_BYTES % 4 == 0 && AC97_BUF_BYTES / 2 <= 0xFFFE);
@@ -149,6 +163,7 @@ struct Ac97Stream
     bool running;                   // DMA engine has been started
     bool[AC97_BDL_ENTRIES] hasAudio;// true if entry `i` holds real PCM rather than silence
     ubyte lvi;                      // last valid descriptor index written to hardware
+    ulong startedNs;                // when the controller was last started
 }
 
 struct Ac97Stats
@@ -162,6 +177,27 @@ __gshared ushort g_nabm = 0;
 __gshared bool g_ac97Ready = false;
 __gshared Ac97Stream g_stream;
 __gshared Ac97Stats g_stats;
+
+struct Ac97Irq
+{
+    bool enabled;       // interrupt mode is on
+    bool probing;       // ac97StartIrq is looking for the line
+    uint vector;
+    uint gsi;
+    uint seq;           // interrupts that were the controller's: written by the handler only
+    uint seen;          // ... as far as the pump has looked at them: written by the pump only
+    uint spurious;      // interrupts that were not, in a row
+    uint total;         // every delivery
+    uint buffers;       // list entries played, as the controller reported them
+    uint fifoErrors;
+    ulong lastCheckNs;
+}
+
+enum uint AC97_IRQ_PROBE_US = 20_000;       // how long a candidate line has to show a test interrupt
+enum uint AC97_IRQ_SPURIOUS_LIMIT = 200;    // interrupts without a cause (in a row) before the line is given up
+enum ulong AC97_IRQ_SAFETY_NS = 50_000_000; // in interrupt mode the controller is looked at at least this often
+
+__gshared Ac97Irq g_irq;
 
 pragma(inline, true)
 ushort namRead16(ushort reg) @nogc nothrow
@@ -224,6 +260,7 @@ bool ac97Init(ushort nam, ushort nabm, ushort vendorID, ushort deviceID) @nogc n
     g_ac97Ready = false;
     g_stream = Ac97Stream.init;
     g_stats = Ac97Stats.init;
+    g_irq = Ac97Irq.init;
 
     if (!ac97Reset())
     {
@@ -390,6 +427,186 @@ void ac97SetLastValidIndex(ubyte lvi) @nogc nothrow
     nabmWrite8(NABM_PO_LVI, cast(ubyte)(lvi & 0x1F));
 }
 
+// Interrupts
+
+// The controller's interrupt (level triggered, so it has to be acknowledged here or it fires again at once).
+// Runs with interrupts off and touches nothing but the controller and the counters.
+private extern(C) void ac97IrqHandler(InterruptFrame* f) @nogc nothrow
+{
+    g_irq.total++;
+    ushort sr = nabmRead16(NABM_PO_SR);
+    ushort bits = cast(ushort)(sr & (PO_SR_LVBCI | PO_SR_BCIS | PO_SR_FIFOE));
+    if (bits == 0)
+    {
+        // Not ours: the line is shared, or the main loop had cleared it already. A line that keeps firing
+        // with nobody to quiet it would hang the machine: give it up and fall back to polling.
+        g_irq.spurious++;
+        if (g_irq.probing || g_irq.spurious > AC97_IRQ_SPURIOUS_LIMIT)
+        {
+            ioapicMask(g_irq.gsi);
+            if (!g_irq.probing)
+                g_irq.enabled = false;
+        }
+        return;
+    }
+    nabmWrite16(NABM_PO_SR, bits);      // write 1 to clear
+    g_irq.spurious = 0;
+    if (bits & PO_SR_BCIS)
+        g_irq.buffers++;
+    if (bits & PO_SR_FIFOE)
+        g_irq.fifoErrors++;
+    volatileStore(&g_irq.seq, g_irq.seq + 1);
+}
+
+// Does the I/O APIC pin `gsi` bring this controller's interrupt to the handler? Plays 0.7 ms of silence that
+// raises an interrupt when it is done and waits for the handler to see it.
+private bool ac97IrqProbe(uint gsi) @nogc nothrow
+{
+    if (!ioapicIsFree(gsi))
+        return false;               // somebody uses that pin
+    g_irq.gsi = gsi;
+    g_irq.spurious = 0;
+    g_irq.probing = true;
+    uint before = volatileLoad(&g_irq.seq);
+    // PCI interrupts are level triggered, active low
+    if (!ioapicRoute(gsi, g_irq.vector, true, true, interruptStatus.apicId))
+    {
+        g_irq.probing = false;
+        return false;
+    }
+
+    ac97ResetChannel();
+    g_stream.bdl[0].bufferPhys = cast(uint)g_stream.bufPhys;    // zeroed memory
+    g_stream.bdl[0].sampleCount = 64;
+    g_stream.bdl[0].flags = BDL_FLAG_BUP | BDL_FLAG_IOC;
+    nabmWrite32(NABM_PO_BDBAR, cast(uint)g_stream.bdlPhys);
+    nabmWrite8(NABM_PO_LVI, 0);
+    nabmWrite32(NABM_GLOB_CNT, nabmRead32(NABM_GLOB_CNT) | GLOB_CNT_GIE);
+    nabmWrite8(NABM_PO_CR, PO_CR_RPBM | PO_CR_IOCE | PO_CR_LVBIE | PO_CR_FEIE);
+
+    bool hit = false;
+    for (uint i = 0; i < AC97_IRQ_PROBE_US / 100 && !hit; i++)
+    {
+        clockDelayUs(100);
+        hit = volatileLoad(&g_irq.seq) != before;
+    }
+
+    ac97ResetChannel();
+    g_irq.probing = false;
+    if (!hit)
+        ioapicMask(gsi);
+    return hit;
+}
+
+private void ac97IrqAddCandidate(uint* list, ref uint n, uint gsi) @nogc nothrow
+{
+    if (n >= 16)
+        return;
+    for (uint i = 0; i < n; i++)
+        if (list[i] == gsi)
+            return;
+    list[n++] = gsi;
+}
+
+/// Finds the I/O APIC pin the controller's interrupt is wired to and turns interrupt mode on. `pciSlot` is the
+/// device number on the PCI bus, `line` and `pin` are the PCI configuration registers 0x3C and 0x3D. The
+/// caller has to have INTx enabled in the PCI command register. Returns false (and the driver polls) if
+/// there is no usable line. Call it after ac97Init, with interrupts on.
+///
+/// Nothing tells us the pin without parsing the ACPI tables' AML (_PRT), so the likely ones are tried and
+/// proved: each candidate is routed and the controller is made to raise a test interrupt. Pins that are in
+/// use are never touched.
+bool ac97StartIrq(uint pciSlot, ubyte line, ubyte pin) @nogc nothrow
+{
+    if (!g_ac97Ready)
+        return false;
+    if (g_irq.enabled)
+        return true;
+    if (!interruptStatus.ioapic || !interruptStatus.tick)
+    {
+        kprintf("  AC'97: no I/O APIC, polling\n");
+        return false;
+    }
+
+    uint vec = irqAllocVector();
+    if (vec == 0)
+        return false;
+    g_irq.vector = vec;
+    irqRegister(vec, &ac97IrqHandler);
+
+    uint[16] cand;
+    uint n = 0;
+    // 1. The usual wiring: INTA..INTD of a slot are spread over four pins from 16 on
+    if (pin >= 1 && pin <= 4)
+        ac97IrqAddCandidate(cand.ptr, n, 16 + ((pciSlot + pin - 1) & 3));
+    // 2. What the firmware wrote in the Interrupt Line register: an ISA-style number, with the overrides applied
+    if (line >= 3 && line <= 15 && line != 8 && line != 12)
+    {
+        uint gsi;
+        bool low, level;
+        acpiIsaIrq(line, &gsi, &low, &level);
+        ac97IrqAddCandidate(cand.ptr, n, gsi);
+    }
+    // 3. The other PCI pins
+    for (uint g = 16; g < 24; g++)
+        ac97IrqAddCandidate(cand.ptr, n, g);
+
+    for (uint i = 0; i < n; i++)
+    {
+        if (ac97IrqProbe(cand[i]))
+        {
+            g_irq.gsi = cand[i];
+            g_irq.spurious = 0;
+            g_irq.seen = volatileLoad(&g_irq.seq);
+            g_irq.lastCheckNs = clockNowNs();
+            g_irq.enabled = true;
+            kprintf("  AC'97: interrupts on GSI %u, vector %x (PCI line %u, pin %u)\n",
+                cand[i], vec, cast(uint)line, cast(uint)pin);
+            return true;
+        }
+    }
+
+    irqRegister(vec, null);
+    nabmWrite32(NABM_GLOB_CNT, nabmRead32(NABM_GLOB_CNT) & ~GLOB_CNT_GIE);
+    kprintf("  AC'97: no working interrupt line (PCI line %u, pin %u), polling\n", cast(uint)line, cast(uint)pin);
+    return false;
+}
+
+/// 1: interrupt driven, 0: polled, -1: no AC'97 controller. The rest: where the interrupt goes and what came.
+int ac97IrqStats(uint* gsi, uint* interrupts, uint* buffers, uint* fifoErrors) @nogc nothrow
+{
+    if (!g_ac97Ready)
+        return -1;
+    *gsi = g_irq.gsi;
+    *interrupts = g_irq.total;
+    *buffers = g_irq.buffers;
+    *fifoErrors = g_irq.fifoErrors;
+    return g_irq.enabled ? 1 : 0;
+}
+
+// Does the pump have to look at the controller now? In interrupt mode: when it raised an interrupt, and every
+// AC97_IRQ_SAFETY_NS in any case (an interrupt that never comes must not freeze the sound). New sound waits at
+// most for the next interrupt (one list entry, 10.7 ms) before it is put in the list.
+private bool ac97IrqWork() @nogc nothrow
+{
+    uint seq = volatileLoad(&g_irq.seq);
+    ulong now = clockNowNs();
+    if (seq != g_irq.seen || now - g_irq.lastCheckNs >= AC97_IRQ_SAFETY_NS)
+    {
+        g_irq.seen = seq;
+        g_irq.lastCheckNs = now;
+        return true;
+    }
+    return false;
+}
+
+// The latched status bits are the handler's to clear in interrupt mode (it has to see them)
+private void ac97ClearStatus() @nogc nothrow
+{
+    if (!g_irq.enabled)
+        nabmWrite16(NABM_PO_SR, PO_SR_LVBCI | PO_SR_BCIS | PO_SR_FIFOE);
+}
+
 /// The driver's state for audio status. False if there is no controller.
 bool ac97GetDiag(Ac97Diag* d) @nogc nothrow
 {
@@ -447,8 +664,16 @@ private void ac97StartContinuous(AudioRing* ring) @nogc nothrow
     nabmWrite16(NABM_PO_SR, PO_SR_LVBCI | PO_SR_BCIS | PO_SR_FIFOE);
     nabmWrite8(NABM_PO_LVI, g_stream.lvi);
     g_stream.running = true;
+    g_stream.startedNs = clockNowNs();
     g_stats.starts++;
-    nabmWrite8(NABM_PO_CR, PO_CR_RPBM);
+    ubyte cr = PO_CR_RPBM;
+    if (g_irq.enabled)
+    {
+        cr |= PO_CR_IOCE | PO_CR_LVBIE | PO_CR_FEIE;
+        g_irq.seen = volatileLoad(&g_irq.seq);
+        g_irq.lastCheckNs = clockNowNs();
+    }
+    nabmWrite8(NABM_PO_CR, cr);
 }
 
 private extern(C) void ac97OpsPump(void* ctx, AudioRing* ring, bool mayStart) @nogc nothrow
@@ -463,6 +688,20 @@ private extern(C) void ac97OpsPump(void* ctx, AudioRing* ring, bool mayStart) @n
         return;
     }
     
+    // In interrupt mode the controller is only looked at when it has said something
+    if (g_irq.enabled && !ac97IrqWork())
+        return;
+
+    // The controller ran dry and halted (a stall longer than the ~85 ms that are queued, a paused VM...). A
+    // halted controller is started again from scratch: some virtual controllers ignore a new LVI then.
+    // (DCH may still read 1 for a moment right after a start.)
+    if (clockNowNs() - g_stream.startedNs > AC97_HALT_GUARD_NS && (nabmRead16(NABM_PO_SR) & PO_SR_DCH))
+    {
+        g_stats.halts++;
+        ac97StartContinuous(ring);
+        return;
+    }
+
     uint civ = nabmRead8(NABM_PO_CIV) & 0x1F;
     uint queued = ((cast(uint)g_stream.lvi - civ) & 0x1F) + 1;
     
@@ -480,7 +719,7 @@ private extern(C) void ac97OpsPump(void* ctx, AudioRing* ring, bool mayStart) @n
         uint next = (cast(uint)g_stream.lvi + 1) & 0x1F;
         ac97FillEntry(next, ring);
         g_stream.lvi = cast(ubyte)next;
-        nabmWrite16(NABM_PO_SR, PO_SR_LVBCI | PO_SR_BCIS | PO_SR_FIFOE);
+        ac97ClearStatus();
         nabmWrite8(NABM_PO_LVI, g_stream.lvi);
         queued++;
     }

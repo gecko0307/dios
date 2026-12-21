@@ -119,7 +119,13 @@ private void audioStatus() @nogc nothrow
             cast(uint)dg.lvi, cast(uint)dg.picb, dg.starts, dg.softRestarts, dg.softFailures, dg.halts,
             dg.softBroken ? ", resets for every start".ptr : "".ptr);
     }
-    audioprotoPrintStatus();    // the audio server and its streams
+    uint gsi, irqs, bufs, fifo;
+    int irqMode = ac97IrqStats(&gsi, &irqs, &bufs, &fifo);
+    if (irqMode > 0)
+        cprintf("ac97: interrupts on GSI %u: %u taken, %u buffers played, %u FIFO errors\n", gsi, irqs, bufs, fifo);
+    else if (irqMode == 0)
+        cprintf("ac97: polled (no interrupt line)\n");
+    audioprotoPrintStatus(); // the audio server and its streams
 }
 
 private void audioVolumeCommand(const(char)* args) @nogc nothrow
