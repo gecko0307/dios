@@ -69,7 +69,7 @@ Userland:
 - Experimental [GScript 3](https://github.com/gecko0307/gscript3) scripting language port
 - A number of basic built-in desktop apps, including a 3D game demo
 - System Audio, a sound server/mixer
-- WAV and MP3 playback program (`aplay`).
+- Command-line WAV/MP3/MOD player (`aplay`).
 
 ## Major Architectural Quirks
 
