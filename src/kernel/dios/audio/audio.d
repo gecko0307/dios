@@ -31,11 +31,8 @@ DEALINGS IN THE SOFTWARE.
  *   - A driver registers an `AudioDevice` with an `AudioOps` table.
  *     Devices are numbered 0, 1, 2... in registration order.
  *   - Only playback is supported currently.
- *   - A device plays one fixed format, the one it registered with.
- *     There is no resampling or mixing yet: a client must deliver exactly that format (48000 Hz, 2 channels,
- *     16 bit signed little-endian, interleaved). `AudioFormat` is part of the ABI already, so more
- *     formats can be added without breaking clients.
- *   - A device has at most one client at a time ("open"). The client is a process ID, or
+ *   - A device plays one fixed format (48000 Hz, 2 channels, 16 bit signed little-endian, interleaved).
+ *   - A device has at most one client at a time. The client is a process ID, or
  *     `AUDIO_OWNER_KERNEL` for the kernel shell. When the process exits the device is released.
  *   - The client writes PCM bytes into a software ring buffer (`AUDIO_RING_BYTES`, ~340 ms at 48 kHz).
  *     Writes are non-blocking here (`audioWrite` takes what fits); the system call layer (user/sys5.d)
