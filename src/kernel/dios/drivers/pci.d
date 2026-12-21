@@ -41,6 +41,7 @@ import dios.drivers.xhci;
 import dios.drivers.rtl8168;
 import dios.drivers.e1000;
 import dios.drivers.ac97;
+import dios.drivers.hda;
 import dios.drivers.gpu.intel;
 import dios.drivers.virtualbox;
 import dios.io.stdio;
@@ -683,11 +684,78 @@ void pciInitEthernet(uint bus, uint device, uint func, ushort vendorID, ushort d
     }
 }
 
+/// Intel HD Audio, and the other controllers that follow the same register interface.
+void pciInitHda(uint bus, uint device, uint func, ushort vendorID, ushort deviceID) @nogc nothrow
+{
+    kprintf("HD Audio controller @ %u:%u.%u  %x:%x\n", bus, device, func,
+        cast(uint)vendorID, cast(uint)deviceID);
+
+    pciWakeDevice(bus, device, func);
+
+    ulong phys, size;
+    if (!pciGetBar0(bus, device, func, &phys, &size))
+    {
+        kprintf("  no usable BAR0\n");
+        return;
+    }
+    kprintf("  MMIO phys %llx size %llu\n", phys, size);
+
+    // Intel: TCSEL (config 0x44, bits 2:0) selects the PCI Express traffic class of the audio DMA. It has to
+    // be class 0 (Linux's driver does the same: other values cause noise on some chipsets).
+    if (vendorID == PCI_VENDOR_INTEL)
+        pciConfigWrite32(bus, device, func, 0x44, pciConfigRead32(bus, device, func, 0x44) & ~7u);
+
+    // The controller's DMA has to snoop the CPU caches: the buffers are ordinary write-back memory
+    pciEnableSnoop(bus, device, func);
+
+    // Memory decode + bus mastering. The driver polls, so the interrupt line stays off.
+    pciWriteCommand(bus, device, func,
+        cast(ushort)(pciReadCommand(bus, device, func) | PCI_CMD_MEMORY | PCI_CMD_BUSMASTER | PCI_CMD_INTX_OFF));
+
+    void* regs = vmemMapMMIO(phys, size);
+    if (regs is null)
+    {
+        kprintf("  could not map MMIO\n");
+        return;
+    }
+
+    if (hdaInit(regs, vendorID, deviceID) == 0)
+        kprintf("  no sound device on this controller\n");
+}
+
+/// PCI Express "Enable No Snoop" (device control, bit 11) off, if the device has a PCI Express capability.
+void pciEnableSnoop(uint bus, uint device, uint func) @nogc nothrow
+{
+    if ((pciConfigRead16(bus, device, func, PCI_CONFIG_STATUS) & 0x10) == 0)
+        return;
+    ubyte ptr = pciConfigRead8(bus, device, func, 0x34) & 0xFC;
+    for (uint guard = 0; ptr >= 0x40 && guard < 48; guard++)
+    {
+        if (pciConfigRead8(bus, device, func, ptr) == 0x10) // PCI Express
+        {
+            ubyte devCtl = cast(ubyte)(ptr + 8);
+            pciConfigWrite16(bus, device, func, devCtl,
+                cast(ushort)(pciConfigRead16(bus, device, func, devCtl) & ~0x0800));
+            return;
+        }
+        ptr = pciConfigRead8(bus, device, func, cast(ubyte)(ptr + 1)) & 0xFC;
+    }
+}
+
 void pciInitAc97(uint bus, uint device, uint func, ushort vendorID, ushort deviceID) @nogc nothrow
 {
+    // AC'97 registers live in I/O space. An Intel "multimedia audio controller" (class 04:01) with a memory
+    // BAR is an HD Audio controller that the firmware has presented in the DSP-capable form: its HDA link
+    // works the same.
+    if (vendorID == PCI_VENDOR_INTEL && (pciConfigRead32(bus, device, func, PCI_CONFIG_BAR0) & 1) == 0)
+    {
+        pciInitHda(bus, device, func, vendorID, deviceID);
+        return;
+    }
+
     kprintf("AC'97 sound card @ %u:%u.%u  %x:%x\n", bus, device, func,
         cast(uint)vendorID, cast(uint)deviceID);
-    
+
     pciWakeDevice(bus, device, func);
     
     uint bar0;
@@ -758,6 +826,8 @@ void pciCheckFunction(uint bus, uint device, uint func) @nogc nothrow
     }
     else if (dClass == 0x04 && dSubclass == 0x01)
         pciInitAc97(bus, device, func, vendorID, deviceID);
+    else if (dClass == 0x04 && dSubclass == 0x03)
+        pciInitHda(bus, device, func, vendorID, deviceID);
 }
 
 void pciScan() @nogc nothrow

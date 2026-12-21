@@ -30,18 +30,21 @@ DEALINGS IN THE SOFTWARE.
  *
  *   audio                 Same as "audio status"
  *   audio status          The sound devices: format, volume, what they are doing
- *   audio beep [HZ [MS]]  Play a sine tone on audio0 (default 440 Hz, 300 ms; 20..20000 Hz, 1..10000 ms); Ctrl+C stops
- *   audio vol [PERCENT]   Show / set the output volume of audio0 (0 mutes)
+ *   audio use N           Make audioN the device that beep and vol act on (audio0 at start)
+ *   audio beep [HZ [MS]]  Play a sine tone on the selected device (default 440 Hz, 300 ms; 20..20000 Hz, 1..10000 ms); Ctrl+C stops
+ *   audio vol [PERCENT]   Show / set the output volume of the selected device (0 mutes)
  */
 module dios.shell.audioutil;
 
 import dios.audio.audio;
 import dios.audio.proto;
 import dios.drivers.ac97;
+import dios.drivers.hda;
 import dios.io.stdio;
 import dios.shell.ctrl;
 
-private enum uint AUDIO_SHELL_DEV = 0;
+// The device that "beep" and "vol" act on: audio0 until "audio use N" says otherwise.
+private __gshared uint audioShellDev = 0;
 
 private bool audioIsBlank(char c) @nogc nothrow
 {
@@ -89,7 +92,7 @@ private string audioErrorText(int e) @nogc nothrow
 private void audioUsage() @nogc nothrow
 {
     cmdStatus = 2;
-    cprintf("Usage: audio [status] | start [NAME] | stop | beep [HZ [MS]] | vol [PERCENT]\n");
+    cprintf("Usage: audio [status] | use N | beep [HZ [MS]] | vol [PERCENT]\n");
 }
 
 private void audioStatus() @nogc nothrow
@@ -107,9 +110,22 @@ private void audioStatus() @nogc nothrow
             continue;
         const(char)* state = info.state == AUDIO_STATE_PLAYING ? "playing".ptr :
                              info.state == AUDIO_STATE_OPEN    ? "open".ptr : "free".ptr;
-        cprintf("audio%u: %s (%x:%x)  %u Hz, %u ch, %u bit  volume %u%%  %s\n", i, info.name.ptr,
+        // With several devices the one that beep and vol act on is marked
+        cprintf("%saudio%u: %s (%x:%x)  %u Hz, %u ch, %u bit  volume %u%%  %s\n",
+            (n > 1 && i == audioShellDev) ? "* ".ptr : "".ptr, i, info.name.ptr,
             cast(uint)info.vendorID, cast(uint)info.deviceID, info.format.sampleRate,
             cast(uint)info.format.channels, cast(uint)info.format.bits, cast(uint)info.volume, state);
+
+        HdaDiag hd;
+        if (hdaGetDiag(i, &hd))
+        {
+            cprintf("  hda%u codec %u (%x): %u output%s, stream %u %s, CTL %x STS %x, %u bytes in; " ~
+                    "%u starts, %u underruns, %u stream errors, %u FIFO errors%s\n",
+                hd.controller, cast(uint)hd.codec, hd.codecVendor, cast(uint)hd.paths,
+                hd.paths == 1 ? "".ptr : "s".ptr, cast(uint)hd.stream, hd.running ? "running".ptr : "stopped".ptr,
+                cast(uint)hd.ctl, cast(uint)hd.sts, hd.lpib, hd.starts, hd.underruns, hd.streamErrors,
+                hd.fifoErrors, hd.headphones ? ", headphones plugged in".ptr : "".ptr);
+        }
     }
     Ac97Diag dg;
     if (ac97GetDiag(&dg))
@@ -128,6 +144,26 @@ private void audioStatus() @nogc nothrow
     audioprotoPrintStatus(); // the audio server and its streams
 }
 
+private void audioUse(const(char)* args) @nogc nothrow
+{
+    ulong n;
+    const(char)* p = diagParseNumber(audioSkipBlanks(args), &n);
+    if (p is null || *audioSkipBlanks(p) != 0)
+    {
+        audioUsage();
+        return;
+    }
+    if (n >= audioDeviceCount())
+    {
+        cmdStatus = 1;
+        cprintf("No audio%u (%u sound device%s).\n", cast(uint)n, audioDeviceCount(),
+            audioDeviceCount() == 1 ? "".ptr : "s".ptr);
+        return;
+    }
+    audioShellDev = cast(uint)n;
+    cprintf("beep and vol now act on audio%u\n", audioShellDev);
+}
+
 private void audioVolumeCommand(const(char)* args) @nogc nothrow
 {
     if (audioDeviceCount() == 0)
@@ -139,7 +175,7 @@ private void audioVolumeCommand(const(char)* args) @nogc nothrow
     args = audioSkipBlanks(args);
     if (*args == 0)
     {
-        cprintf("audio0 volume %u%%\n", cast(uint)audioVolume(AUDIO_SHELL_DEV, -1));
+        cprintf("audio%u volume %u%%\n", audioShellDev, cast(uint)audioVolume(audioShellDev, -1));
         return;
     }
     ulong percent;
@@ -150,13 +186,13 @@ private void audioVolumeCommand(const(char)* args) @nogc nothrow
         cprintf("Usage: audio vol [PERCENT]   (0-100)\n");
         return;
     }
-    audioVolume(AUDIO_SHELL_DEV, cast(int)percent);
-    cprintf("audio0 volume %u%%\n", cast(uint)percent);
+    audioVolume(audioShellDev, cast(int)percent);
+    cprintf("audio%u volume %u%%\n", audioShellDev, cast(uint)percent);
 }
 
 private extern(C) bool audioShellIdle() @nogc nothrow
 {
-    return audioIsIdle(AUDIO_SHELL_DEV, AUDIO_OWNER_KERNEL) != 0;
+    return audioIsIdle(audioShellDev, AUDIO_OWNER_KERNEL) != 0;
 }
 
 private void audioBeep(const(char)* args) @nogc nothrow
@@ -190,7 +226,7 @@ private void audioBeep(const(char)* args) @nogc nothrow
     }
 
     AudioInfo info;
-    if (audioGetInfo(AUDIO_SHELL_DEV, &info) != AUDIO_OK)
+    if (audioGetInfo(audioShellDev, &info) != AUDIO_OK)
     {
         cmdStatus = 1;
         cprintf("No sound devices.\n");
@@ -199,7 +235,7 @@ private void audioBeep(const(char)* args) @nogc nothrow
     if (info.format.channels != 2 || info.format.bits != 16 || info.format.sampleRate < 8000)
     {
         cmdStatus = 1;
-        cprintf("audio0 does not play 16 bit stereo.\n");
+        cprintf("audio%u does not play 16 bit stereo.\n", audioShellDev);
         return;
     }
     // A tone above half the sample rate would only make noise
@@ -210,11 +246,11 @@ private void audioBeep(const(char)* args) @nogc nothrow
         return;
     }
 
-    int r = audioOpen(AUDIO_SHELL_DEV, AUDIO_OWNER_KERNEL, null);
+    int r = audioOpen(audioShellDev, AUDIO_OWNER_KERNEL, null);
     if (r < 0)
     {
         cmdStatus = 1;
-        cprintf("Cannot open audio0: %s\n", audioErrorText(r).ptr);
+        cprintf("Cannot open audio%u: %s\n", audioShellDev, audioErrorText(r).ptr);
         return;
     }
 
@@ -228,7 +264,7 @@ private void audioBeep(const(char)* args) @nogc nothrow
     while (tone.pos < tone.total)
     {
         // Make a chunk only when it fits: the tone generator moves on when it is asked
-        if (audioWritable(AUDIO_SHELL_DEV, AUDIO_OWNER_KERNEL) < CHUNK_FRAMES * 4)
+        if (audioWritable(audioShellDev, AUDIO_OWNER_KERNEL) < CHUNK_FRAMES * 4)
         {
             if (diagWaitUntil(5, null) < 0)     // lets audioPoll() run; -1: Ctrl+C
             {
@@ -238,25 +274,25 @@ private void audioBeep(const(char)* args) @nogc nothrow
             continue;
         }
         uint frames = audioToneFill(&tone, chunk.ptr, CHUNK_FRAMES);
-        audioWrite(AUDIO_SHELL_DEV, AUDIO_OWNER_KERNEL, cast(const(ubyte)*)chunk.ptr, frames * 4UL);
+        audioWrite(audioShellDev, AUDIO_OWNER_KERNEL, cast(const(ubyte)*)chunk.ptr, frames * 4UL);
     }
 
     if (!aborted)
     {
-        audioFlush(AUDIO_SHELL_DEV, AUDIO_OWNER_KERNEL);
+        audioFlush(audioShellDev, AUDIO_OWNER_KERNEL);
         int w = diagWaitUntil(3000, &audioShellIdle);
         if (w < 0)
             aborted = true;
         else if (w == 0)
         {
             cmdStatus = 1;
-            cprintf("audio0 did not finish playing (is the sound muted, or the device stuck?)\n");
+            cprintf("audio%u did not finish playing (is the sound muted, or the device stuck?)\n", audioShellDev);
         }
     }
 
     if (aborted)
         cmdStatus = 130;
-    audioClose(AUDIO_SHELL_DEV, AUDIO_OWNER_KERNEL);    // drops what is left after Ctrl+C
+    audioClose(audioShellDev, AUDIO_OWNER_KERNEL);    // drops what is left after Ctrl+C
 }
 
 /// The shell command "audio".
@@ -266,6 +302,8 @@ void audioCommand(const(char)* args) @nogc nothrow
     args = audioSkipBlanks(args);
     if (*args == 0 || audioMatchWord(args, "status", &rest))
         audioStatus();
+    else if (audioMatchWord(args, "use", &rest))
+        audioUse(rest);
     else if (audioMatchWord(args, "beep", &rest))
         audioBeep(rest);
     else if (audioMatchWord(args, "vol", &rest))
