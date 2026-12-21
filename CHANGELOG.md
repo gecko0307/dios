@@ -9,6 +9,8 @@ DIOS 0.25.0 - 22 Dec, 2026
   - `simplesrv`, an HTTP server demo
   - `beep`, a simple audio signal generator
   - `aplay`, a command-line audio player.
+- **GTerm**:
+  - It is now possible to run a command at GTerm startup by passing argument(s).
 
 DIOS 0.24.0 - 19 Dec, 2026
 --------------------------
