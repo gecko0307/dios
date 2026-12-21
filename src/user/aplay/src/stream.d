@@ -27,7 +27,7 @@ module stream;
 
 import ulib.core.file;
 
-enum uint PROBE_MAX_BYTES = 16;
+enum uint PROBE_MAX_BYTES = 1088;
 
 // Sequential file wrapper that allows non-destructive peeking at the start of a stream
 struct StreamReader

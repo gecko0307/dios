@@ -10,7 +10,7 @@
   Stripped down a bit for the needs of audio-formats.
   DIOS port by Timur Gafarov.
 */
-module formats.mp3;
+module audioformats.minimp3;
 
 import ulib.sys.dios.mem;
 

@@ -27,7 +27,8 @@ module dec_mp3;
 
 import ulib.audio;
 import stream;
-import formats.mp3;
+import audioformats.minimp3;
+public import audioformats.minimp3: MINIMP3_MAX_SAMPLES_PER_FRAME;
 
 private enum uint MP3_BUF_BYTES = 16384;
 

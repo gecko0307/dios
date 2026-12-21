@@ -30,18 +30,19 @@ import ulib.core.conv;
 import ulib.core.file;
 import ulib.sys.dios;
 import ulib.audio;
-import formats.mp3 : MINIMP3_MAX_SAMPLES_PER_FRAME;
 import stream;
 import dec_wav;
 import dec_mp3;
+import dec_mod;
 
 enum uint PAUSE_MS  = 5;
 enum ulong STALL_MS = 3000;
 
-// Add future formats (e.g. FLAC_DECODER, OGG_DECODER) right here
+// Add future formats here
 immutable Decoder[] DECODERS = [
     WAV_DECODER,
     MP3_DECODER,
+    MOD_DECODER
 ];
 
 __gshared short[MINIMP3_MAX_SAMPLES_PER_FRAME] pcmBuf;
