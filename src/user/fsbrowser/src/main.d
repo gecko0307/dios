@@ -240,11 +240,12 @@ void openFile(string workingDir, string filename)
     String path = format("{0}/{1}", workingDir, filename);
     scope(exit)
         path.free();
-    printLn(path);
     if (path.endsWith(".elf"))
         openApplication(filename, path);
     else if (path.endsWith(".tga"))
         openImage(path);
+    else if (path.endsWith(".mp3") || path.endsWith(".wav") || path.endsWith(".mod"))
+        openMusic(path);
 }
 
 void openApplication(string name, string elfPath, string args = "")
@@ -257,6 +258,14 @@ void openApplication(string name, string elfPath, string args = "")
 void openImage(string path)
 {
     openApplication("Image Viewer", "/bin/image.elf", path);
+}
+
+void openMusic(string path)
+{
+    String command = format("aplay \"{0}\"", path);
+    scope(exit)
+        command.free();
+    openApplication("GTerm", "/bin/gterm.elf", command);
 }
 
 int main(string[] args)

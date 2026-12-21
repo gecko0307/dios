@@ -72,6 +72,7 @@ module main;
 
 import ulib.sys.dios;
 import ulib.gfx;
+import ulib.text.str;
 import ulib.text.utf8;
 
 // Icon
@@ -436,6 +437,21 @@ void termPutString(const(char)* s) @nogc nothrow
     uint len = 0;
     while (s[len] != 0)
         len++;
+
+    UTF8Decoder decoder;
+    decoder.input = cast(string)s[0..len];
+    while (true)
+    {
+        int codepoint = decoder.decodeNext();
+        if (codepoint == UTF8_END)
+            break;
+        termPutCodepoint(codepoint == UTF8_ERROR ? 0xFFFD : codepoint);
+    }
+}
+
+void termPutDString(string s) @nogc nothrow
+{
+    uint len = cast(uint)s.length;
 
     UTF8Decoder decoder;
     decoder.input = cast(string)s[0..len];
@@ -1218,10 +1234,36 @@ int main(string[] args)
     }
 
     termClear();
-    termPutString("GTerm - DIOS Terminal\n");
-    termPutString("Enter 'help' to list the built-in commands.\n");
-    prompt();
+    if (args.length > 0)
+    {
+        String command;
+        scope(exit) command.free();
+        foreach (i, arg; args)
+        {
+            if (i > 0)
+                command.append(" ");
 
+            bool hasSpace = false;
+            foreach (c; arg)
+                if (c == ' ' || c == '\t')
+                    hasSpace = true;
+
+            if (hasSpace)
+                command.append("\"");
+            command.append(arg);
+            if (hasSpace)
+                command.append("\"");
+        }
+        setLine(command.ptr, cast(uint)command.length);
+        runLine();
+    }
+    else
+    {
+        termPutString("GTerm - DIOS Terminal\n");
+        termPutString("Enter 'help' to list the built-in commands.\n");
+        prompt();
+    }
+    
     while (running)
     {
         GfxEvent ev;
@@ -1239,6 +1281,9 @@ int main(string[] args)
         }
     }
 
+    if (busy)
+        utaskkill(cast(int)fgTask);
+    
     chClose(tty); // programs still running lose their output
     windowClose(&win);
     ufree(hist);
