@@ -2,6 +2,8 @@
 
 A desktop operating system in 6 MiB zipped.
 
+> The DIOS project has been moved to the DSystemDev organization and is now called [Cronus Desktop](https://github.com/DSystemDev/cronus-desktop). This repository has been set to archived status; no further updates will be released for it.
+
 DIOS stands for *Desktop-oriented Independent Operating System*. It is a graphical multi-tasking x86_64 OS written in [D language](https://dlang.org) with some small parts in NASM assembly, and it allows to write applications in D as well. It is tested on a real hardware and emulators like VirtualBox and QEMU.
 
 You can use DIOS as a basis for creating your own OS! PRs implementing new features and applications are welcome.
